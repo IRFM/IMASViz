@@ -31,6 +31,11 @@ colour bar do -- a hand that set a range is answering a question about this
 quantity, and nothing is entitled to overrule it mid-question. The map is chosen
 on the window too, so that the colour means one thing on one screen.
 
+A cell the quantity holds as missing (NaN) is drawn transparently and left out
+of the range: pyqtgraph handles it, but a span that included the missing cells
+would be a span over nothing. A window whose pictures hold no finite value at
+all is refused by name, the same refusal the empty picture gives.
+
 The cells of the image are element ranks, laid over the coordinate extents: a
 dictionary grid need not be regular, and pyqtgraph draws an image as a regular
 grid. What is exact is the extent, the labels and the slice the colours stand for.
@@ -245,6 +250,10 @@ class QVizImagePlot(QWidget):
         # min and max, which is the one thing this window may not do.
         self._levels = self._scaleOf([np.asarray(handle.arrayValues)
                                       for handle, _, _ in frames])
+        if self._levels is None:
+            raise ValueError('Nothing to plot for "' +
+                             self.dataPathOf(treeNode) +
+                             '": no finite values in the image.')
         # The bar is interactive: its handles are how a level range is set, and
         # `rounding` comes from the span, because the library's default of 1
         # flattens a quantity of order 0,01 to a scale of one unit.
@@ -314,8 +323,26 @@ class QVizImagePlot(QWidget):
         # it is put back after, and the one the window settles for itself is
         # not (the pictures it was settled over are no longer the ones up).
         keep = self._levels if self.colourScale.levelsTouched else None
+        oldCount = self._count
+        savedStart = self.framesControls.start()
         self._count = count
         self.framesControls.setWindow(self._frames, count)
+        # A window of no finite values is refused before anything is dropped:
+        # a resize onto a stretch that is all missing cells takes the window
+        # down with it, and the window it refused is the one the user moved
+        # away from, not the one they are looking at. The state is put back
+        # before the refusal leaves, so the picture and the controls are the
+        # ones that were on screen. The read is the one _paint will do again;
+        # the refusal is the honest half of that.
+        newFrames = self._read()
+        if self._scaleOf([np.asarray(handle.arrayValues)
+                          for handle, _, _ in newFrames]) is None:
+            self._count = oldCount
+            self.framesControls.setWindow(self._frames, oldCount)
+            self.framesControls.setStart(savedStart)
+            raise ValueError('Nothing to plot for "' +
+                             self.dataPathOf(self._treeNode) +
+                             '": no finite values in the image.')
         # The lines and the panels below the pictures belong to the first of
         # them: the rebuild takes them with the layout and poses them again,
         # and a slice kept under one the window no longer holds is a record
@@ -580,9 +607,23 @@ class QVizImagePlot(QWidget):
         self.sliceLines.clearMarkers()
 
     def _scaleOf(self, valuesList):
-        """The span every picture on the figure is drawn against."""
-        spans = [(float(np.min(values)), float(np.max(values)))
-                 for values in valuesList if values.size]
+        """The span every picture on the figure is drawn against.
+
+        NaN cells are left out: pyqtgraph draws them transparent, which is
+        what a missing value means on this figure, and a span that included
+        them would be a span over nothing. An empty picture, or one holding
+        no finite value at all, contributes nothing -- a figure whose
+        pictures all answer that has no scale to settle, and the caller
+        refuses it by name.
+        """
+        spans = []
+        for values in valuesList:
+            finite = np.asarray(values, dtype=float)
+            if not finite.size:
+                continue
+            finite = finite[np.isfinite(finite)]
+            if finite.size:
+                spans.append((float(finite.min()), float(finite.max())))
         if not spans:
             return None
         return (min(low for low, _ in spans), max(high for _, high in spans))
