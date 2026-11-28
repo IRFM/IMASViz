@@ -391,8 +391,9 @@ class PlotOps:
         one implementation of "the profile at a time" rather than
         carrying two.
 
-        Refuses by name when the leaf is not a 1D profile (a scalar, a
-        tensor, or a leaf whose x and y sizes disagree).
+        Refuses by name when the leaf is not a profile a slice can draw:
+        a scalar, a tensor whose slice leaves more than one axis, or a
+        leaf whose x and y sizes disagree.
         """
         import numpy as np
         leafPath = node.getDataName() or ''
@@ -441,36 +442,61 @@ class PlotOps:
                 'the branch is empty, so there is nothing to draw.'
                 % (what, leafPath))
         from imasviz.VizDataAccess.QVizTensorDataAccess import QVizTensorDataAccess
+        from imasviz.VizEntities.QVizDataArrayHandle import QVizDataArrayHandle
         try:
-            x_raw, _ = QVizTensorDataAccess(view.dataSource).GetSignal(
+            answer = QVizTensorDataAccess(view.dataSource).GetSignal(
                 treeNode=node, plotWidget=None,
                 as_function_of_time=False, time_index=time_index)
         except Exception as e:
             raise ValueError(
                 '%s: %r is not read as a curve by the reader: %s'
                 % (what, leafPath, str(e).split('\n', 1)[0])[:300])
-        # The reader's own convention for a curve figure is a (rows, N) pair,
-        # one row per trace; ravel to (N,) so the check and the draw treat
-        # both as one coordinate and one value per point.
-        x = np.asarray(x_raw, dtype=float).ravel()
+        if isinstance(answer, QVizDataArrayHandle):
+            # A two-dimensional leaf: the picture answered the axes, and the
+            # slice above carries the values. A slice of that leaf is a
+            # profile along its one non-time axis -- read the abscissa off
+            # the handle, the same read the picture itself uses -- and the
+            # time axis is the one the slice is taken at.
+            coordinates = answer.arrayCoordinates
+            nonTimeDims = [dim for dim in
+                           range(1, len(coordinates.coordinatesValues) + 1)
+                           if dim != coordinates.timeCoordinateDim]
+            if len(nonTimeDims) != 1:
+                raise ValueError(
+                    '%s: %r is not a profile the slice can draw: the slice '
+                    'leaves %d axes to draw. Use mode="single" to draw '
+                    'the picture.' % (what, leafPath, len(nonTimeDims)))
+            x = np.asarray(coordinates.coordinatesValues[nonTimeDims[0] - 1],
+                           dtype=float).ravel()
+        else:
+            # The reader's own convention for a curve figure is a (rows, N)
+            # pair, one row per trace; ravel to (N,) so the check and the
+            # draw treat both as one coordinate and one value per point.
+            x_raw, _ = answer
+            x = np.asarray(x_raw, dtype=float).ravel()
         if x.size != y.size:
             raise ValueError(
-                '%s: %r reads %d coordinates and %d values — not a '
-                '1D profile leaf (one coordinate and one value per point). '
-                'A 2D leaf is drawn as a picture, a 0D scalar as a point; '
-                'neither is what this entry takes.'
+                '%s: %r reads %d coordinates and %d values -- not a '
+                'profile (one coordinate and one value per point). '
+                'A 0D scalar is a point, a tensor is a picture.'
                 % (what, leafPath, x.size, y.size))
         return x, y, slice_time
 
     def plot_slice(self, uri, leaf, time, occurrence=0, interpolation='linear',
                    into_figure_key=None):
-        """One 1D-profile leaf of one IDS, drawn at a single time through `DBEntry.get_slice`.
+        """One 1D-profile leaf of one IDS — or a two-dimensional leaf whose
+        slice is a profile along one axis — drawn at a single time through
+        `DBEntry.get_slice`.
 
         The HLI's `get_slice(ids, time, interp, occurrence)` does the
         interpolation at its end — the values are what the Access Layer
         answers, not a manual lerp in the GUI process. The coordinate is
         read from the same reader `plot_one` uses, so the two share ONE
-        implementation of "the profile at a time".
+        implementation of "the profile at a time". A leaf that is two
+        dimensions against the clock (`reflectometer_profile/channel(0)/
+        n_e/data`, 100 x 20032) is the same shape once the time axis is
+        the slice: the values come from the slice and the abscissa is the
+        one non-time axis, the one the picture draws.
 
         `interpolation` is one of 'linear' (default; `LINEAR_INTERP`,
         the value at the exact `time`), 'closest' (`CLOSEST_INTERP`,
