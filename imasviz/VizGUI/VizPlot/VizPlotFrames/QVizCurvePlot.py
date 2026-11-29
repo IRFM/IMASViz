@@ -49,6 +49,7 @@ and the axis labels both come out of that one answer.
 """
 
 import logging
+import numpy as np
 
 import pyqtgraph as pg
 
@@ -351,9 +352,30 @@ class QVizCurvePlot(QWidget):
             slices = dict(slices or {})
             slices[timeAxis.key()] = int(time_index)
 
-        x, y = access.GetSignal(treeNode=treeNode, plotWidget=self,
-                                as_function_of_time=as_function_of_time,
-                                slices=slices, abscissa=abscissa)
+        result = access.GetSignal(treeNode=treeNode, plotWidget=self,
+                                  as_function_of_time=as_function_of_time,
+                                  slices=slices, abscissa=abscissa)
+        # A two-axis leaf read along the time leaf-axis comes back as a
+        # data-array handle (the read's image shape), not a (x, y) pair.
+        # Unpack it here: the time axis is the abscissa, and the other axis
+        # is the value -- one curve per element of the non-time axis.
+        from imasviz.VizEntities.QVizDataArrayHandle import QVizDataArrayHandle
+        if isinstance(result, QVizDataArrayHandle):
+            tdim = result.getTimeCoordinateDim()
+            if tdim is None:
+                raise ValueError(
+                    'Nothing to plot for "' + self.dataPathOf(treeNode) +
+                    '": the read has no time axis to draw along.')
+            x = np.array([result.getCoordinateValues(tdim)])
+            values = np.asarray(result.arrayValues, dtype=float)
+            # values shape is (non_time, time) or (time, non_time); the
+            # time axis is tdim (1-indexed). Move it to the last position.
+            tidx = tdim - 1
+            if tidx != values.ndim - 1:
+                values = np.moveaxis(values, tidx, -1)
+            y = values
+        else:
+            x, y = result
         if x.size == 0 or y.size == 0:
             # Drawing an empty curve silently is the failure this path exists to
             # remove: the axes were pinned somewhere and nothing said where, so
@@ -869,3 +891,18 @@ class QVizCurvePlot(QWidget):
         if units:
             quantity += '[' + units + ']'
         self.pgPlotWidget.setLabel('left', quantity)
+
+    def getPlotAxis(self):
+        """The legacy spelling of the abscissa this figure draws.
+
+        `isPlotToPerformAlongTimeAxis` (a legacy method still called by the
+        read when `abscissa` is not passed) asks for this. The answer is the
+        one the figure settled on, spelled the way that method reads it:
+        "TIME" for the clock, "COORDINATE1" for a coordinate.
+        """
+        from imasviz.VizDataAccess.QVizCurveAbscissa import TIME
+        if self.abscissa == TIME:
+            return 'TIME'
+        if self.abscissa is not None:
+            return 'COORDINATE1'
+        return 'DEFAULT'

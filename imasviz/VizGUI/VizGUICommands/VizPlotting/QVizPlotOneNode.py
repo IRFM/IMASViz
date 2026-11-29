@@ -128,7 +128,14 @@ class QVizPlotOneNode(QVizAbstractCommand):
         return frame
 
     def frameFor(self):
-        """The frame this quantity needs -- opened only once the read can answer."""
+        """The frame this quantity needs -- opened only once the read can answer.
+
+        A two-axis quantity is a picture by default, but `alongTime=True`
+        asks for the history: one curve per element of the non-time axis,
+        all on the time abscissa. That is the reading the user asked for
+        ("trace brightness en fonction du temps"), and it is a curve figure,
+        not an image.
+        """
         if self.intoFigureKey is not None:
             frame = self.api.figureframes.get(self.intoFigureKey)
             if frame is None:
@@ -146,6 +153,13 @@ class QVizPlotOneNode(QVizAbstractCommand):
         if plotted == 0:
             raise ValueError('"' + self.path() + '" has no axis to draw along.')
         if plotted == 2:
+            if self.alongTime:
+                # A 2D leaf asked for its history is a curve figure: one
+                # curve per element of the non-time axis, all on the time
+                # abscissa. The bare plot (alongTime None/False) stays an
+                # image -- that is the reading the user gets for "montre
+                # l'image".
+                return self.newFigure(self.CURVE_FIGURE_TYPE, QVizCurvePlot)
             return self.newFigure(self.IMAGE_FIGURE_TYPE, QVizImagePlot)
         return self.newFigure(self.CURVE_FIGURE_TYPE, QVizCurvePlot)
 

@@ -200,11 +200,25 @@ def _resolveAbcissa(spec, along):
     `along` is `None` for the first of those, a clock word for the clock, or
     the name of the axis the read can run along. Naming an axis none of them
     answers is a refusal that names the ones it does.
+
+    A multi-axis leaf asked for the clock (a time word) runs along it: one
+    curve per element of the non-time axis, all on the time abscissa. That is
+    the reading the "trace … en fonction du temps" ask wants, and it is a
+    curve, not a picture -- so `abscissae` refusing it as a picture does not
+    apply when the caller names the clock.
     """
     from imasviz.VizDataAccess import QVizCurveAbscissa as AB
 
     options = AB.abscissae(spec)
     if not options:
+        # A multi-axis leaf with a time axis, asked for the clock, runs along
+        # it: the "en fonction du temps" reading. Refuse only when the ask is
+        # not a time word.
+        if along is not None:
+            word = str(along).strip().lower()
+            if word in {'time', 'temps', 't'} and any(
+                    axis.is_time for axis in spec.axes):
+                return AB.TIME
         raise ValueError(_scalarRefusal(spec))
     if along is None:
         return options[0]

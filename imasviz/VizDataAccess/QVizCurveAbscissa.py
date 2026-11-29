@@ -269,9 +269,22 @@ def choose(axesSpec, abscissa=None, alongTime=None):
             # A scalar takes the abscissa of the figure it is added to: it has
             # none of its own to disagree with.
             return abscissa
+        if abscissa == TIME and any(axis.is_time for axis in axesSpec.axes):
+            # A multi-axis leaf with a time axis, added to a figure that
+            # draws time, runs along it: one curve per element of the
+            # non-time axis. This is the "canaux 20, 25, 30" case -- three
+            # channels on one time axis.
+            return abscissa
         return None
 
     if alongTime is True and TIME in options:
+        return TIME
+    if alongTime is True and any(axis.is_time for axis in axesSpec.axes):
+        # A multi-axis leaf asked for its history runs along the clock: one
+        # curve per element of the non-time axis, all on the time abscissa.
+        # `abscissae` above refuses it as a picture; this is the reading the
+        # "trace … en fonction du temps" ask wants, and it is a curve, not a
+        # picture.
         return TIME
     if alongTime is False:
         notTime = [option for option in options if option != TIME]
