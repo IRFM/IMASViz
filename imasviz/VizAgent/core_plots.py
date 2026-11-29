@@ -121,7 +121,8 @@ class PlotOps:
         return message
 
     def plot_one(self, uri, path, along_time=None, into_figure_key=None,
-                 time=None, time_interp=False, along=None, indices=None):
+                 time=None, time_interp=False, along=None, indices=None,
+                 occurrence=None):
         """One quantity, drawn by `QVizPlotOneNode` into the frame its axes call for.
 
         `along_time` is None for no opinion, which leaves the figure's own
@@ -162,9 +163,10 @@ class PlotOps:
                 'ask only for the other.')
         if along is not None or indices is not None:
             return self._plotOneAddressed(uri, path, along, indices,
-                                          into_figure_key=into_figure_key)
+                                          into_figure_key=into_figure_key,
+                                          occurrence=occurrence)
         view = self._viewForUri(uri)
-        node = self._nodeForPath(view, path)
+        node = self._nodeForPath(view, path, occurrence)
         if self._leafKind(node) == 'scalar':
             # A scalar with no abscissa at all is refused before the command
             # logs the panel's "no explicit dependency on current X axis" and
@@ -176,7 +178,7 @@ class PlotOps:
         if time is not None:
             import numpy as np
             T = self._asInstant(time, 'plot_one')
-            node = self._nodeForPath(view, path)
+            node = self._nodeForPath(view, path, occurrence)
             tbase = self._timeBase(view, node)
             if tbase is None or tbase.size == 0:
                 raise ValueError(
@@ -201,7 +203,7 @@ class PlotOps:
 
         from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
             import QVizPlotOneNode
-        node = self._nodeForPath(view, path)
+        node = self._nodeForPath(view, path, occurrence)
         command = QVizPlotOneNode(view, node,
                                   intoFigureKey=into_figure_key,
                                   alongTime=along_time)
@@ -222,7 +224,8 @@ class PlotOps:
                 'drawing': bool(frame.isDrawing()),
                 'curves': self._figureCurves(frame)}
 
-    def _plotOneAddressed(self, uri, path, along, indices, into_figure_key=None):
+    def _plotOneAddressed(self, uri, path, along, indices,
+                          into_figure_key=None, occurrence=None):
         """`plot_one` through the shared resolver.
 
         The figure is built by `QVizPlotOneNode` with the abscissa the resolver
@@ -253,7 +256,7 @@ class PlotOps:
             import QVizPlotOneNode
 
         view = self._viewForUri(uri)
-        node = self._nodeForPath(view, path)
+        node = self._nodeForPath(view, path, occurrence)
         if self._leafKind(node) == 'scalar':
             raise ValueError(self._scalarRefusal(path))
         axesSpec = QVizAxesSpec.fromTreeNode(node)
@@ -515,7 +518,7 @@ class PlotOps:
         interp = getattr(_id, self._INTERPOLATIONS[interpolation])
 
         view = self._viewForUri(uri)
-        node = self._nodeForPath(view, leaf)
+        node = self._nodeForPath(view, leaf, occurrence)
         leaf = node.getDataName() or leaf
         ids = leaf.split('.', 1)[0]
         if not self.api.IDSDataAlreadyFetched(view, ids, occurrence):
@@ -624,7 +627,7 @@ class PlotOps:
         interp = getattr(_id, self._INTERPOLATIONS[interpolation])
 
         view = self._viewForUri(uri)
-        node = self._nodeForPath(view, path)
+        node = self._nodeForPath(view, path, occurrence)
         leaf = node.getDataName() or path
         ids = leaf.split('.', 1)[0]
         if not self.api.IDSDataAlreadyFetched(view, ids, occurrence):

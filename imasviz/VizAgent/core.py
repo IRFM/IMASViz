@@ -515,10 +515,29 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
                 spellings.append(value)
         return spellings
 
-    def _nodeForPath(self, view, path):
+    def _nodeForPath(self, view, path, occurrence=None):
         for node in view.signalsList:
-            if path in self._aliasesOf(node):
-                return node
+            if path not in self._aliasesOf(node):
+                continue
+            if occurrence is not None and node.getOccurrence() != occurrence:
+                continue
+            return node
+        if occurrence is not None:
+            # The node is not in this occurrence's tree: say so, and name
+            # the occurrences the case does hold for this IDS, so the
+            # answer ends the loop instead of steering the model into a
+            # retry on a different occurrence.
+            ids = path.split('.', 1)[0]
+            from imasviz.VizDataSource.QVizCaseOccurrences import \
+                QVizCaseOccurrences
+            occ = sorted(QVizCaseOccurrences(view.dataSource).occurrencesOf(ids))
+            raise ValueError(
+                '"%s" is not a leaf of occurrence %s of %s in this case. '
+                'The case holds occurrence%s %s of that IDS; draw from one '
+                'of those, or load the one you meant.'
+                % (path, occurrence, ids,
+                   's' if len(occ) != 1 else '',
+                   ', '.join(str(o) for o in occ) or 'none'))
         raise ValueError(
             '"%s" is not a leaf of the case %s -- inspect_tree('
             'action="search") names what this tree can give, in every '

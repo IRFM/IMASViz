@@ -108,9 +108,10 @@ def test_reflectometer_radical(core):
             lambda: core.plot_slice(REFL_URI, NE, 33.0, occurrence=0))
     _report('n_e occ0 bare plot(single)',
             lambda: core.plot_one(REFL_URI, NE))
-    # The user asked occurrence 1:
+    # The user asked occurrence 1: it is empty, so the code must refuse
+    # and name the occurrences the case does hold.
     core.load_ids(REFL_URI, REFL, 1)
     _report('n_e occ1 plot_slice t=33s (the ask)',
             lambda: core.plot_slice(REFL_URI, NE, 33.0, occurrence=1))
     _report('n_e occ1 bare plot(single) (the ask)',
-            lambda: core.plot_one(REFL_URI, NE))
+            lambda: core.plot_one(REFL_URI, NE, occurrence=1))
