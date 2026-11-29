@@ -319,9 +319,64 @@ from imasviz.VizAgent.agent_guards import (
 )
 
 
+# A numeric array a gesture reads back -- a curve, a coordinate, a profile
+# -- is the one thing a tool result can do to a context: 50k values of a
+# single read is ~900k tokens on their own, and the endpoint refuses a
+# prompt past its window (measured: a 52694-sample `get_signal` answered
+# 960606 tokens and the 262144-window endpoint refused HTTP 400, "requests
+# are never truncated"). The model is asked for the shape of a read, its
+# span and its ends, not a transcription of every point, so a list longer
+# than this is reduced to those -- and said to be bounded, so the answer
+# does not read as the whole read.
+_CONTEXT_ARRAY_CAP = 512
+_CONTEXT_ARRAY_EDGES = 32
+
+
+def _isNumber(item):
+    """A plain number, python or numpy scalar -- not a bool, which
+    subclasses int, and not a string that happens to be a number."""
+    return (isinstance(item, (int, float)) and not isinstance(item, bool))
+
+
+def _numericArray(value):
+    """A flat list of numbers -- the shape a curve, a coordinate or a
+    profile is. A list of dicts (a search, a quantities answer) is not
+    one: its elements are not numbers, so it is walked element by element
+    and never collapsed to a span."""
+    return (isinstance(value, list) and len(value) > _CONTEXT_ARRAY_CAP
+            and all(_isNumber(item) for item in value))
+
+
+def _boundedArray(value):
+    """The count, the finite span and the two ends of a long numeric array
+    -- what the model reasons with -- with the reason the middle is not
+    here. The finite min/max skip the nan/inf the read carries, so a span
+    is a span of real values, not an inf that swallows it."""
+    finite = [item for item in value
+              if _isNumber(item)
+              and not (isinstance(item, float)
+                       and (item != item
+                            or item in (float('inf'), float('-inf'))))]
+    bounded = {
+        'bounded': True,
+        'count': len(value),
+        'note': ('bounded to hold the context under budget: %d values read, '
+                 'first and last %d shown, finite span as min/max'
+                 % (len(value), _CONTEXT_ARRAY_EDGES)),
+        'first': value[:_CONTEXT_ARRAY_EDGES],
+        'last': value[-_CONTEXT_ARRAY_EDGES:],
+    }
+    if finite:
+        bounded['min'] = min(finite)
+        bounded['max'] = max(finite)
+    return bounded
+
+
 def _serialisable(value):
     """A tool result on its way to the model: the bytes it carries become
-    a named confirmation, not a `json.JSONDecodeError` at the dumps.
+    a named confirmation, not a `json.JSONDecodeError` at the dumps, and a
+    long numeric array becomes its span and its ends, not its 50k values
+    (a context is not a data transfer).
 
     `get_screenshot` answers the window's PNG, and the model is asked
     nothing from it -- what it needs is to know the capture happened and
@@ -335,6 +390,8 @@ def _serialisable(value):
     if isinstance(value, Mapping):
         return {str(key): _serialisable(item) for key, item in value.items()}
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        if _numericArray(value):
+            return _boundedArray(value)
         return [_serialisable(item) for item in value]
     return value
 
