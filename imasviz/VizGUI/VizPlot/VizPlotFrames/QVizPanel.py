@@ -129,18 +129,44 @@ class QVizPanel(QWidget):
         access = self.accessFor(treeNode)
         axesSpec, timeAxis, alongTime, plotted = access.plan(treeNode, self,
                                                              as_function_of_time)
-        self.abscissa = self.abscissaOf(axesSpec, alongTime)
-        if len(plotted) > 1:
-            # A panel draws one axis. Two axes to draw is a picture, and a
-            # picture needs its colour scale and its drawn time axis: the panel
-            # says which, rather than picking an element of the quantity and
-            # drawing it as if it were the whole thing.
-            raise ValueError('"%s" has %d axes to draw: a panel holds a curve, '
-                             'and a picture needs a window of its own.'
-                             % (self._frame.dataPathOf(treeNode), len(plotted)))
 
-        x, y = access.GetSignal(treeNode=treeNode, plotWidget=self,
-                                as_function_of_time=as_function_of_time)
+        from imasviz.VizDataAccess.QVizAxesSpec import QVizAxis
+        has_leaf_time_axis = any(
+            axis.origin == QVizAxis.LEAF and axis.is_time
+            for axis in axesSpec.axes)
+        if len(plotted) > 1:
+            if has_leaf_time_axis:
+                # A two-axis leaf whose time axis is a leaf coordinate (not
+                # the dynamic array) is drawn as a curve over time: the read
+                # returns the full 2D array and the panel unpacks the time
+                # axis as x.
+                pass
+            else:
+                # No leaf time axis: this is a picture (e.g. spatial x-y, or
+                # a dynamic AOS whose leaf is 2D spatial). A panel holds a
+                # curve; a picture needs a window of its own.
+                raise ValueError('"%s" has %d axes to draw: a panel holds a '
+                                 'curve, and a picture needs a window of its '
+                                 'own.'
+                                 % (self._frame.dataPathOf(treeNode),
+                                    len(plotted)))
+
+        self.abscissa = self.abscissaOf(axesSpec, alongTime)
+
+        result = access.GetSignal(treeNode=treeNode, plotWidget=self,
+                                  as_function_of_time=as_function_of_time)
+        from imasviz.VizEntities.QVizDataArrayHandle import QVizDataArrayHandle
+        if isinstance(result, QVizDataArrayHandle):
+            import numpy as np
+            tdim = result.getTimeCoordinateDim()
+            x = np.array([result.getCoordinateValues(tdim)])
+            values = np.asarray(result.arrayValues, dtype=float)
+            tidx = tdim - 1
+            if tidx != values.ndim - 1:
+                values = np.moveaxis(values, tidx, -1)
+            y = values
+        else:
+            x, y = result
         if x.size == 0 or y.size == 0:
             raise ValueError('Nothing to plot for "' +
                              self._frame.dataPathOf(treeNode) +

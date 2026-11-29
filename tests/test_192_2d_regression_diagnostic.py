@@ -100,6 +100,13 @@ def test_soft_x_rays_two_prompts(core):
                                       'soft_x_rays.channel[30].brightness.data',
                                       along_time=True, into_figure_key=key))
 
+    # Table and stacked: 2D channels should draw as curves along time
+    paths = ['soft_x_rays.channel[%d].brightness.data' % i for i in range(5)]
+    _report('P3 table 5 channels',
+            lambda: core.plot_table(CASE_URI, paths))
+    _report('P3 stacked 5 channels',
+            lambda: core.plot_stacked(CASE_URI, paths))
+
 
 def test_reflectometer_radical(core):
     core.open_case(REFL_URI, '3.35.0')
