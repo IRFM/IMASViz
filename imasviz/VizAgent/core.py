@@ -161,10 +161,13 @@ def _scalarRefusal(spec):
                 '".data" under the same element is usually the curve, or draw '
                 'it as a table.'
                 % (spec.dataPath or spec.idsName or 'this quantity'))
-    return ('%s is not a curve the read can run along one axis: it carries '
-            'more than one axis of its own (a picture). Name one of them in '
-            '`along`, or draw it as a picture/table.'
-            % (spec.dataPath or spec.idsName or 'this quantity'))
+    name = spec.dataPath or spec.idsName or 'this quantity'
+    return ('%s is a picture: it carries more than one axis of its own, so '
+            'no curve can be run along one of them. Draw it as a picture -- '
+            'plot(mode="single", path="%s") opens the picture window. For '
+            'one instant of a leaf whose slice is one profile, '
+            'plot(mode="slice", path="%s", time=<instant>) draws that '
+            'profile.' % (name, name, name))
 
 
 def _timeAxis(spec):

@@ -217,3 +217,38 @@ def test_a_scalar_has_nothing_to_run_along(qapp):
     with pytest.raises(ValueError) as exc:
         axesAddressing(s, along=None, indices=None)
     assert '0D' in str(exc.value) or 'scalar' in str(exc.value).lower()
+
+
+def test_a_picture_leaf_is_refused_by_name_and_points_at_the_gestures_that_work(qapp):
+    """A 2-leaf-axis leaf (a picture) is refused with the two moves that work.
+
+    The refusal comes from the resolver, before `along` is consulted: naming
+    an axis of the picture is not a way in. The message must therefore point
+    at the gesture that draws a picture (plot(mode="single")) and the one
+    that draws one instant of it as a profile (plot(mode="slice", time=...)),
+    not at `along`/`indices` -- which the same resolver refuses.
+    """
+    element = leaf(
+        dataType='FLT_2D',
+        parametrizedPath='reflectometer_profile.channel[i].n_e',
+        aosParents=1,
+        timeLevel=0,
+        text='reflectometer_profile.channel[0].n_e')
+    element.set('N', '1')
+    element.set('coordinate2', 'channel(i1)/n_e/time')
+    s = QVizAxesSpec.fromShadowElement(element, idsName='reflectometer_profile')
+    assert len(s.leafAxes()) == 2
+
+    for along, indices in ((None, None), ('psi', None),
+                           ('dimension 1', {'time': 0})):
+        with pytest.raises(ValueError) as exc:
+            axesAddressing(s, along=along, indices=indices)
+        message = str(exc.value)
+        assert 'picture' in message
+        assert 'mode="single"' in message
+        assert 'mode="slice"' in message
+        assert 'time=' in message
+        assert 'reflectometer_profile.channel[0].n_e' in message
+        # The old advice -- the refused move itself -- is gone.
+        assert 'in `along`' not in message
+        assert 'Name one of them in' not in message
