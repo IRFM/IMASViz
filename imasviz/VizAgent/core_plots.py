@@ -638,9 +638,10 @@ class PlotOps:
             raise ValueError(self._scalarRefusal(path))
         if kind == 'image':
             raise ValueError(
-                'plot_slices: %r is a two-dimension leaf, not a 1D profile: '
-                'draw it with plot(mode="single") -- a profile at several '
-                'instants is a curve, not a picture.' % path)
+                'plot_slices: %r is a two-axis leaf, not a 1D profile: '
+                'draw it as a curve over time with '
+                'plot(mode="single", along_time: true), or one instant '
+                'with plot(mode="slice").' % path)
         # The one refusal the ask asks for: a leaf that holds nothing in
         # this case is named once, with the instants asked and the filled
         # siblings, before any window is opened.

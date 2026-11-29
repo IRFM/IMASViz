@@ -370,13 +370,13 @@ TOOLS = [
     _tool(
         'plot',
         'What shape to draw in, and `mode` picks it. "single": one '
-        '`path` into the figure its own axes call for -- a curve for one '
-        'axis to draw, a picture window for two. "slice": one `path` read '
-        'at one `time`. "slices": one `path` read at several `times`, '
-        'one trace per instant on one figure. "selection": what the case '
-        'selection holds. "table": one panel per `paths` in a Table Plot '
-        'View. "stacked": `paths` stacked, one panel each, in one window. '
-        'The answer names the figure key.',
+        '`path` -- a one-axis leaf draws a curve (with `along` + '
+        '`indices`), a two-axis leaf a picture window, or a curve over '
+        'time with `along_time: true`. "slice": one `path` at one '
+        '`time`. "slices": one `path` at several `times`, one trace per '
+        'instant. "selection": what the selection holds. "table": one '
+        'panel per `paths`. "stacked": `paths` in one window. The '
+        'answer names the figure key.',
         {'type': 'object', 'properties': {
             'mode': {'type': 'string',
                      'enum': ['single', 'slice', 'slices', 'selection',
@@ -395,9 +395,10 @@ TOOLS = [
                                      'one trace per instant on one '
                                      'figure'},
             'along_time': {'type': ['boolean', 'null'],
-                           'description': 'legacy ("single"): one axis to '
-                                          'draw. Prefer `along` + '
-                                          '`indices`.'},
+                           'description': '"single": true draws a two-axis '
+                                          'leaf as a curve over time; a '
+                                          'one-axis leaf is addressed with '
+                                          '`along` + `indices` instead.'},
             'along': {'type': ['string', 'null'],
                       'description': SHARED_NOTES['along']},
             'indices': {'type': ['object', 'null'],
