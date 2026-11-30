@@ -100,7 +100,7 @@ FAMILIES = (
     )),
     ('the drawing', ('plot_one', 'plot_slice', 'plot_slices',
                      'plot_selection', 'plot_table', 'plot_stacked',
-                     'get_signal'), (
+                     'get_signal', 'axes'), (
         ('plot', 'mode', (
             ('single', 'plot_one'),
             ('slice', 'plot_slice'),
@@ -109,6 +109,7 @@ FAMILIES = (
             ('table', 'plot_table'),
             ('stacked', 'plot_stacked'))),
         ('get_signal', None, ()),
+        ('axes', None, ()),
     )),
     ('the equilibrium', ('equilibrium_surfaces', 'equilibrium_at_time'), (
         ('equilibrium', 'action', (

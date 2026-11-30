@@ -508,6 +508,29 @@ TOOLS = [
             'time_index': {'type': ['integer', 'null']},
         }, 'required': ['uri', 'path'], 'additionalProperties': False},
     ),
+    # What a quantity's axes are -- the answer that makes a two-axis leaf
+    # addressable. `hard_x_rays.channel[1].radiance.data` is energy_band x
+    # time, and a "trace the radiance" that names no band either draws all
+    # of them or is refused; the axis name to put in `along` + `indices`
+    # (`get_signal`, `plot(mode="single")`) is exactly what this answers.
+    # Read through the same axes model the read uses, so the axis named here
+    # is the axis the read accepts. The detail that does not fit the 40-word
+    # cap is said here, not in the sentence: an axis the dictionary leaves
+    # unbounded (`1..N`) is named by its position and the leaf's own extent,
+    # which is why the answer carries a length beside the name.
+    _tool(
+        'axes',
+        'What a quantity\'s axes are, so an ask for one of them can be '
+        'spelled. `path` is a leaf; the answer names each axis, its kind, '
+        'extent, unit, and the word it takes in `along` + `indices`.',
+        {'type': 'object', 'properties': {
+            'uri': {'type': 'string',
+                    'description': SHARED_NOTES['uri']},
+            'path': {'type': 'string'},
+            'occurrence': {'type': ['integer', 'null'],
+                           'description': SHARED_NOTES['occurrence']},
+        }, 'required': ['uri', 'path'], 'additionalProperties': False},
+    ),
 
     # the figures: work on the data the figure holds, and the axes it draws to
     # One name for the five things done to a curve a figure already holds,

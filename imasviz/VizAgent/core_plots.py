@@ -1079,6 +1079,106 @@ class PlotOps:
                 payload['note'] = self._emptyExplanation(view, node, path)
         return payload
 
+    def axes(self, uri, path, occurrence=None):
+        """What a quantity's axes are, so the ask for one of them can be
+        spelled.
+
+        `get_signal` and `plot(mode="single")` draw a leaf along one axis and
+        pin the others by name at an index (`along` + `indices`). That is only
+        spellable when the caller knows the axes' names -- and a two-axis leaf
+        such as `hard_x_rays.channel[1].radiance.data` (energy_band x time) is
+        the one that hides its extra axis, so a "trace the radiance" is
+        refused or drawn as every band at once. This answers the names, kinds
+        and extents the leaf holds, and which word each one takes in
+        `along` / `indices`, read through the same axes model the read uses --
+        so the axis named here is the axis the read will accept.
+
+        An axis the dictionary leaves unbounded (`1..N`) is named by its
+        position and the leaf's own extent, not invented.
+        """
+        view = self._viewForUri(uri)
+        node = self._nodeForPath(view, path, occurrence)
+        from imasviz.VizDataAccess.QVizAxesSpec import QVizAxesSpec, QVizAxis
+        axesSpec = QVizAxesSpec.fromTreeNode(node)
+
+        # The leaf's own extent, in the order the leaf's non-array axes hold:
+        # an array of structures (channel) is the parent the leaf sits under,
+        # not one of its own rows, so the leaf shape maps onto the non-array
+        # axes in the order the spec lists them. A length the dictionary
+        # leaves unknown (an unbounded coordinate) is then still the number
+        # the case actually holds, read off the same node the read would.
+        shape = self._arrayShapeOf(node)
+
+        axes = []
+        leafOrder = 0
+        for axis in axesSpec.axes:
+            if axis.origin == QVizAxis.AOS:
+                kind = 'array of structures'
+            elif axis.is_time:
+                kind = 'clock'
+            elif axis.coordinate is None:
+                kind = 'dimension'
+            else:
+                kind = 'coordinate'
+            length = axis.length
+            if axis.origin != QVizAxis.AOS:
+                if length is None and leafOrder < len(shape):
+                    length = shape[leafOrder]
+                leafOrder += 1
+            entry = {
+                'name': _axisName(axis),
+                'kind': kind,
+                'length': length,
+            }
+            if axis.units:
+                entry['unit'] = axis.units
+            if axis.index is not None:
+                entry['index'] = int(axis.index)
+            if axis.is_time:
+                entry['clock'] = True
+            axes.append(entry)
+
+        payload = {
+            'path': node.getParametrizedDataPath() or node.getName(),
+            'axes': axes,
+        }
+        clock = [a for a in axesSpec.axes if a.is_time]
+        if clock:
+            payload['draws_along'] = _axisName(clock[0])
+        # The axes a caller pins by index: the leaf's own non-array axes that
+        # are not the clock. An array of structures is addressed in the path
+        # (channel[1]) rather than by index, so it is not offered here.
+        pinned = [_axisName(axis) for axis in axesSpec.axes
+                  if axis.origin != QVizAxis.AOS and not axis.is_time]
+        if pinned and len(axes) > 1:
+            payload['fix_with'] = (
+                'indices={%s} draws one element of those; left out, every '
+                'one of them is drawn'
+                % ', '.join('%s: N' % p for p in pinned))
+        return payload
+
+    def _arrayShapeOf(self, node):
+        """The node's array shape, per axis position, or an empty list.
+
+        Read off the node the way the documentation reads it (the same
+        `resolvePath` over the loaded IDS object); a leaf whose values the
+        case does not hold, or a single-value (1D) leaf, answers an empty
+        list, so an axis length is never invented for a leaf that answers
+        none. The shape is in the same order as the leaf's non-array axes in
+        the spec, which is how `axes` maps it back.
+        """
+        try:
+            import numpy as np
+            from imasviz.VizUtils.QVizGlobalOperations import \
+                QVizGlobalOperations
+            expression = QVizGlobalOperations.makePythonPath(node.getPath())
+            array = np.asarray(node.resolvePath(expression))
+            if array.ndim > 1:
+                return [int(size) for size in array.shape]
+        except Exception:
+            return []
+        return []
+
     def _figureCurves(self, frame):
         """The labels of every trace the window holds, in draw order --
         the list an answer is allowed to name the figure by: after a draw

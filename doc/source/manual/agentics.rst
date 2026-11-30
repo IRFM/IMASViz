@@ -174,7 +174,7 @@ the same descriptions. The tools, in the order the faces group them:
        each; an empty selection answers ``count: 0``, which is an answer
        and not a refusal.
    * - the drawing
-     - ``plot``, ``get_signal``
+     - ``plot``, ``get_signal``, ``axes``
      - one tool, and ``mode`` says which drawing is meant: ``single`` puts one
        quantity into the figure its axes call for (a curve for one axis, a
        picture for two), ``slice`` answers a 1D-profile at a single instant,
@@ -184,7 +184,11 @@ the same descriptions. The tools, in the order the faces group them:
        in a Table Plot View, ``stacked`` the stacked view. The **values** of a
        leaf, as JSON, are the other tool: the same read the plots use, so the
        figure a viewer sees and the numbers a read reports are the same
-       element of the same array.
+       element of the same array. ``axes`` answers what a leaf's axes are --
+       their names, kinds, extents and the word each takes in ``along`` +
+       ``indices`` -- the one that makes a two-axis leaf (a band, a
+       coordinate) addressable by name before a ``single`` or ``get_signal``
+       is asked for it.
    * - the equilibrium
      - ``equilibrium``
      - one tool for the two readings of the *Equilibrium* plugin, and
