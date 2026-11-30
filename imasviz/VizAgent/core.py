@@ -294,6 +294,24 @@ def axesAddressing(axesSpec, along=None, indices=None):
     if not axesSpec.isPlottable():
         raise ValueError(_scalarRefusal(axesSpec))
 
+    # A multi-axis leaf the caller has pinned down to its clock is a curve over
+    # the clock, not a picture: "energy_band=0" on a band-over-time leaf leaves
+    # only time to run along. `along` is what the caller named; when it is left
+    # out but the pin has settled every non-time axis, the clock is the one axis
+    # left, so it is the abscissa. A pin that leaves another non-time axis open
+    # (a second band, a spatial) is still a picture and is refused -- the clock
+    # is named by the caller, not guessed. A pin on nothing keeps the picture
+    # refusal: an ask that names no axis asks for the picture, not a curve.
+    if along is None and indices:
+        nonTimeLeaf = [axis for axis in axesSpec.axes
+                       if axis.origin == QVizAxis.LEAF and not axis.is_time]
+        hasClock = any(axis.is_time for axis in axesSpec.axes)
+        pinned = {str(key).strip().lower() for key in indices}
+        if hasClock and nonTimeLeaf and \
+                all(any(word in pinned for word in _axisWords(axis))
+                    for axis in nonTimeLeaf):
+            along = 'time'
+
     abscissa = _resolveAbcissa(axesSpec, along)
     abscissaAxis = _abscissaAxis(axesSpec, abscissa)
 
