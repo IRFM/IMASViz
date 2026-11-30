@@ -330,9 +330,21 @@ class QVizCurvePlot(QWidget):
         axesSpec, timeAxis, alongTime, plotted = access.plan(treeNode, self,
                                                              as_function_of_time,
                                                              abscissa)
-        pinned = [axis for position, axis in enumerate(axesSpec.axes)
-                  if position not in plotted]
         named = dict(named_indices or {})
+        # An axis the caller fixed to an index is pinned by the ask, whatever
+        # the figure's plotted set says. The plotted set of a two-axis leaf
+        # drawn along its clock names the row axis as plotted -- it is the axis
+        # a curve-per-element would draw across -- but a row the caller named
+        # is drawn at the one element the ask fixed, so it is a pinned axis the
+        # legend must name. Measured before: two named slices of one profile
+        # (dimension 1=10 and =15 on a reflectometer radial leaf) came back as
+        # two identical labels, because the named axis sat in the plotted set
+        # and out of the one that spells the index into the legend.
+        plottedKeys = {axesSpec.axes[position].key()
+                       for position in plotted
+                       if position < len(axesSpec.axes)}
+        pinned = [axis for axis in axesSpec.axes
+                  if axis.key() in named or axis.key() not in plottedKeys]
         # An axis the caller named by index is fixed by the ask, whoever made
         # it: the row is read at that index and gets no control of its own,
         # because a slider under a value the user pinned invites moving a value

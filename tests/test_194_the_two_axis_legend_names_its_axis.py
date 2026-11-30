@@ -91,15 +91,15 @@ def test_every_curve_of_the_two_axis_leaf_names_the_band(core):
             % label
 
 
-def test_a_single_row_keeps_its_bare_label(core):
-    """A quantity of one row (one band, or a 1D leaf) keeps the plain path:
-    naming the axis there would be a legend that says the same thing twice."""
-    # Pin the band to one index: the read is one curve, not 8, so the legend
-    # is the path alone, with no axis named.
+def test_a_single_named_slice_names_its_band(core):
+    """A slice the caller named by index is a pinned axis, and the legend of
+    the one curve it draws names it -- the same rule two named slices of one
+    leaf rely on to be told apart (test_197)."""
     answer = core.plot_one(CASE_URI, RADIANCE, along='time',
                            indices={'energy_band': 0})
     frame = core.api.figureframes[answer['figure']]
     labels = _legendLabels(frame)
     assert len(labels) == 1, labels
-    assert 'energy_band' not in labels[0], \
-        'a single row needs no axis named: %s' % labels[0]
+    assert 'energy_band' in labels[0], \
+        'the named slice must name its band: %s' % labels[0]
+    assert 'channel[1]' in labels[0], labels
