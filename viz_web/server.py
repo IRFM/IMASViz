@@ -85,7 +85,17 @@ def buildApp(session):
                 {'error': 'the page is not where it is named: %s' % _INDEX},
                 status_code=500)
         with open(_INDEX, 'r', encoding='utf-8') as f:
-            return Response(f.read(), media_type='text/html; charset=utf-8')
+            # No cache: the page is a dev shell with its whole script inlined,
+            # and it is edited in place. Served with no Cache-Control the
+            # browser holds the copy it last fetched (an old notes section
+            # whose `notesInit` names a variable the new one declares), and a
+            # reload then reads `Uncaught ReferenceError: ... is not defined`
+            # out of the console instead of the buttons it clicks. Revalidate
+            # every load, the way the stream already does.
+            return Response(
+                f.read(), media_type='text/html; charset=utf-8',
+                headers={'Cache-Control': 'no-cache, must-revalidate',
+                         'Pragma': 'no-cache', 'Expires': '0'})
 
     # ------------------------------------------------------------------- health
 
