@@ -259,6 +259,13 @@ class PlotOps:
         node = self._nodeForPath(view, path, occurrence)
         if self._leafKind(node) == 'scalar':
             raise ValueError(self._scalarRefusal(path))
+        if not node.hasAvailableData():
+            # The leaf holds no values in this case: the read would index an
+            # empty array and raise a raw numpy `IndexError` that would pass
+            # through as the agent's own success. Refuse before the figure is
+            # opened, in the words that name the emptiness and the filled
+            # siblings -- a refusal costs no window.
+            raise ValueError(self._emptyExplanation(view, node, path))
         axesSpec = QVizAxesSpec.fromTreeNode(node)
         _abscissa, as_function_of_time, slices = axesAddressing(
             axesSpec, along=along, indices=indices)
@@ -1054,6 +1061,16 @@ class PlotOps:
             # after it.
             raise ValueError(self._scalarRefusal(path))
         if along is not None or indices is not None:
+            if not node.hasAvailableData():
+                # The addressed read indexes the leaf's array by the axis the
+                # caller named, and on a leaf that holds no values that index
+                # is out of bounds: a raw numpy `IndexError` the agent reads as
+                # a wrong axis (and, when it stops retrying, as a table of
+                # values it invented). Refuse before the read, in the words
+                # that name the emptiness and the filled siblings. A read with
+                # no axis named answers an empty payload, not a raw error, so
+                # the refusal is only for the addressed path.
+                raise ValueError(self._emptyExplanation(view, node, path))
             from imasviz.VizDataAccess.QVizAxesSpec import QVizAxesSpec
 
             axesSpec = QVizAxesSpec.fromTreeNode(node)
