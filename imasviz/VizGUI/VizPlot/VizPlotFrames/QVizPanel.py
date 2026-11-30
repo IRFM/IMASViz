@@ -37,7 +37,7 @@ from imasviz.VizDataAccess.QVizAxesSpec import QVizAxis
 from imasviz.VizDataAccess.QVizCurveAbscissa import TIME, describe, identityOf
 from imasviz.VizDataAccess.QVizTensorDataAccess import QVizTensorDataAccess
 from imasviz.VizDataAccess.QVizTensorExtractor import QVizTensorExtractor
-from imasviz.VizDataAccess.QVizSlices import elementLabel
+from imasviz.VizDataAccess.QVizSlices import elementLabel, rowAxisLabel
 from imasviz.VizGUI.VizGuiCustomization import QVizStyle
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
@@ -182,9 +182,19 @@ class QVizPanel(QWidget):
         # carry the same array name, and once there is no slider to say where,
         # the index is the only answer.
         label = self._curveLabel(treeNode, axesSpec, plotted)
+        # The axis the rows walk, named: a two-axis leaf (a band over time)
+        # draws one curve per element of the non-time axis, and the legend of
+        # each has to say which element -- naming the axis rather than a bare
+        # row number is what keeps it readable beside a channel index.
+        rowAxis = rowAxisLabel(axesSpec)
         self.pgPlotWidget.addLegend()
         for index in range(y.shape[0]):
-            suffix = '' if y.shape[0] == 1 else '[%d]' % index
+            if y.shape[0] == 1:
+                suffix = ''
+            elif rowAxis:
+                suffix = ' (%s=%d)' % (rowAxis, index)
+            else:
+                suffix = '[%d]' % index
             curve = self.pgPlotWidget.plot(x[0], y[index],
                                            pen=penFor(index),
                                            name=label + suffix)

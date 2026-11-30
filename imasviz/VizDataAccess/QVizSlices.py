@@ -138,6 +138,22 @@ def slicesFor(axesSpec, plottedPositions=(), lengths=None, frames=None):
     return slices
 
 
+def rowAxisLabel(axesSpec):
+    """The short name of the axis a two-axis read's rows walk.
+
+    A two-axis leaf drawn along its clock walks its other axis: one curve per
+    element of it, and the legend of each curve has to say which element.
+    Naming that axis -- the band, the coordinate -- rather than a bare row
+    number is what keeps the element readable in a window that also carries a
+    channel index, where `[3]` alone does not say band or channel.
+    """
+    rows = [a for a in axesSpec.axes
+            if a.origin != a.AOS and not a.is_time]
+    if not rows:
+        return ''
+    return sliceLabel(rows[0])
+
+
 def frameLabel(axis, index, values=None):
     """Which element of the axis one of the images stands for.
 

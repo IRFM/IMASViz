@@ -61,7 +61,7 @@ from imasviz.VizDataAccess.QVizCurveAbscissa import arraysLeftOut
 from imasviz.VizDataAccess.QVizCurveAbscissa import choose as chooseAbscissa
 from imasviz.VizDataAccess.QVizCurveAbscissa import describe as describeAbscissa
 from imasviz.VizDataAccess.QVizCurveAbscissa import labelFor as abscissaLabel
-from imasviz.VizDataAccess.QVizSlices import elementLabel
+from imasviz.VizDataAccess.QVizSlices import elementLabel, rowAxisLabel
 from imasviz.VizDataAccess.QVizTensorDataAccess import QVizTensorDataAccess
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveErrors import QVizCurveErrors
@@ -341,6 +341,13 @@ class QVizCurvePlot(QWidget):
         fixed, movable = self._pinning(pinned, tensor, self.walkingArrays,
                                        named=named)
         slices = self._readSlices(fixed, movable)
+        # A named axis the figure draws as a row (a two-axis leaf's band) is
+        # pinned by the ask: the read takes it from the mapping, so the figure
+        # draws the one element the caller named, not every row of the leaf.
+        if named:
+            slices = dict(slices or {})
+            for key, index in named.items():
+                slices[key] = int(index)
         # A pinned time slice is the caller's explicit choice, and it must
         # actually move the read: the read's own rule is that a slice for the
         # dynamic axis (built from this figure's controls, or from the element
@@ -390,10 +397,20 @@ class QVizCurvePlot(QWidget):
         # a pen is `(200, 200, 200)`, measured, twice over on one figure.
         self.exploresTensor = self.exploresTensor or tensor
         label = elementLabel(treeNode, pinned, slices, fixed)
+        # The axis the rows walk, named: a two-axis leaf (a band over time)
+        # draws one curve per element of the non-time axis, and the legend of
+        # each has to say which element -- naming the axis rather than a bare
+        # row number is what keeps it readable beside a channel index.
+        rowAxis = rowAxisLabel(axesSpec)
         for row in range(y.shape[0]):
             # Several rows of one quantity are several traces, and the path alone
             # would name them identically in the legend the figure draws.
-            suffix = '' if y.shape[0] == 1 else '[%d]' % row
+            if y.shape[0] == 1:
+                suffix = ''
+            elif rowAxis:
+                suffix = ' (%s=%d)' % (rowAxis, row)
+            else:
+                suffix = '[%d]' % row
             curve = self.pgPlotWidget.plot(x[0], y[row], name=label + suffix,
                                            pen=penFor(len(self._curves)))
             self._curves.append(QVizTrace(treeNode, row, curve,
