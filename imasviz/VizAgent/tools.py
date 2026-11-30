@@ -161,8 +161,8 @@ SHARED_NOTES = {
               'its shot view',
     'along': 'the axis to run along: "time", or one of the leaf\'s own axis '
              'names ("psi")',
-    'indices': 'axis name -> 0-based index, for each axis not run along: '
-               '{"psi": 50}',
+    'indices': 'axis name -> 0-based index, per axis not run along; '
+               'omit one to draw all',
     'time': 'one instant, in seconds, on the clock of the case',
 }
 
