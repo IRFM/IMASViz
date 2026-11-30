@@ -61,6 +61,15 @@ FRONT_MATTER_KEYS = ('scope', 'author', 'title', 'machine', 'campaign',
 # this writer spells is the one the reader reads back: a stable, a slug
 # the folder can name and the search can sort. ``id_re`` matches it.
 _ID_RE = re.compile(r'^[a-z0-9][a-z0-9_\-]{0,63}$')
+# The most characters a note id may hold: the one leading character of
+# ``_ID_RE`` plus the ``{0,63}`` it leaves. ``_noteIdFor`` holds the id it
+# spells to this, so the write that makes it and the read that refuses one
+# past it are one pair, not two.
+_ID_MAX = 64
+# The room a colliding write keeps at the end of the id for its suffix
+# (``-2``, ``-3``, ...), so a note written twice in the same minute still
+# lands on an id the read will take.
+_ID_SUFFIX_ROOM = 3
 
 
 def _noteIdFor(date, title, body, existing=()):
@@ -73,11 +82,22 @@ def _noteIdFor(date, title, body, existing=()):
     the ids the folder already holds, and an id that collides with one
     of them takes a suffix (``-2``, ``-3``, ...) of the same slug, not
     a fresh one: the collision is one the caller names, not one the
-    writer hides."""
-    slug = _slug(title or '') or 'note'
+    writer hides.
+
+    The id it spells is ``prefix_slug_stamp_digest`` and the read holds it
+    to ``_ID_MAX`` characters, so the slug takes only what the fixed parts
+    leave (and ``_ID_SUFFIX_ROOM`` of what is left, for a collision
+    suffix). A slug that ignores them is one the write makes and the read
+    then refuses as "not the id of a note" — the write and the read stop
+    being a pair. The slug is the part that has room to give: it is the
+    human word, and a short one is still a name."""
+    prefix = (date or 'note')
     stamp = time.strftime('%Y%m%d-%H%M')
     digest = hashlib.sha256((body or '').encode('utf-8')).hexdigest()[:8]
-    base = '%s_%s_%s_%s' % ((date or 'note'), slug, stamp, digest)
+    slug_len = _ID_MAX - _ID_SUFFIX_ROOM - len(prefix) - len(stamp) \
+        - len(digest) - 3
+    slug = _slug(title or '', limit=max(1, slug_len)) or 'note'
+    base = '%s_%s_%s_%s' % (prefix, slug, stamp, digest)
     id_ = base
     suffix = 2
     while id_ in set(existing):

@@ -303,3 +303,29 @@ def test_the_search_after_the_edit_ranks_the_edited_line(home):
     empty = journals.rankByKeyword(notes, 'instability')
     assert empty == [], \
         'the word of the body the note held is not in it any more'
+
+
+def test_a_long_titled_note_round_trips_under_an_id_the_read_will_take(home):
+    """The id the write spells is one the read takes.
+
+    The field was a note the agent wrote with a long title
+    (``liste des idss disponibles choc 54924``): the slug of that title
+    plus the day, the minute and the body hash pushed the id past the 64
+    characters the read holds an id to, so the write made the file and
+    the read then refused it as "not the id of a note" — a note you can
+    add and never read. The slug now takes only what the fixed parts of
+    the id leave, so the write and the read are one pair again: a long
+    title is a short slug, not a refusal.
+    """
+    title = 'liste des idss disponibles choc 54924'
+    note = _note(home, title=title)
+
+    # The id fits the guard the read applies, and the read under it
+    # answers the note the write just made — the write and the read are
+    # a pair, not a note you can add and never read back.
+    assert len(note['id']) <= 64, \
+        'the id the write made must fit the one the read holds: %s' % note['id']
+    read = JournalStore.read_note('personal', note['id'])
+    assert read['id'] == note['id']
+    assert read['title'] == title
+    assert 'instability' in read['text']
