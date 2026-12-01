@@ -413,9 +413,17 @@ class JournalOps:
         else:
             note.append('no case is open, so the session answers no case '
                         'value: name the one the prompt means.')
+        # A case view carries no figure key, and the two panel windows
+        # (the agent, the notes) are not figures: none of them is the one
+        # `figure` answers, so none is counted here. A case view left in
+        # the list is a `None` the count below misreads and the `join`
+        # trips on — the normal state (one case open, one figure) is
+        # exactly the one that used to crash on it, and took the Edit and
+        # fill buttons of the catalogue with it.
         try:
             keys = [one['key'] for one in self.list_windows()
-                    if one['kind'] != 'Agent']
+                    if one['key'] is not None
+                    and one['kind'] not in ('Agent', 'Notes')]
         except Exception:
             keys = []
         if len(keys) == 1:

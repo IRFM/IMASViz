@@ -157,6 +157,35 @@ def test_a_session_without_a_window_answers_no_figure(core):
     assert 'no window is open' in core._promptContext()['note']
 
 
+def test_a_case_view_and_a_figure_do_not_break_the_figure_answer(core):
+    """The normal state: one case open (a Shot view, which carries no figure
+    key) beside one figure. Before the fix the case view's ``None`` key stayed
+    in the list, the count read two windows, and the ``join`` of the names
+    crashed with a ``TypeError`` — taking the Edit and fill buttons of the
+    catalogue with it (the panel's ``_onCatalogueSelected`` and the manager's
+    Edit both go through ``_promptContext``)."""
+    core.list_windows = lambda: ([
+        {'key': None, 'kind': 'Shot view'},
+        {'key': 'Agent1', 'kind': 'Agent'},
+        {'key': 'PlotView:1', 'kind': 'PlotView:'},
+    ])
+    context = core._promptContext()
+    assert context['figure'] == 'PlotView:1'
+    assert 'no window is open' not in (context.get('note') or '')
+
+    # Two figures beside the case view: both are named, none is lost, and the
+    # case view does not count as a third window.
+    core.list_windows = lambda: ([
+        {'key': None, 'kind': 'Shot view'},
+        {'key': 'PlotView:1', 'kind': 'PlotView:'},
+        {'key': 'TablePlotView:2', 'kind': 'TablePlotView'},
+    ])
+    context = core._promptContext()
+    assert 'figure' not in context
+    assert '2 windows are open (PlotView:1, TablePlotView:2)' in \
+        context['note']
+
+
 # -------------------------------------------------------------------- the list
 
 def test_the_list_carries_what_the_page_and_the_panel_build_from(core):
