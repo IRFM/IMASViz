@@ -182,13 +182,25 @@ def test_panel_input_sits_below_the_transcript(qapp):
         # ``layout.itemAt(i)`` answers a QLayoutItem, which is never
         # ``is`` of the widget or sublayout it carries: the item is asked
         # for ``.widget()`` and ``.layout()`` and the identity is checked
-        # there (``QLayout.indexOfLayout`` is not exposed on PySide6 6.6,
-        # and the button row is named on the panel as ``panel.buttonRow``).
+        # there (``QLayout.indexOfLayout`` is not exposed on PySide6 6.6).
+        # The item may be laid out directly (the transcript), be a sub-layout
+        # itself (the button row, named on the panel as ``panel.buttonRow``),
+        # or sit one level down inside a sub-layout -- the prompt box, in its
+        # row with the clear-the-box button -- which then answers the row's
+        # position, the order that is really what the assertion is about.
         def indexOf(item):
             for i in range(layout.count()):
                 it = layout.itemAt(i)
-                if it is not None and (it.widget() is item or it.layout() is item):
+                if it is None:
+                    continue
+                if it.widget() is item or it.layout() is item:
                     return i
+                sub = it.layout()
+                if sub is not None:
+                    for j in range(sub.count()):
+                        child = sub.itemAt(j)
+                        if child is not None and child.widget() is item:
+                            return i
             raise AssertionError('not in the panel layout: %r' % item)
 
         assert indexOf(panel.transcript) < indexOf(panel.promptEdit)
