@@ -25,6 +25,8 @@ from imasviz.VizGUI.VizGuiCustomization import QVizDefault, QVizStyle
 from imasviz.VizGUI.VizGUICommands import (QVizMainMenuController, QVizFileMenu,
                                            QVizPluginMenu,
                                            QVizWindowMenu)
+from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizNotesMenu import \
+    QVizNotesMenu
 from imasviz.VizGUI.VizGUICommands.VizSession.QVizSaveSession import QVizSaveSession
 from imasviz.VizGUI.VizGUICommands.VizSession.QVizRestoreSession import QVizRestoreSession
 from imasviz.VizGUI.VizConfigurations.QVizSessionFile import QVizSessionFile
@@ -482,6 +484,11 @@ class QVizMainWindow(QMainWindow):
         # when the window they are after is the case view whose menu bar they
         # just hid.
         self.addWindowMenu()
+        # ... and the *Notes* menu next to it: the two journals (the notes,
+        # personal and shared), the writer's own lines -- reached whether or not
+        # a case is on screen, the same reason the *Plugins* lines stay on this
+        # bar and not on a case view's.
+        self.addNotesMenu()
         # ... and the *Plugins* menu next to it, for the plugins the application
         # offers (those with a ``SCOPE`` of ``app``): the whole run is the scope,
         # and the bar that is on screen whatever a case view says is the one it
@@ -516,6 +523,21 @@ class QVizMainWindow(QMainWindow):
         self.windowMenu = QVizWindowMenu(
             self.menuBar().addMenu(QVizWindowMenu.TITLE),
             self.sessionApi(), applicationBar=True).show()
+
+    def addNotesMenu(self):
+        """Hang the *Notes* menu on this window: the two journals.
+
+        The journals are not a gesture on one node -- they are the writer's own
+        lines, under :file:`~/.imasviz/journals` and under the folder
+        :file:`SharedJournalDir` names -- so the bar that is on screen whatever
+        a case view says is the one they belong on, and they are reached whether
+        or not a case is open. The core they are asked of is the session's own
+        (the menu reaches it through this window's :meth:`sessionApi`), the one
+        the *Windows* menu reads, so the notebook lands on that menu like every
+        other window.
+        """
+        self.notesMenu = QVizNotesMenu(
+            self.menuBar().addMenu(QVizNotesMenu.TITLE), self).show()
 
     def addAppPluginMenu(self):
         """Hang the *Plugins* menu on this window: the ``app``-scoped ones.

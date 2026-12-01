@@ -50,6 +50,13 @@ class FigureTypes:
     # `figureframes`, so the *Windows* menu and its *Delete* sub-menu reach it.
     # It is not a figure (it draws no curves), so it keeps its own prefix.
     AGENTTYPE = "Agent:"
+    # The notes window (the two journals, personal and shared) is a window like
+    # the agent: it is registered in `figureframes`, so the *Windows* menu and
+    # its *Delete* sub-menu reach it. It is not a figure (it draws no curves of
+    # a case), so it keeps its own prefix -- the same reason the agent panel
+    # does, and the same rule that keeps a namespace with no frame behind it
+    # from becoming an empty *Windows* menu group.
+    NOTESTYPE = "Notes:"
 
     # Every kind of figure the commands can draw, in menu order: the label the
     # user reads (it is what the window title shows -- `figureDisplayHeading`
@@ -65,7 +72,8 @@ class FigureTypes:
                   ('Image', 'Image', IMAGEPLOTTYPE),
                   ('Equilibrium', 'Figure', EQUILIBRIUMPLOTTYPE),
                   ('EquiSurfaces', 'Figure', EQUISURFACES),
-                  ('Agent', 'Agent', AGENTTYPE))
+                  ('Agent', 'Agent', AGENTTYPE),
+                  ('Notes', 'Notes', NOTESTYPE))
 
 class UserInputs:
     inputs = None
