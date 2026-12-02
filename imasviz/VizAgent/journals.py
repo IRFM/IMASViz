@@ -48,6 +48,7 @@ search the next time it runs, incrementally (a row whose text has not
 moved is kept).
 """
 
+import datetime
 import hashlib
 import math
 import os
@@ -164,6 +165,43 @@ def _iso(text):
     if re.fullmatch(r'\d{4}-\d{2}-\d{2}', text):
         return text
     return None
+
+
+def _asDate(text):
+    """One note's date, checked to the shape the journal holds its dates
+    in — ISO 8601, ``YYYY-MM-DD`` — and to a date that sits on the
+    calendar.
+
+    The date is not a free field: it leads the note's id (``_noteIdFor``
+    spells it in first), and the search compares a note's date against a
+    filter that is this same shape (``_iso``). A note written with a date
+    in any other shape (``02/12/2026``, ``12/02/2026``, ``12 dec 2026``)
+    would take a file name the folder cannot hold — the ``/`` in it
+    reading as a place, not a name — and a date no filter could ever
+    reach, so its write and its read would stop being a pair. That is the
+    write the journal does not make: the date is refused by name here, at
+    the write, on every surface that asks it (the menu's form, the page,
+    the client), rather than spilling into a path that is not the note's.
+    An empty date is no date at all: the note goes without it, as it does
+    without a title."""
+    text = (text or '').strip()
+    if not text:
+        return None
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', text):
+        raise ValueError(
+            'The date "%s" is not the shape the journal holds: the date '
+            'of a note is ISO 8601, YYYY-MM-DD -- the one its search '
+            'filters against and its id is spelled from (name it as '
+            '2026-12-02, not %s).' % (text, text))
+    year, month, day = (int(text[0:4]), int(text[5:7]), int(text[8:10]))
+    try:
+        datetime.date(year, month, day)
+    except ValueError:
+        raise ValueError(
+            'The date "%s" is YYYY-MM-DD but not a date: month %d and day '
+            '%d do not sit on the calendar. Name a real one.'
+            % (text, month, day))
+    return text
 
 
 def _noteFromText(text, scope, id, path):
@@ -535,11 +573,21 @@ class JournalStore:
                 'A note needs its body: the one you named is empty — a '
                 'note that is only its filters (a `machine:` line and no '
                 'text after it) is the shape this journal does not hold.')
+        # The date is the one the write leads its id with and the search
+        # filters its notes against: a date out of its shape would spill
+        # into a file name the folder cannot hold and a date no filter
+        # could reach, so it is refused here, before the id is spelled
+        # from it and the path built off that id.
+        date = _asDate(date)
         folder = cls.folderFor(scope)
         existing = [n[:-3] for n in os.listdir(folder)
                     if n.endswith('.md') and not n.startswith('.')]
         note_id = _noteIdFor(date, title, body, existing=existing)
-        path = os.path.join(folder, note_id + '.md')
+        # The same guard the read, the edit and the delete take: the id is
+        # the note's file name, not a place, and this write and that read
+        # are one pair. The date being checked above, it holds, and any id
+        # that escaped would be named, not a file that is not there.
+        path = cls._notePath(folder, note_id)
         if os.path.exists(path):
             # The same note written twice costs one file, not two: the
             # one on disk is the answer, and the second write is the
@@ -613,7 +661,12 @@ class JournalStore:
         machine_v = kept(machine, current.get('machine'))
         campaign_v = kept(campaign, current.get('campaign'))
         shot_v = kept(shot, current.get('shot'))
-        date_v = kept(date, current.get('date'))
+        # The date the edit keeps or names is the one the note's id leads
+        # with and the search filters against: a left-out date keeps the
+        # note's held one, an empty one clears it, and a date out of its
+        # shape is refused by name, the way the add refuses it, rather
+        # than written into the front matter the read would then carry.
+        date_v = _asDate(kept(date, current.get('date')))
         title_v = kept(title, current.get('title'))
         path = cls._notePath(folder, note_id)
         rendered = _renderNote(author, machine_v, campaign_v, shot_v, date_v,
