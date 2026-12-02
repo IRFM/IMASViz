@@ -1,0 +1,249 @@
+# Copyright holders : Commissariat à l'Energie Atomique et aux Energies
+# Alternatives (CEA), France; and Laboratory for Engineering Design - LECAD,
+# University of Ljubljana, Slovenia
+# CEA and LECAD authorize the use of the METIS software under the CeCILL-C
+# open source license https://cecill.info/licences/Licence_CeCILL-C_V1-en.html
+# The terms and conditions of the CeCILL-C license is deemed to be accepted
+# upon downloading the software and/or exercising any of the rights granted
+# under this.
+#
+# ****************************************************
+#     Authors L. Fleury, X. Li, D. Penko
+# ****************************************************
+
+"""The surface that cuts a shot into its physical phases.
+
+The math is pinned in `test_199` on a synthetic signal; this pins the wiring
+around it, on the one read the surface already holds:
+
+* the **read** -- `find_plasma_phases` answers on the same read
+  `get_signal` does, so a leaf the read answers as anything but one curve
+  is refused by name, and a leaf it answers empty is refused the way the
+  read refuses;
+* the **mark** -- one vertical per boundary on a curve figure, capped:
+  past the cap the lines are a wall and the report is the shape that
+  many wants, so the cap is a refusal with the report named; and
+* the **report** -- the same cut, the segments in a table and the
+  plateaus of every signal, on the one report page the other reports
+  keep.
+
+The stand-in parts need no case at all (the cap, a refusal the read
+answers); the case parts run on the two cases the node holds -- 54924 for
+the auxiliary source (its LH power, the on and the off, the plateaus the
+source held) and 55799 for the current (its ramp-up, its plateau, its
+flat-top, its shutdown) -- and skip when a case is not reachable, the
+way `test_153` does.
+"""
+
+import types
+
+import pyqtgraph as pg
+import pytest
+
+from imasviz.VizAgent.core import EVENT_MARKER_CAP
+from mcp_server.core import McpGuiCore
+
+from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI,
+                      RANK3_CASE_DATA_DICTIONARY_VERSION, RANK3_CASE_URI,
+                      case_uri_or_skip, rank3_case_uri_or_skip)
+
+LH_PATH = 'lh_antennas.antenna[0].power_forward.data'
+IP_PATH = 'magnetics.method[0].ip.data'
+
+pytestmark = [pytest.mark.case, pytest.mark.ui]
+
+
+class FakePlot:
+    """The one a stand-in curve figure keeps: it takes and drops markers."""
+
+    def __init__(self):
+        self.items = []
+
+    def addItem(self, line):
+        self.items.append(line)
+
+    def removeItem(self, line):
+        self.items.remove(line)
+
+
+def _fakeCurveFigure():
+    frame = types.SimpleNamespace()
+    frame.pgPlotWidget = FakePlot()
+    frame._eventMarkers = []
+    return frame
+
+
+def _phaseBlock(count):
+    """`count` segments along 0..count: `count - 1` boundaries."""
+    return {'window': [0.0, float(count)],
+            'segments': [{'t0': float(i), 't1': float(i + 1),
+                          'duration': 1.0, 'labels': [], 'states': {}}
+                         for i in range(count)],
+            'signals': []}
+
+
+@pytest.fixture(scope='module')
+def core(qapp, tmp_path_factory):
+    """One self-contained session: the two cases open, the leaves loaded.
+
+    Stand-in parts (the cap, the read refusals, the report) run against
+    the same instance with its window and read stood in; the case parts
+    run on the two cases. HOME is patched for the module and undone on
+    the way out, the way `test_153` keeps the session clean.
+    """
+    if case_uri_or_skip() is None:
+        pytest.skip('reference case not reachable: %s' % CASE_URI)
+    if rank3_case_uri_or_skip() is None:
+        pytest.skip('rank 3 case not reachable: %s' % RANK3_CASE_URI)
+    home = tmp_path_factory.mktemp('phasesHome')
+    patch = pytest.MonkeyPatch()
+    patch.setenv('HOME', str(home))
+    session = McpGuiCore()
+    session.open_case(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
+    session.open_case(RANK3_CASE_URI,
+                      RANK3_CASE_DATA_DICTIONARY_VERSION)
+    session.load_ids(CASE_URI, 'lh_antennas', 0)
+    session.load_ids(RANK3_CASE_URI, 'magnetics', 0)
+    # the summary of 55799 holds the leaf but not its values: the one
+    # case read this surface answers empty
+    session.load_ids(RANK3_CASE_URI, 'summary', 0)
+    try:
+        yield session
+    finally:
+        for key in list(getattr(session.api, 'figureframes', []) or {}):
+            try:
+                session.close_window(key)
+            except Exception:
+                pass
+        patch.undo()
+
+
+# ---------------------------------------------------------------------------
+# the read: the same one get_signal holds
+# ---------------------------------------------------------------------------
+
+def test_a_leaf_the_read_does_not_answer_is_refused(core):
+    core._readPhaseSignal(CASE_URI, LH_PATH, None, None)  # answers: the case
+    old = core.get_signal
+    core.get_signal = lambda *a, **k: {'kind': 'other', 'x': None, 'y': None}
+    try:
+        with pytest.raises(ValueError, match='multi-array'):
+            core._readPhaseSignal(CASE_URI, 'any.leaf', None, None)
+    finally:
+        core.get_signal = old
+
+
+def test_a_leaf_the_read_answers_empty_is_refused(core):
+    # the case holds the leaf but not its values: the read answers an
+    # empty curve, and a phase cannot be cut on that
+    with pytest.raises(ValueError, match='no curve a phase can be cut on'):
+        core.find_plasma_phases(
+            RANK3_CASE_URI, ['summary.global_quantities.ip.value'])
+
+
+def test_no_signals_is_refused(core):
+    with pytest.raises(ValueError, match='signals'):
+        core.find_plasma_phases(CASE_URI, [])
+
+
+def test_signals_that_are_not_a_list_are_refused(core):
+    with pytest.raises(ValueError, match='signals'):
+        core.find_plasma_phases(CASE_URI, LH_PATH)
+
+
+# ---------------------------------------------------------------------------
+# the mark: capped so a wall does not come across the curve
+# ---------------------------------------------------------------------------
+
+def test_past_the_cap_the_report_is_named_not_a_figure(core):
+    # 42 segments: 41 boundaries, one past the cap the figure carries
+    with pytest.raises(ValueError, match='report'):
+        core._addPhaseMarkers(_fakeCurveFigure(), 'PlotNo',
+                              _phaseBlock(42)['segments'])
+
+
+def test_within_the_cap_every_boundary_gets_a_mark(core):
+    frame = _fakeCurveFigure()
+    count = core._addPhaseMarkers(frame, 'PlotYes',
+                                  _phaseBlock(6)['segments'])
+    assert count == 5
+    assert len(frame._eventMarkers) == 5
+    assert len(frame.pgPlotWidget.items) == 5
+    for line in frame.pgPlotWidget.items:
+        assert isinstance(line, pg.InfiniteLine)
+
+
+def test_a_window_that_is_not_a_curve_figure_is_refused(core):
+    frame = types.SimpleNamespace(_eventMarkers=[])
+    with pytest.raises(ValueError, match='curve figure'):
+        core._addPhaseMarkers(frame, 'NotACurve',
+                              _phaseBlock(3)['segments'])
+
+
+# ---------------------------------------------------------------------------
+# the report: one page, the segments and the plateaus in tables
+# ---------------------------------------------------------------------------
+
+def test_the_report_is_a_page_that_keeps_the_cut(core):
+    record = types.SimpleNamespace(cases=[CASE_URI])
+    frame = _fakeCurveFigure()
+    oldWindow = core._windowForKey
+    oldShot = core.screenshot
+    core._windowForKey = lambda key: (record, frame)
+    core.screenshot = lambda key: (_ for _ in ()).throw(
+        ValueError('no window for the capture'))
+    try:
+        out = core.find_plasma_phases(CASE_URI, [LH_PATH],
+                                      figure_key='PlotX', name='t200_phases')
+    finally:
+        core._windowForKey = oldWindow
+        core.screenshot = oldShot
+    assert out['figure'] == 'PlotX'
+    assert out['markers'] >= 1
+    path = out['saved_to']
+    assert path.endswith('t200_phases.html')
+    with open(path) as file:
+        text = file.read()
+    assert LH_PATH in text
+    assert 'Phases of the shot' in text
+    assert 'aux_heating:' in text
+    assert 'aux_off:' in text
+
+
+# ---------------------------------------------------------------------------
+# the case: the two signals a shot is cut on, cut
+# ---------------------------------------------------------------------------
+
+def test_54924_cuts_the_auxiliary_source_its_way(core):
+    out = core.find_plasma_phases(CASE_URI, [LH_PATH])
+    # the shot's window: where the source's power is held
+    lo, hi = out['window']
+    assert 25.0 < lo < 45.0
+    assert 45.0 < hi < 65.0
+    labels = [l for s in out['segments'] for l in s['labels']]
+    assert any(l.startswith('aux_heating:') for l in labels)
+    assert any(l.startswith('aux_off:') for l in labels)
+    # the source's plateaus, read off the case: an on and an off, the on
+    # in megawatt
+    sig = out['signals'][0]
+    assert sig['role'] == 'aux_lh'
+    assert any(p['value'] >= 1e6 for p in sig['plateaus'])
+    assert any(abs(p['value']) <= 1e3 for p in sig['plateaus'])
+
+
+def test_55799_cuts_the_current_its_way(core):
+    out = core.find_plasma_phases(RANK3_CASE_URI, [IP_PATH])
+    lo, hi = out['window']
+    assert 0.0 <= lo < 10.0
+    assert 40.0 < hi < 90.0
+    labels = [l for s in out['segments'] for l in s['labels']]
+    assert 'ramp_up' in labels
+    assert 'flat_top' in labels
+    assert 'current_off' in labels
+    # the current's plateaus, read off the case: the flat-top in
+    # mega-Ampere and the floor on either side of it
+    sig = out['signals'][0]
+    assert sig['role'] == 'current'
+    values = [p['value'] for p in sig['plateaus']]
+    assert any(v <= -4e5 for v in values)
+    assert any(abs(v) <= 1e3 for v in values)

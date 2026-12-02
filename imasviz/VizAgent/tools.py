@@ -784,6 +784,127 @@ TOOLS = [
                                     'refused.'},
         }, 'required': ['action'], 'additionalProperties': False},
     ),
+    # A shot is cut into its physical phases on the signals the caller
+    # names -- the current (summary.global_quantities.ip), the auxiliary
+    # sources (lh_antennas./ic_antennas. power leaves) and, when dense
+    # enough, W_MHD (equilibrium.time_slice[i].global_quantities.w_mhd) --
+    # and the answer is the list of segments with the phase each one
+    # carries: ramp_up, flat_top, current_down, current_off, disruption,
+    # aux_heating:<signal>, aux_off:<signal>, transition:<signal>,
+    # mhd_plateau. The plateaus a signal answers are read with the same
+    # KDE stand-in the CEA signal_plateau_recognition project uses
+    # (a linear kernel, a scipy find_peaks pass) and are the raw material
+    # the labelling is built from, so both are in the answer. A signal the
+    # case does not hold, or holds too sparsely to segment, is refused by
+    # name; nothing is invented.
+    _tool(
+        'find_plasma_phases',
+        'Cut a shot into its physical phases: ramp_up, flat_top, '
+        'current_down, current_off, disruption, aux_heating:<signal>, '
+        'transition:<signal>, mhd_plateau. `signals` is the explicit list '
+        'of IMAS leaves the cut is built on (the plasma current '
+        'summary.global_quantities.ip, the auxiliary powers '
+        'lh_antennas.antenna[].module[].power_forward or the ic_antennas '
+        'counterpart, W_MHD as '
+        'equilibrium.time_slice[0].global_quantities.w_mhd when the case '
+        'keeps enough time slices of it). The answer is the time window '
+        'the signals overlap on, the segments with the phase each one '
+        'carries and its duration, and the plateau of every signal it was '
+        'cut on. A signal the case does not hold, or holds too sparsely, '
+        'is refused by name; the plateaus it answers on the window are '
+        'listed either way. The plateaus are read with the KDE '
+        'recognition the signal_plateau_recognition project uses (a '
+        'linear kernel, a find_peaks pass, a plateau kept only if it is '
+        'held within `error_plateau` of a level and long enough to '
+        'count). With `figure_key`, a vertical mark is put on the '
+        'boundary of every segment of the figure named, removed by the '
+        'clear_event_marks gesture; with `name`, the segments, the '
+        'plateaus and a capture of that figure are written to a report '
+        'page and its place is in the answer.',
+        {'type': 'object', 'properties': {
+            'uri': {'type': 'string',
+                    'description': SHARED_NOTES['uri']},
+            'signals': {'type': 'array',
+                        'items': {'type': 'string'},
+                        'description': 'the explicit list of IMAS leaves '
+                                       'the shot is cut on; a path the '
+                                       'case does not hold, or a leaf it '
+                                       'holds but too sparsely to '
+                                       'segment, is refused by name.'},
+            'disruption_time': {'type': ['number', 'null'],
+                                'description': 'the time the disruption '
+                                               'is said to sit at, in '
+                                               'seconds, when a case '
+                                               'number does not keep '
+                                               'it; the segment that '
+                                               'holds it carries '
+                                               'disruption. Defaults '
+                                               'to no disruption '
+                                               'label.'},
+            'power_on': {'type': ['number', 'null'],
+                         'description': 'the level a heating signal '
+                                        'must hold to count as on, in '
+                                        'its own units; a plateau above '
+                                        'it labels aux_heating:<signal>, '
+                                        'below it aux_off:<signal>. '
+                                        'Defaults to a tenth of the '
+                                        'signal span.'},
+            'flat_top_fraction': {'type': ['number', 'null'],
+                                  'description': 'the fraction of the '
+                                                 'current amplitude a '
+                                                 'plateau must hold '
+                                                 'for the current to '
+                                                 'count as at its '
+                                                 'level, in [0, 1]; '
+                                                 'defaults to 0.8.'},
+            'disruption_floor': {'type': ['number', 'null'],
+                                 'description': 'the fraction of the '
+                                                'current amplitude '
+                                                'below which a '
+                                                'falling current '
+                                                'counts as a '
+                                                'disruption rather '
+                                                'than a current_down, '
+                                                'in [0, 1]; defaults '
+                                                'to 0.2.'},
+            'step_fraction': {'type': ['number', 'null'],
+                              'description': 'the fraction of a '
+                                             'signal span an interval '
+                                             'must cover for it to '
+                                             'count as a transition '
+                                             'of that signal, in '
+                                             '[0, 1]; defaults to '
+                                             '0.25.'},
+            'error_plateau': {'type': ['number', 'null'],
+                              'description': 'the relative width of a '
+                                             'plateau, as a fraction '
+                                             'of the signal span, in '
+                                             '[0, 1]; defaults to '
+                                             '0.05.'},
+            'min_plateau': {'type': ['number', 'null'],
+                            'description': 'the shortest plateau '
+                                           'counted, in samples of '
+                                           'the signal; defaults to '
+                                           'two percent of the span '
+                                           'of the time window.'},
+            'dist_plateau': {'type': ['number', 'null'],
+                             'description': 'the largest time gap, in '
+                                            'seconds, inside one '
+                                            'plateau before it is '
+                                            'split; defaults to one '
+                                            'percent of the span of '
+                                            'the time window.'},
+            'along': {'type': ['string', 'null'],
+                      'description': SHARED_NOTES['along']},
+            'indices': {'type': ['object', 'null'],
+                        'description': SHARED_NOTES['indices']},
+            'figure_key': {'type': ['string', 'null'],
+                           'description': SHARED_NOTES['figure_key']},
+            'name': {'type': ['string', 'null'],
+                     'description': 'the report name; a place, not a '
+                                    'name, is refused.'},
+        }, 'required': ['uri', 'signals'], 'additionalProperties': False},
+    ),
     # One name for the three numbers a case is judged on: the three are
     # asked the same way -- a case, a leaf, an axis -- and answer the same
     # shape (the path that read it, the values, the points, the mean, the

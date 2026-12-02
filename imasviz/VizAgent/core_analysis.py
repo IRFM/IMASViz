@@ -153,6 +153,225 @@ class AnalysisOps:
                      % (len(markers), figure_key))
         return {'figure': figure_key, 'cleared': len(markers)}
 
+    # ------------------------------------------------------------------ phases
+    #
+    # find_plasma_phases is the gesture that cuts a shot into its physical
+    # phases. It reads the signals the caller names -- the same read get_signal
+    # does, so a phase cut and the figure of a signal are one answer -- and asks
+    # the pure layer `VizAnalysis.phases` for the plateaus and the cut. The
+    # plateaus are the steady states a signal holds (the flat-top of the current,
+    # the on of an auxiliary source); the cut is the shot along their edges, each
+    # interval labelled for the phase(s) it holds.
+
+    def _readPhaseSignal(self, uri, path, along, indices):
+        """The two axes a phase is read off: what get_signal answers for the
+        leaf, one curve at a time. A leaf the read answers as anything but one
+        curve is refused by name, the way an event is -- a phase is cut on the
+        value a figure of the same leaf draws."""
+        payload = self.get_signal(
+            uri, path, along=along,
+            indices=None if indices is None else indices)
+        if not isinstance(payload, dict) or payload.get('kind') != 'curve':
+            kind = payload.get('kind') if isinstance(payload, dict) \
+                else type(payload).__name__
+            raise ValueError(
+                'The leaf "%s" answers %r: a phase is read off the one curve '
+                'the read gives (name it with `along` and `indices`), not a '
+                'multi-array answer.' % (path, kind))
+        x = payload.get('x')
+        y = payload.get('y')
+        if x is None or y is None or not y:
+            raise ValueError(
+                'The read of "%s" answers no curve a phase can be cut on: '
+                'name the axis it runs on, or the element it is fixed on.'
+                % path)
+        return list(x), list(y)
+
+    def _addPhaseMarkers(self, frame, figure_key, segments):
+        """The phase boundaries on a curve figure: one vertical per boundary.
+
+        A boundary is the edge of a phase (the start of every segment after the
+        first), a pyqtgraph InfiniteLine on the abscissa the curve runs along,
+        the way an event mark sits. The set is held on the frame so
+        clear_event_marks can take the marks off, and the count is capped the
+        way events are, a wall of lines being the report's shape."""
+        import pyqtgraph as pg
+
+        edges = [s['t0'] for s in segments[1:]]
+        if not edges:
+            return 0
+        if len(edges) > EVENT_MARKER_CAP:
+            raise ValueError(
+                'The cut holds %d boundary(ies): a figure carries at most %d '
+                'marks, and past that the lines are a wall -- the report is '
+                'the shape that many want.' % (len(edges), EVENT_MARKER_CAP))
+        plot = getattr(frame, 'pgPlotWidget', None)
+        if plot is None or not hasattr(plot, 'addItem'):
+            raise ValueError(
+                'The window "%s" is not a curve figure: a boundary sits on '
+                'the axis a curve was drawn along, so name the figure a '
+                'curve was drawn in.' % figure_key)
+        pen = pg.mkPen((42, 112, 122), width=2)
+        markers = []
+        for t in edges:
+            line = pg.InfiniteLine(pos=float(t), angle=90, pen=pen,
+                                   movable=False)
+            plot.addItem(line)
+            markers.append(line)
+        frame._eventMarkers = markers
+        return len(markers)
+
+    def find_plasma_phases(self, uri, signals, disruption_time=None,
+                           power_on=None, flat_top_fraction=0.8,
+                           disruption_floor=0.2, step_fraction=0.25,
+                           error_plateau=0.05, min_plateau=None,
+                           dist_plateau=None, along=None, indices=None,
+                           figure_key=None, name=None):
+        """Cut a shot into its physical phases, from the plateaus of its signals.
+
+        `signals` is the explicit list of IMAS leaves the shot is cut on -- the
+        current (`summary.global_quantities.ip`), the auxiliary sources
+        (`lh_antennas.…power_forward`, `ic_antennas.…power_forward`), `W_MHD`
+        (`equilibrium.time_slice[0].global_quantities.w_mhd`) -- each read the
+        way `get_signal` reads it (`along` / `indices` addressing the leaf), so
+        a phase cut and the figure of a signal are one read. The pure layer
+        `VizAnalysis.phases` finds each signal's plateaus (its steady states)
+        and cuts the shot along their edges, each interval labelled for the
+        phase(s) it holds: `ramp_up`, `flat_top`, `current_down`, `current_off`,
+        `disruption`, `aux_heating:<signal>`, `transition:<signal>`.
+
+        The floors are relative to the current's own amplitude and left at
+        their defaults: `flat_top_fraction` (0.8) is how high a held current is
+        to be the flat-top, `disruption_floor` (0.2) how low to be off, and a
+        fall from the first to the second in one step is the `disruption` (or
+        `disruption_time`, the shot's own instant, when it is named). `power_on`
+        is the level an auxiliary source is on at (a tenth of its amplitude
+        left out, its off level being near zero). A signal flat or too short to
+        hold a plateau is refused by name, the whole ask with it.
+
+        When `figure_key` names a curve figure the phase boundaries are marked
+        on it (capped, clear_event_marks takes them off); when `name` is given
+        the cut is also written as a self-contained HTML page in
+        `~/.imasviz/reports`. The answer is the `segments` in time order, the
+        per-signal `plateaus`, and the shot `window`.
+        """
+        from imasviz.VizAnalysis.phases import segment_phases
+
+        if not isinstance(signals, (list, tuple)) or not signals:
+            raise ValueError(
+                '`signals` is the explicit list of IMAS leaves the shot is '
+                'cut on -- the current, the auxiliary sources, W_MHD -- and '
+                'none was named.')
+        reads = []
+        for path in signals:
+            x, y = self._readPhaseSignal(uri, str(path), along, indices)
+            reads.append({'name': str(path), 't': x, 'v': y})
+        block = segment_phases(
+            reads,
+            disruption_time=disruption_time,
+            power_on=power_on,
+            flat_top_fraction=flat_top_fraction,
+            disruption_floor=disruption_floor,
+            step_fraction=step_fraction,
+            error_plateau=error_plateau,
+            min_plateau=min_plateau,
+            dist_plateau=dist_plateau)
+        answer = dict(block)
+        self._logFor([uri],
+                     'find_plasma_phases: %d phase(s) cut on %s over %g to '
+                     '%g s, from %d signal(s): %s.'
+                     % (len(block['segments']),
+                        ', '.join(r['name'] for r in reads),
+                        block['window'][0], block['window'][1],
+                        len(reads),
+                        ' | '.join(' '.join(s['labels']) or '-'
+                                   for s in block['segments'][:6])))
+        if figure_key is not None:
+            _record, frame = self._windowForKey(figure_key)
+            answer['figure'] = figure_key
+            answer['markers'] = self._addPhaseMarkers(frame, figure_key,
+                                                       block['segments'])
+        if name is not None:
+            image = None
+            if figure_key is not None:
+                try:
+                    image = self.screenshot(figure_key)
+                except ValueError:
+                    image = None
+            out = self._namedReport(name, len(block['segments']))
+            self._writePhasesReport(out, uri=uri, block=block,
+                                    reads=reads, image=image)
+            answer['saved_to'] = out
+            self._logFor([uri],
+                         'find_plasma_phases wrote %s: %d phase(s).'
+                         % (out, len(block['segments'])))
+        return answer
+
+    def _writePhasesReport(self, path, uri, block, reads, image):
+        """The phase page: the segments in a table, the per-signal plateaus,
+        the figure's picture when one is named, nothing to fetch -- the shape
+        the other reports keep, in the same little style."""
+        import base64
+        import html
+
+        def show(value):
+            if value is None:
+                return '—'
+            return ('%g' % float(value)) if isinstance(value, float) \
+                else str(value)
+
+        lo, hi = block['window']
+        parts = [
+            '<!doctype html>',
+            '<html lang="en"><head><meta charset="utf-8">',
+            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+            '<title>%s</title><style>%s</style></head><body>' % (
+                html.escape('phases of the shot'), _REPORT_CSS),
+            '<h1>Phases of the shot</h1>',
+            '<p class="sub">%s — %g to %g s · %d phase(s) · cut on %s</p>'
+            % (html.escape(uri), lo, hi, len(block['segments']),
+               html.escape(', '.join(r['name'] for r in reads))),
+        ]
+        if image:
+            parts.append(
+                '<img alt="phases" src="data:image/png;base64,%s">' %
+                base64.b64encode(image).decode('ascii'))
+        parts.append('<h2>Segments</h2>')
+        parts.append('<table>')
+        parts.append('<tr><th>#</th><th>from</th><th>to</th>'
+                     '<th>duration</th><th>phases</th></tr>')
+        for i, s in enumerate(block['segments']):
+            parts.append(
+                '<tr><td class="s">%d</td><td class="s">%s</td>'
+                '<td class="s">%s</td><td class="s">%s</td>'
+                '<td class="q">%s</td></tr>'
+                % (i, self._num(s['t0']), self._num(s['t1']),
+                   self._num(s['duration']),
+                   html.escape(', '.join(s['labels']) or '—')))
+        parts.append('</table>')
+        for sig in block['signals']:
+            if not sig['plateaus']:
+                continue
+            parts.append('<h2>Plateaus of %s</h2>'
+                         % html.escape(sig['name']))
+            parts.append('<table>')
+            parts.append('<tr><th>from</th><th>to</th><th>value</th>'
+                         '<th>duration</th></tr>')
+            for p in sig['plateaus']:
+                parts.append(
+                    '<tr><td class="s">%s</td><td class="s">%s</td>'
+                    '<td class="s">%s</td><td class="s">%s</td></tr>'
+                    % (self._num(p['t0']), self._num(p['t1']),
+                       self._num(p['value']), self._num(p['duration'])))
+            parts.append('</table>')
+        parts.append('</body></html>')
+        try:
+            with open(path, 'w', encoding='utf-8') as file:
+                file.write('\n'.join(parts))
+        except OSError as error:
+            raise ValueError('the report could not be written to %s: %s'
+                             % (path, error))
+
     def events_report(self, uri, path, kind, threshold=None,
                       prominence=None, min_distance=None, direction=None,
                       hysteresis=None, along=None, indices=None,

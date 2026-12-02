@@ -16,10 +16,12 @@ timing. It is driven by a test on a synthetic signal, and the agent core
 already gives, so what is detected and what is plotted are the same read.
 """
 
+from .phases import find_plateaus, segment_phases
 from .spectra import (band_power, cross_correlation, greenwald_fraction,
                       spectrum)
 from .trend import trend
 
 __all__ = ['detect', 'peaks', 'transitions', 'period_stats',
            'spectrum', 'band_power', 'cross_correlation',
-           'greenwald_fraction', 'trend']
+           'greenwald_fraction', 'trend',
+           'find_plateaus', 'segment_phases']

@@ -360,6 +360,15 @@ the same descriptions. The tools, in the order the faces group them:
      - ``export_to_ids``
      - the opened IDSs of a case into the target case, under the data
        dictionary the case was read at.
+   * - the phases of the shot
+     - ``find_plasma_phases``
+     - the shot cut into its physical phases from the plateaus of the
+       signals the caller names -- the current, the auxiliary sources,
+       ``W_MHD`` -- each interval labelled for the phase it holds
+       (``ramp_up``, ``flat_top``, ``disruption``,
+       ``aux_heating:<signal>``, ...). ``figure_key`` puts a mark on
+       every boundary of the figure named; ``name`` writes the page
+       with the segments, the plateaus and the capture of the figure.
    * - the screen
      - ``get_screenshot``
      - a window as it stands, in PNG -- the application, one figure, or the

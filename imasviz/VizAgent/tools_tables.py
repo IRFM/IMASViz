@@ -210,6 +210,13 @@ FAMILIES = (
     ('the export', ('export_to_ids',), (
         ('export_to_ids', None, ()),
     )),
+    # A standalone: the cut is built on the list of leaves the caller
+    # names, so it takes no action word of its own -- the one thing it
+    # answers is the segments of the shot, with the phase each one
+    # carries.
+    ('the phases of the shot', ('find_plasma_phases',), (
+        ('find_plasma_phases', None, ()),
+    )),
     ('the screen', ('get_screenshot',), (
         ('get_screenshot', None, ()),
     )),
