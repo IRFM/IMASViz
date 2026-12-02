@@ -85,7 +85,7 @@ class QVizPromptManager(QDialog):
         self._editing = None     # {'scope','id'} of the prompt being edited
 
         self.setWindowTitle('Catalogue prompts')
-        self.resize(720, 560)
+        self.resize(720, 440)
         self.setModal(False)
 
         layout = QVBoxLayout(self)
