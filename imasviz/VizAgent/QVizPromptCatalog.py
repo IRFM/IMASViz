@@ -250,7 +250,15 @@ class QVizPromptManager(QDialog):
             item.setData(Qt.UserRole, (entry['scope'], entry['id']))
             item.setToolTip(entry['path'])
             if last is not None and entry['category'] != last:
-                self.listBox.insertSeparator(self.listBox.count())
+                # A line between two categories. This Qt build has no
+                # ``QListWidget.insertSeparator`` (the ``QComboBox`` of the
+                # panel's box has one, and draws its own), so the separation
+                # is an item that carries no prompt and is not selectable.
+                # The list is already in category order, so exactly one line
+                # lands between each pair of groups.
+                sep = QListWidgetItem()
+                sep.setFlags(Qt.NoItemFlags)
+                self.listBox.addItem(sep)
             last = entry['category']
             self.listBox.addItem(item)
         line = '%d prompt(s)' % answer['total']
@@ -266,11 +274,16 @@ class QVizPromptManager(QDialog):
         today — read through ``prompt_detail``, which remembers nothing:
         asking what a prompt would answer is not typing an answer in."""
         self._clearValues()
-        if item is None:
+        # The separator between two categories is not selectable, but a
+        # ``setCurrentRow`` still lands on it and fires this with the line
+        # it is: no prompt in it, the way an empty list has none, so it
+        # closes the preview rather than reading a hole out of nothing.
+        payload = item.data(Qt.UserRole) if item is not None else None
+        if payload is None:
             self._open = None
             self.bodyView.setPlainText('')
             return
-        scope, prompt_id = item.data(Qt.UserRole)
+        scope, prompt_id = payload
         try:
             detail = self._ask('prompt_detail', name=prompt_id, scope=scope)
         except ValueError as e:

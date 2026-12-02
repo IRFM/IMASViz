@@ -45,6 +45,7 @@ import os
 
 import pytest
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
 from imasviz.VizAgent import prompts as promptStore
@@ -242,6 +243,39 @@ def test_the_window_lists_the_catalogue_and_says_the_half_it_cannot_read(panel):
     # reads as an empty shelf.
     assert 'shared' in window.status.text()
     assert 'SharedPromptsDir' in window.status.text()
+
+
+def test_the_window_separates_the_categories_and_the_separator_is_not_a_prompt(
+        panel):
+    """A catalogue with more than one category is the shape that used to
+    crash the window on a real shelf: this Qt build has no
+    ``QListWidget.insertSeparator`` (the ``QComboBox`` of the panel's box
+    does, and draws its own), so the window's separation is a line that
+    carries no prompt. The list keeps one line per prompt, in category
+    order, with that line between the two groups -- and landing on the
+    line (a ``setCurrentRow`` reaches it, selectable or not) closes the
+    preview rather than reading a hole out of nothing, which is where the
+    crash was."""
+    core = panel.agent.core
+    filePrompt(core, 'Profils 1D', 'trace {ids}', category='profils')
+    filePrompt(core, 'Spectre', 'le spectre', category='spectre')
+    panel.promptsButton.click()
+    window = panel.promptManager
+    # Two categories, profils before spectre: [profils, line, spectre].
+    # The line is the one that used to be ``insertSeparator``.
+    assert window.listBox.count() == 3
+    assert 'profils — Profils 1D' in window.listBox.item(0).text()
+    assert window.listBox.item(1).data(Qt.UserRole) is None, \
+        'the line between two categories is not a prompt'
+    assert not (window.listBox.item(1).flags() & Qt.ItemIsSelectable)
+    assert 'spectre — Spectre' in window.listBox.item(2).text()
+    # Landing on the line closes the preview instead of crashing on a
+    # missing prompt -- and a real line on either side of it still opens.
+    window.listBox.setCurrentRow(1)
+    assert window._open is None
+    assert window.bodyView.toPlainText() == ''
+    window.listBox.setCurrentRow(0)
+    assert window._open == {'scope': 'personal', 'id': 'profils-1d'}
 
 
 def test_the_window_shows_each_hole_and_where_its_value_would_come_from(panel):
