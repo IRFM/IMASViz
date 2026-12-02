@@ -261,6 +261,27 @@ def test_a_refusal_is_named_not_crashed(qapp, home):
     assert 'REFUSAL' in window.status.text()
 
 
+def test_a_bad_date_in_the_form_is_named_not_crashed(qapp, home):
+    """The form's date is the one the store leads a note's id with and
+    filters against, so it is the store's to check. A date out of the
+    store's shape (a European ``02/12/2026``, the one the form hands over
+    verbatim) is refused by name at the store -- and the window, which is
+    what a hand at the Save button reads, carries that refusal in its
+    status line rather than crashing out of the button, and leaves no note
+    in the store and no ``02/`` folder on disk. A personal write is not
+    confirmed (the dialog stays where a user answers it), so the gesture is
+    driven straight through the form."""
+    window = _window(FakeCore())
+    window.formTitle.setText('a note')
+    window.formAuthor.setText('me')
+    window.formDate.setText('02/12/2026')
+    window.formBody.setPlainText('a body')
+    window._saveForm()
+    assert 'REFUSAL' in window.status.text(), window.status.text()
+    assert 'YYYY-MM-DD' in window.status.text(), window.status.text()
+    assert journals.JournalStore.list_notes(scope='personal') == []
+
+
 def test_the_stats_line_reflects_the_store(qapp, home):
     """The top line answers what the two journals hold: the personal count the
     writers wrote, and the shared one's state -- the refusal when its folder is

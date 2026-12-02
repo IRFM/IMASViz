@@ -201,6 +201,51 @@ def test_no_author_is_a_named_refusal(home):
         'a refused write must not leave a file: %r' % files
 
 
+def test_a_date_out_of_its_shape_is_a_named_refusal(home):
+    """A note's date is the one its id leads with and the search filters
+    against, so it is checked to the shape the journal holds its dates in
+    -- ISO 8601, ``YYYY-MM-DD``. A date in any other shape (a European
+    ``02/12/2026``, the one the menu's form used to hand straight to the
+    write) would spill into a file name the folder cannot hold and a date
+    no filter could ever reach: its write and its read would stop being a
+    pair. So it is refused by name -- the refusal names the ISO shape it
+    wants, and neither a note file nor a ``02/`` sub-folder is left
+    behind. A date of the right shape that is not a date (a 32nd day) is
+    refused too, and a date an edit names is checked the same way."""
+    # A date with a slash in it: the shape that used to read as a place
+    # (two missing sub-folders) and cost a FileNotFoundError at the write.
+    with pytest.raises(ValueError) as exc:
+        JournalStore.add_note('personal', 'a body', date='02/12/2026')
+    msg = str(exc.value)
+    assert 'YYYY-MM-DD' in msg, \
+        'the refusal names the ISO shape it holds -- %r' % msg
+    assert '02/12/2026' in msg, \
+        'the refusal names the date the caller asked -- %r' % msg
+    folder = JournalStore.personalDirectory()
+    assert [n for n in os.listdir(folder) if n.endswith('.md')] == [], \
+        'a refused write must not leave a note file'
+    assert '02' not in os.listdir(folder), \
+        'a date read as a place must not leave a 02/ folder behind'
+
+    # The right shape, but not a date: the 32nd does not sit on the
+    # calendar, and the write does not take it.
+    with pytest.raises(ValueError) as exc:
+        JournalStore.add_note('personal', 'a body', date='2026-13-45')
+    assert 'calendar' in str(exc.value).lower() \
+        or 'not a date' in str(exc.value).lower(), str(exc.value)
+
+    # An edit names the same shape: a date out of it is refused the way
+    # the add refuses it, and the note it would have rewritten is left as
+    # it was -- the write the journal does not make.
+    good = JournalStore.add_note('personal', 'a body', date='2026-12-02')
+    before = JournalStore.read_note('personal', good['id'])
+    with pytest.raises(ValueError) as exc:
+        JournalStore.edit_note('personal', good['id'], date='12/02/2026')
+    assert 'YYYY-MM-DD' in str(exc.value), str(exc.value)
+    after = JournalStore.read_note('personal', good['id'])
+    assert after == before, 'a refused edit leaves the note as it was'
+
+
 def test_a_handwritten_file_without_an_author_is_not_in_the_list(home):
     """A note of this journal is one that names its author in the front
     matter. A hand-written file that does not carry an author line is
