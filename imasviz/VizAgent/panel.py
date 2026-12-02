@@ -39,7 +39,7 @@ box is what is asked, through the same *Run* as any other prompt.
 
 import threading
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
@@ -59,16 +60,30 @@ from imasviz.VizAgent.QVizPromptHistory import QVizPromptHistory
 from imasviz.Viz_API import QVizClosableWindow
 from imasviz.VizUtils import FigureTypes, QVizGlobalValues
 
+# The size the window opens at. The layout that sums every child's size
+# hint would otherwise carry the window to the widest one: the transcript
+# is NoWrap (a long line asks for its own width) and the catalogue box
+# follows the length of its labels. The opening size is therefore a
+# stated fact of the window (``sizeHint`` below), and every long line
+# scrolls inside its own widget instead of stretching the window.
+OPENING_WIDTH = 640
+OPENING_HEIGHT = 520
+
+# The narrowest the window can be dragged to -- small enough to be dropped
+# in the corner of a small screen, large enough that the history and the
+# catalogue keep a readable button. The ceiling is the cap below.
+MIN_WIDTH = 480
+MIN_HEIGHT = 380
+
 # The width the panel's WINDOW must not exceed (pixels).
 #
 # The transcript is a ``QTextBrowser`` in ``NoWrap``, and a long single
 # line -- a REFUSAL sentence, a ``verbose`` tool line, an answer that
-# arrives without newlines -- carries the width it asks to its top level:
-# on a running display the panel widens to the widest line it has shown
-# and stays there, while offscreen does not propagate size hints and
-# cannot show it. Capping the window is the repair; keeping the transcript
-# ``NoWrap`` is what keeps that line readable -- it scrolls horizontally
-# instead of wrapping a tool output the user wanted to compare.
+# arrives without newlines -- scrolls inside the transcript rather than
+# asking for its own width (the window's sizeHint is stated below). The
+# cap stays as the ceiling: the reading width the user gave the window is
+# not something a line gets to overrule, and the user can still drag
+# between ``MIN_WIDTH`` and this ceiling.
 MAX_WIDTH = 1000
 
 # The transcript is kept to this many visible lines: the oldest lines leave
@@ -90,6 +105,21 @@ class QVizAgentPanel(QVizClosableWindow, QWidget):
     panel alongside the user's figures.
     ``agent`` is the ``AgentLoop`` instance that does the work.
     """
+
+    def sizeHint(self):
+        """The window's opening size, stated rather than summed.
+
+        A layout that added every child's size hint would carry the
+        window to the widest one -- a catalogue label, a NoWrap line --
+        and ``resize`` in the constructor would lose to it. The window
+        opens at ``OPENING_WIDTH`` x ``OPENING_HEIGHT`` and stays there
+        until the user gives it another size.
+        """
+        return QSize(OPENING_WIDTH, OPENING_HEIGHT)
+
+    def minimumSizeHint(self):
+        """The narrowest the layout asks, for the keep-away minimum."""
+        return QSize(MIN_WIDTH, MIN_HEIGHT)
 
     def __init__(self, main_window=None, api=None, agent=None):
         QVizClosableWindow.__init__(self)
@@ -127,7 +157,14 @@ class QVizAgentPanel(QVizClosableWindow, QWidget):
         self.transcript.setReadOnly(True)
         self.transcript.setPlaceholderText('The transcript appears here.')
         self.transcript.setLineWrapMode(QTextBrowser.LineWrapMode.NoWrap)
-        layout.addWidget(self.transcript)
+        # The transcript takes the free vertical space: the input box and
+        # the button row then stay at the bottom of the window and the
+        # answer scrolls into sight. Horizontally it fills the window; a
+        # line longer than the window scrolls in place instead of asking
+        # the window for its own width.
+        self.transcript.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        layout.addWidget(self.transcript, stretch=1)
 
         # Prompt history: a dropdown of the prompts the run has typed,
         # newest first, so a run that started after a new session reaches
@@ -135,6 +172,11 @@ class QVizAgentPanel(QVizClosableWindow, QWidget):
         # the list it left behind is what the run asks back.
         self.promptHistoryBox = QComboBox()
         self.promptHistoryBox.activated.connect(self._onHistorySelected)
+        # Full width: the dropdown keeps the line it holds visible without
+        # the box stretching the window -- the labels are clipped in the
+        # button and shown in full in the list.
+        self.promptHistoryBox.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout.addWidget(self.promptHistoryBox)
         self._loadHistory()
 
@@ -148,6 +190,8 @@ class QVizAgentPanel(QVizClosableWindow, QWidget):
         # and the *Prompts…* window is where such a hole gets typed.
         self.promptCatalogueBox = QComboBox()
         self.promptCatalogueBox.activated.connect(self._onCatalogueSelected)
+        self.promptCatalogueBox.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout.addWidget(self.promptCatalogueBox)
         self._loadCatalogue()
 
@@ -229,14 +273,12 @@ class QVizAgentPanel(QVizClosableWindow, QWidget):
 
         self.setWindowTitle(
             'Agent — %s' % QVizGlobalValues.IMAS_VIZ_VERSION)
-        self.resize(640, 520)
-        # The cap, not a resize: `resize` is where the window opens, and
-        # the cap is what a line cannot pass -- a NoWrap transcript
-        # widens the top level to its widest line and the window stays
-        # there (offscreen cannot show it: no size-hint propagation),
-        # and the cap is that ceiling. A line longer than the cap then
-        # scrolls in place instead of stretching the window.
+        # The floor and the ceiling first, then the opening size: `resize`
+        # then cannot exceed the ceiling and cannot be dragged under the
+        # floor, and the window is resizable between the two.
+        self.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)
         self.setMaximumWidth(MAX_WIDTH)
+        self.resize(OPENING_WIDTH, OPENING_HEIGHT)
 
         # Register in the session's figureframes (if the api provides it)
         if self.api is not None:

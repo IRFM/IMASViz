@@ -25,6 +25,7 @@ What it pins, on a scripted agent (no real LLM):
 """
 
 import pytest
+from PySide6.QtCore import QSize
 
 from imasviz.Viz_API import Viz_API
 from imasviz.VizAgent.agent import AgentLoop
@@ -245,6 +246,139 @@ def test_panel_width_is_capped(qapp):
         assert line in panel.transcriptText()
         assert panel.maximumWidth() == MAX_WIDTH
         assert panel.width() <= MAX_WIDTH
+    finally:
+        key = panel.figureKey
+        if key in api.figureframes:
+            del api.figureframes[key]
+
+
+class LongCatalogueCore:
+    """A core whose catalogue labels are far wider than the window.
+
+    The catalogue box is the one widget whose size hint follows the
+    length of its labels: a few long descriptions ask for about as much
+    width as the ceiling, and a panel that summed its children's hints
+    opened at that width instead of its stated size.
+    """
+    def list_prompts(self, scope=None, category=None, query=None,
+                     limit=None):
+        return {'prompts': [
+            {'category': 'Analysis',
+             'name': 'Open the reference case and list its IDS roots',
+             'description': ('Opens west/3/54924/0 and lists every IDS root '
+                             'the case declares, with the occurrence each one holds'),
+             'scope': 'personal', 'id': 'open-case'},
+            {'category': 'Analysis',
+             'name': 'Plot the profiles_1d quantity along its psi coordinate',
+             'description': ('Draws the profile of the 1d quantity of profiles_1d '
+                             'along the psi axis, the way the manual walks it'),
+             'scope': 'shared', 'id': 'plot-f-psi'},
+            {'category': 'Reports',
+             'name': 'Summarize the energy confinement time of the last shot',
+             'description': ('Walks the integrated profiles of the case and answers '
+                             'the energy confinement time in seconds'),
+             'scope': 'personal', 'id': 'energy-time'},
+        ], 'total': 3, 'categories': {}, 'context': {}}
+
+
+def test_panel_window_opens_at_its_stated_size_with_a_long_catalogue(qapp):
+    """The catalogue's long labels never stretch the window.
+
+    The window's size hint is stated (``sizeHint``), not summed from its
+    children: the catalogue box alone asks for more than the ceiling, and
+    a layout that summed its hints opened the window at ~1000 px instead
+    of the 640 it is built for. What is pinned is the stated size, the
+    opening size and what the window keeps once the platform has shown it.
+    """
+    from imasviz.VizAgent.panel import (
+        QVizAgentPanel, OPENING_WIDTH, OPENING_HEIGHT, MAX_WIDTH)
+
+    llm = FakeLLMClient([
+        LLMResponse(content='ok', tool_calls=None, finish_reason='stop')
+    ])
+    agent = AgentLoop(
+        core=LongCatalogueCore(), llm=llm, dispatcher=FakeDispatcher())
+    api = make_api(qapp)
+    panel = QVizAgentPanel(main_window=None, api=api, agent=agent)
+    try:
+        assert MAX_WIDTH >= OPENING_WIDTH
+        assert panel.sizeHint() == QSize(OPENING_WIDTH, OPENING_HEIGHT)
+        assert panel.width() == OPENING_WIDTH
+        assert panel.height() == OPENING_HEIGHT
+        panel.show()
+        assert panel.width() <= MAX_WIDTH
+        assert panel.sizeHint() == QSize(OPENING_WIDTH, OPENING_HEIGHT)
+    finally:
+        key = panel.figureKey
+        if key in api.figureframes:
+            del api.figureframes[key]
+
+
+def test_panel_window_is_resizable_between_floor_and_ceiling(qapp):
+    """The window can be dragged -- narrower and wider than the opening size.
+
+    The window is not resized below its floor, nor past the ceiling: the
+    history and catalogue boxes keep a readable button at the floor, the
+    ceiling stays the reading width the cap was written for, and the
+    transcript grows with the window between the two.
+    """
+    from imasviz.VizAgent.panel import (
+        QVizAgentPanel, MAX_WIDTH, MIN_WIDTH, MIN_HEIGHT,
+        OPENING_WIDTH)
+
+    llm = FakeLLMClient([
+        LLMResponse(content='ok', tool_calls=None, finish_reason='stop')
+    ])
+    agent = AgentLoop(
+        core=LongCatalogueCore(), llm=llm, dispatcher=FakeDispatcher())
+    api = make_api(qapp)
+    panel = QVizAgentPanel(main_window=None, api=api, agent=agent)
+    try:
+        assert panel.minimumWidth() == MIN_WIDTH
+        assert panel.minimumHeight() == MIN_HEIGHT
+        assert panel.maximumWidth() == MAX_WIDTH
+        # Below the floor: clamped to it, not refused.
+        panel.resize(200, 100)
+        assert panel.width() == MIN_WIDTH
+        assert panel.height() == MIN_HEIGHT
+        # Between the two: the drag is kept.
+        panel.resize(700, 600)
+        assert panel.width() == 700
+        assert panel.height() == 600
+        # Past the ceiling: clamped to it.
+        panel.resize(2000, 600)
+        assert panel.width() == MAX_WIDTH
+        assert panel.sizeHint().width() == OPENING_WIDTH
+    finally:
+        key = panel.figureKey
+        if key in api.figureframes:
+            del api.figureframes[key]
+
+
+def test_panel_window_stays_put_under_a_long_transcript_line(qapp):
+    """A NoWrap line longer than the window does not stretch the window.
+
+    The line scrolls inside the transcript -- the window keeps the size
+    the user gave it, and nothing about the line moves the window. No
+    size-hint propagation happens offscreen, so the window is asserted
+    to keep the size it was given after the line lands.
+    """
+    from imasviz.VizAgent.panel import QVizAgentPanel
+
+    llm = FakeLLMClient([
+        LLMResponse(content='ok', tool_calls=None, finish_reason='stop')
+    ])
+    agent = AgentLoop(
+        core=FakeCore(), llm=llm, dispatcher=FakeDispatcher())
+    api = make_api(qapp)
+    panel = QVizAgentPanel(main_window=None, api=api, agent=agent)
+    try:
+        panel.resize(700, 600)
+        before = panel.size()
+        line = 'REFUSAL — ' + ('un mot ' * 800).strip()
+        panel._appendTranscript(line)
+        assert line in panel.transcriptText()
+        assert panel.size() == before
     finally:
         key = panel.figureKey
         if key in api.figureframes:
