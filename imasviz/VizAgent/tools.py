@@ -816,11 +816,12 @@ TOOLS = [
         'recognition the signal_plateau_recognition project uses (a '
         'linear kernel, a find_peaks pass, a plateau kept only if it is '
         'held within `error_plateau` of a level and long enough to '
-        'count). With `figure_key`, a vertical mark is put on the '
-        'boundary of every segment of the figure named, removed by the '
-        'clear_event_marks gesture; with `name`, the segments, the '
-        'plateaus and a capture of that figure are written to a report '
-        'page and its place is in the answer.',
+        'count). With `figure_key`, a vertical mark is put on the start '
+        'and the end of every plateau the answer reports on the figure '
+        'named -- a mark and the text agree, the first plateau of the '
+        'shot included -- removed by the clear_event_marks gesture; with '
+        '`name`, the segments, the plateaus and a capture of that figure '
+        'are written to a report page and its place is in the answer.',
         {'type': 'object', 'properties': {
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},

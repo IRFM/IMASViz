@@ -366,9 +366,11 @@ the same descriptions. The tools, in the order the faces group them:
        signals the caller names -- the current, the auxiliary sources,
        ``W_MHD`` -- each interval labelled for the phase it holds
        (``ramp_up``, ``flat_top``, ``disruption``,
-       ``aux_heating:<signal>``, ...). ``figure_key`` puts a mark on
-       every boundary of the figure named; ``name`` writes the page
-       with the segments, the plateaus and the capture of the figure.
+       ``aux_heating:<signal>``, ...). ``figure_key`` puts a mark on the
+       start and the end of every reported plateau of the figure named -- a
+       mark and the text agree, the shot's first plateau included; ``name``
+       writes the page with the segments, the plateaus and the capture of the
+       figure.
    * - the screen
      - ``get_screenshot``
      - a window as it stands, in PNG -- the application, one figure, or the

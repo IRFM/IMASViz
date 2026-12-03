@@ -73,8 +73,14 @@ def _fakeCurveFigure():
     return frame
 
 
+def _plateaus(n):
+    """`n` non-overlapping plateaus, each 1 s wide and 1 s apart: `2n`
+    unique edges, the way a reported plateau list reads."""
+    return [{'t0': float(2 * i), 't1': float(2 * i + 1)} for i in range(n)]
+
+
 def _phaseBlock(count):
-    """`count` segments along 0..count: `count - 1` boundaries."""
+    """`count` segments along 0..count, with the plateaus that cut them."""
     return {'window': [0.0, float(count)],
             'segments': [{'t0': float(i), 't1': float(i + 1),
                           'duration': 1.0, 'labels': [], 'states': {}}
@@ -156,28 +162,56 @@ def test_signals_that_are_not_a_list_are_refused(core):
 # ---------------------------------------------------------------------------
 
 def test_past_the_cap_the_report_is_named_not_a_figure(core):
-    # 42 segments: 41 boundaries, one past the cap the figure carries
+    # 21 non-overlapping plateaus: 42 edges, one past the cap the figure
+    # carries
     with pytest.raises(ValueError, match='report'):
-        core._addPhaseMarkers(_fakeCurveFigure(), 'PlotNo',
-                              _phaseBlock(42)['segments'])
+        core._addPhaseMarkers(_fakeCurveFigure(), 'PlotNo', _plateaus(21))
 
 
-def test_within_the_cap_every_boundary_gets_a_mark(core):
+def test_within_the_cap_every_plateau_edge_gets_a_mark(core):
     frame = _fakeCurveFigure()
-    count = core._addPhaseMarkers(frame, 'PlotYes',
-                                  _phaseBlock(6)['segments'])
-    assert count == 5
-    assert len(frame._eventMarkers) == 5
-    assert len(frame.pgPlotWidget.items) == 5
+    count = core._addPhaseMarkers(frame, 'PlotYes', _plateaus(3))
+    # 3 plateaus: 3 starts and 3 ends, one mark on each
+    assert count == 6
+    assert len(frame._eventMarkers) == 6
+    assert len(frame.pgPlotWidget.items) == 6
     for line in frame.pgPlotWidget.items:
         assert isinstance(line, pg.InfiniteLine)
+
+
+def test_a_plateaus_start_is_marked_when_the_shot_opens_on_it(core):
+    # the one a head sliver used to swallow: the shot's window opens a hair
+    # before the first plateau, and the segment merge folded that sliver
+    # into the plateau -- the plateau's start is still a mark, because the
+    # marks read the reported plateaus and not the merged segments. The
+    # numbers are the 54924 current: window 32.069..48.554, first plateau
+    # 32.334..34.254, so the 0.265 s pre-plateau sliver is below the 2 %
+    # floor and the merge drops the 32.334 edge of the merged segments.
+    import imasviz.VizAnalysis.phases as P
+    import numpy as np
+    t = np.arange(32.069, 48.554, 0.001)
+    v = np.zeros(t.size)
+    v[(t >= 32.334) & (t <= 34.254)] = -300e3
+    v[t > 34.254] = -500e3
+    block = P.segment_phases([{'name': 'summary.global_quantities.ip.value',
+                               't': t, 'v': v}])
+    plateaus = [p for s in block['signals'] for p in s['plateaus']]
+    frame = _fakeCurveFigure()
+    count = core._addPhaseMarkers(frame, 'PlotHead', plateaus)
+    edges = {round(float(p['t0']), 3) for p in plateaus} | \
+        {round(float(p['t1']), 3) for p in plateaus}
+    # the first plateau's start is in the marks, the way the text reports it
+    first_start = round(float(plateaus[0]['t0']), 3)
+    marked = {round(l.pos().x(), 3) for l in frame._eventMarkers}
+    assert first_start in marked
+    assert marked == edges
+    assert count == len(edges)
 
 
 def test_a_window_that_is_not_a_curve_figure_is_refused(core):
     frame = types.SimpleNamespace(_eventMarkers=[])
     with pytest.raises(ValueError, match='curve figure'):
-        core._addPhaseMarkers(frame, 'NotACurve',
-                              _phaseBlock(3)['segments'])
+        core._addPhaseMarkers(frame, 'NotACurve', _plateaus(2))
 
 
 # ---------------------------------------------------------------------------

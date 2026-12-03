@@ -187,30 +187,37 @@ class AnalysisOps:
                 % path)
         return list(x), list(y)
 
-    def _addPhaseMarkers(self, frame, figure_key, segments):
-        """The phase boundaries on a curve figure: one vertical per boundary.
+    def _addPhaseMarkers(self, frame, figure_key, plateaus):
+        """The plateau boundaries on a curve figure: one vertical per edge.
 
-        A boundary is the edge of a phase (the start of every segment after the
-        first), a pyqtgraph InfiniteLine on the abscissa the curve runs along,
-        the way an event mark sits. The set is held on the frame so
-        clear_event_marks can take the marks off, and the count is capped the
-        way events are, a wall of lines being the report's shape."""
+        A boundary is the start or the end of a reported plateau -- what the
+        answer says, so a mark and the text agree. It is read from the
+        plateaus and not from the merged segments, because the segment merge
+        swallows a sliver at the head of the shot into the first plateau and
+        would drop that plateau's start (the shot's first steady state is the
+        one a physicist most wants marked). A pyqtgraph InfiniteLine on the
+        abscissa the curve runs along, the way an event mark sits. The set is
+        held on the frame so clear_event_marks can take the marks off, and the
+        count is capped the way events are, a wall of lines being the report's
+        shape."""
         import pyqtgraph as pg
 
-        edges = [s['t0'] for s in segments[1:]]
-        if not edges:
-            return 0
-        if len(edges) > EVENT_MARKER_CAP:
-            raise ValueError(
-                'The cut holds %d boundary(ies): a figure carries at most %d '
-                'marks, and past that the lines are a wall -- the report is '
-                'the shape that many want.' % (len(edges), EVENT_MARKER_CAP))
         plot = getattr(frame, 'pgPlotWidget', None)
         if plot is None or not hasattr(plot, 'addItem'):
             raise ValueError(
                 'The window "%s" is not a curve figure: a boundary sits on '
                 'the axis a curve was drawn along, so name the figure a '
                 'curve was drawn in.' % figure_key)
+        edges = sorted({round(float(p['t0']), 9) for p in plateaus} |
+                       {round(float(p['t1']), 9) for p in plateaus})
+        if not edges:
+            return 0
+        if len(edges) > EVENT_MARKER_CAP:
+            raise ValueError(
+                'The cut holds %d plateau boundary(ies): a figure carries at '
+                'most %d marks, and past that the lines are a wall -- the '
+                'report is the shape that many want.'
+                % (len(edges), EVENT_MARKER_CAP))
         pen = pg.mkPen((42, 112, 122), width=2)
         markers = []
         for t in edges:
@@ -249,8 +256,10 @@ class AnalysisOps:
         left out, its off level being near zero). A signal flat or too short to
         hold a plateau is refused by name, the whole ask with it.
 
-        When `figure_key` names a curve figure the phase boundaries are marked
-        on it (capped, clear_event_marks takes them off); when `name` is given
+        When `figure_key` names a curve figure the plateau boundaries -- the
+        start and the end of every reported plateau, the shot's first plateau
+        included -- are marked on it (capped, clear_event_marks takes them
+        off); when `name` is given
         the cut is also written as a self-contained HTML page in
         `~/.imasviz/reports`. The answer is the `segments` in time order, the
         per-signal `plateaus`, and the shot `window`.
@@ -289,8 +298,13 @@ class AnalysisOps:
         if figure_key is not None:
             _record, frame = self._windowForKey(figure_key)
             answer['figure'] = figure_key
+            # the marks are the reported plateaus' edges, not the merged
+            # segments' -- the segment merge swallows the head sliver into the
+            # first plateau and would drop that plateau's start, so the mark
+            # would not agree with the text
+            plateaus = [p for s in block['signals'] for p in s['plateaus']]
             answer['markers'] = self._addPhaseMarkers(frame, figure_key,
-                                                       block['segments'])
+                                                       plateaus)
         if name is not None:
             image = None
             if figure_key is not None:
