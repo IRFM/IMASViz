@@ -49,8 +49,12 @@ import numpy as np
 _NUM_GRID = 1000
 
 # A plateau is a steady state, not a blip: below this fraction of the shot's
-# own length it is not held long enough to be one.
-_DEFAULT_MIN_FRACTION = 0.02
+# own length it is not held long enough to be one. At 2 % a shot's small
+# amplitude wobbles read as 1-2 s plateaus (measured on the reference cases:
+# 0.6-1.1 s on the 24 s auxiliary source, a 1.9 s blip on the 69 s current),
+# so the floor sits at 5 % -- still far below a real steady state, and short
+# enough that a 2 s flat-top in a short discharge keeps its label.
+_DEFAULT_MIN_FRACTION = 0.05
 # Two plateaus closer than this fraction of the shot are one, wobbling: split
 # only where the signal leaves and comes back.
 _DEFAULT_DIST_FRACTION = 0.01

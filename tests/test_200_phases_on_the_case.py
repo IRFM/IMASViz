@@ -185,7 +185,7 @@ def test_a_plateaus_start_is_marked_when_the_shot_opens_on_it(core):
     # into the plateau -- the plateau's start is still a mark, because the
     # marks read the reported plateaus and not the merged segments. The
     # numbers are the 54924 current: window 32.069..48.554, first plateau
-    # 32.334..34.254, so the 0.265 s pre-plateau sliver is below the 2 %
+    # 32.334..34.254, so the 0.265 s pre-plateau sliver is below the 5 %
     # floor and the merge drops the 32.334 edge of the merged segments.
     import imasviz.VizAnalysis.phases as P
     import numpy as np

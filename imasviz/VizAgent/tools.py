@@ -884,10 +884,14 @@ TOOLS = [
                                              '0.05.'},
             'min_plateau': {'type': ['number', 'null'],
                             'description': 'the shortest plateau '
-                                           'counted, in samples of '
-                                           'the signal; defaults to '
-                                           'two percent of the span '
-                                           'of the time window.'},
+                                           'counted, in seconds; '
+                                           'defaults to five percent '
+                                           'of the span of the time '
+                                           'window -- small amplitude '
+                                           'wobbles held for a second '
+                                           'or two are a variation, not '
+                                           'a steady state, and stay '
+                                           'out of the answer.'},
             'dist_plateau': {'type': ['number', 'null'],
                              'description': 'the largest time gap, in '
                                             'seconds, inside one '

@@ -103,6 +103,34 @@ def test_a_series_below_the_kept_length_is_not_a_plateau():
         assert plateau['value'] == pytest.approx(0.0, abs=0.5)
 
 
+def test_a_wobble_held_briefly_is_not_a_plateau_by_default():
+    # a signal that wobbles to a low value for a few seconds and comes
+    # back: the wobble is a small amplitude variation, not a steady state,
+    # so the default floor (5 % of the span) does not count it -- the two
+    # periods of the level it leaves are. At the old 2 % floor the wobble
+    # (held longer than 2 % of this span) would have been a plateau, which
+    # is the 1-2 s blip the reader does not want.
+    t = np.arange(0.0, 100.0, 0.25)
+    v = np.full(t.size, 1.0)
+    v[(t >= 48.0) & (t <= 51.0)] = 0.5
+    plateaus = find_plateaus(t, v)
+    for plateau in plateaus:
+        assert plateau['value'] == pytest.approx(1.0, abs=0.05)
+    assert len(plateaus) == 2
+
+
+def test_a_short_plateau_in_a_short_shot_still_counts_by_default():
+    # the flip side of the wobble: a plateau held 2 s in a short shot is
+    # a real steady state, and the default floor is a fraction of the span,
+    # so it stays -- it is only the wobble in a long shot that drops.
+    t = np.arange(0.0, 20.0, 0.25)
+    v = np.zeros(t.size)
+    v[(t >= 3.0) & (t <= 5.0)] = 1.0
+    plateaus = find_plateaus(t, v)
+    assert any(plateau['value'] == pytest.approx(1.0, abs=0.05)
+               for plateau in plateaus)
+
+
 # ---------------------------------------------------------------------------
 # the refusals: never silent, each naming what it tried
 # ---------------------------------------------------------------------------
