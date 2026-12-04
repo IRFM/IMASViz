@@ -142,14 +142,16 @@ FAMILIES = (
     )),
     ('the physics of a signal', ('detect_events', 'clear_event_marks',
                                  'events_report', 'spectrum',
-                                 'cross_correlation', 'spectrum_report'), (
+                                 'cross_correlation', 'spectrum_report',
+                                 'windowed_coupling'), (
         ('analyze_signal', 'action', (
             ('events', 'detect_events'),
             ('clear_events', 'clear_event_marks'),
             ('events_report', 'events_report'),
             ('spectrum', 'spectrum'),
             ('correlate', 'cross_correlation'),
-            ('spectrum_report', 'spectrum_report'))),
+            ('spectrum_report', 'spectrum_report'),
+            ('coupling', 'windowed_coupling'))),
     )),
     ('what a case says', ('greenwald', 'beta_normal', 'total_pressure'), (
         ('derived_quantity', 'quantity', (
@@ -659,6 +661,46 @@ ACTION_PARAMETERS = {
         'along': {'type': ['string', 'null']},
         'indices': {'type': ['object', 'null']},
         'indices_b': {'type': ['object', 'null']},
+    }, ('uri', 'path', 'path_b')),
+    # The same pair of series, in the window that resolves how they are
+    # coupled. `method` is the read ("rolling" the track, "lag" the shift,
+    # "coherence" the shared oscillation) and gates the parameters it takes,
+    # the way a kind gates its gates: "lag" refuses freq_low/freq_high and a
+    # coherence refuses max_lag, by name. `window` is in milliseconds; the
+    # coherence is drawn as its own picture window (a CouplingImage: key).
+    'windowed_coupling': ({
+        'uri': {'type': 'string'},
+        'path': {'type': 'string'},
+        'path_b': {'type': 'string'},
+        'method': {'type': 'string',
+                   'enum': ['rolling', 'lag', 'coherence'],
+                   'description': 'the read: "rolling" how tightly the two '
+                                  'track, "lag" where the second sits against '
+                                  'the first, "coherence" how locked they are '
+                                  'to a shared oscillation.'},
+        'window_ms': {'type': ['number', 'null'],
+                      'description': 'the window, in milliseconds; 80 left '
+                                     'out.'},
+        'max_lag_ms': {'type': ['number', 'null'],
+                       'description': '"lag": the band either side of the '
+                                      'window the shift is read over; a '
+                                      'quarter of the window left out.'},
+        'freq_low': {'type': ['number', 'null'],
+                     'description': '"coherence": the lower band bound, in '
+                                    'Hz; the window scale left out.'},
+        'freq_high': {'type': ['number', 'null'],
+                      'description': '"coherence": the upper band bound, in '
+                                     'Hz.'},
+        'along': {'type': ['string', 'null']},
+        'indices': {'type': ['object', 'null']},
+        'indices_b': {'type': ['object', 'null']},
+        'figure_key': {'type': ['string', 'null'],
+                       'description': 'the window the answer is drawn on: a '
+                                      'curve figure for "rolling"/"lag", the '
+                                      'picture window for "coherence".'},
+        'name': {'type': ['string', 'null'],
+                 'description': 'the report page name; a place, not a name, '
+                                'is refused.'},
     }, ('uri', 'path', 'path_b')),
     'spectrum_report': ({
         'uri': {'type': 'string'},

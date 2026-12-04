@@ -55,6 +55,14 @@ class FigureTypes:
     # menu and its *Delete* sub-menu reach it in the same way, which is what the
     # line in MENU_ORDER is for.
     EQUIPROFILE = "EquiProfile:"
+    # The wavelet coherence of two signals (`QVizArrayImagePlot`): the picture
+    # of one computed array, not a leaf the case holds. It does not draw a
+    # curve through the axes model the "add this quantity to that figure"
+    # entries offer -- there is no node behind it -- so, like its equilibrium
+    # siblings, it keeps its own prefix. Registered in `figureframes`, the
+    # *Windows* menu, its *Delete* sub-menu, the sessions and the screenshots
+    # reach it like any other.
+    COUPLINGPLOTTYPE = "CouplingImage:"
     # The agent panel is a window like the others: it is registered in
     # `figureframes`, so the *Windows* menu and its *Delete* sub-menu reach it.
     # It is not a figure (it draws no curves), so it keeps its own prefix.
@@ -82,6 +90,7 @@ class FigureTypes:
                   ('Equilibrium', 'Figure', EQUILIBRIUMPLOTTYPE),
                   ('EquiSurfaces', 'Figure', EQUISURFACES),
                   ('EquiProfile', 'Figure', EQUIPROFILE),
+                  ('Coupling', 'Figure', COUPLINGPLOTTYPE),
                   ('Agent', 'Agent', AGENTTYPE),
                   ('Notes', 'Notes', NOTESTYPE))
 

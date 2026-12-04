@@ -656,7 +656,13 @@ are offered by the tools: ``analyze_signal(action="spectrum")`` with a **band**
 named answers how much of the power lives between its two bounds, and
 ``analyze_signal(action="correlate")`` answers how far
 one leaf **lags or leads** another, at what the two oscillate together, and what
-their shared dominant frequency is. ``analyze_signal(action="spectrum_report")``
+their shared dominant frequency is.
+``analyze_signal(action="coupling")`` reads the same two leaves **window by
+window**, and ``method`` chooses the read -- ``rolling`` (how tightly the two
+track one another), ``lag`` (the shift that makes them most alike), or
+``coherence`` (their shared oscillation per frequency, drawn as its own
+picture, publishable with ``name``).
+``analyze_signal(action="spectrum_report")``
 writes the same facts to a self-contained HTML page under
 :file:`~/.imasviz/reports`.
 
