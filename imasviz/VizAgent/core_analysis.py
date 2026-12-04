@@ -560,6 +560,286 @@ class AnalysisOps:
                         answer['dominant_shared_frequency']))
         return answer
 
+    # ----------------------------------------------------------------- coupling
+    #
+    # windowed_coupling is the same question cross_correlation answers -- how
+    # far one series is from the other -- in the window that resolves it, which
+    # is what separates the slow drift of a coupling (plateau, ramp) from a
+    # propagation delay that moves with time from an oscillation that locks and
+    # unlocks. It reads the two signals the way get_signal reads them, so the
+    # analysis and a figure of either signal are one read; the pure layer
+    # VizAnalysis.coupling answers the numbers, and the coherence is drawn as
+    # its own picture window, the one shape that has no leaf.
+
+    def _figurePicture(self, figure_key):
+        """The picture of a window for a report, or None when it cannot be
+        taken: the shape the other reports keep, where a figure that is not
+        there is left out rather than refused over."""
+        if figure_key is None:
+            return None
+        try:
+            return self.screenshot(figure_key)
+        except ValueError:
+            return None
+
+    def _newCouplingFigure(self, figure_key=None, reuse=False):
+        """The `CouplingImage:` window this picture is drawn into.
+
+        Allocated through the api's own bookkeeping (`FigureKeyFor` against
+        `figureframes`) because that is the one place a key is handed out that
+        the *Windows* menu, its *Delete* sub-menu, the sessions and the
+        screenshots read. `figure_key` is the key a session replay names, or
+        the one the caller wants the picture in: `FigureKeyFor` honours it,
+        refusing a key a live window already holds, so the picture comes back
+        under the name asked rather than a new one. `reuse=True` says that key
+        stands already and is to be drawn into, so the same window is returned
+        and the key, the place on screen and the menu line stay put.
+        """
+        from imasviz.VizUtils import FigureTypes
+        from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizArrayImagePlot \
+            import QVizArrayImagePlot
+        if reuse and figure_key is not None:
+            frame = self.api.figureframes.get(figure_key)
+            if frame is None:
+                raise ValueError('the window named "%s" is not open: name a '
+                                 'window that stands to draw its picture '
+                                 'into.' % figure_key)
+            if not isinstance(frame, QVizArrayImagePlot):
+                raise ValueError(
+                    'the window named "%s" is a %s, not the picture window a '
+                    'coherence is drawn on: ask a new window instead of '
+                    'drawing over it.' % (figure_key, type(frame).__name__))
+            return frame
+        key = self.api.FigureKeyFor(FigureTypes.COUPLINGPLOTTYPE, figure_key)
+        frame = QVizArrayImagePlot(title=key)
+        frame.figureKey = key
+        self.api.figureframes[key] = frame
+        return frame
+
+    def _drawCouplingFigure(self, uri, block, path, path_b, figure_key,
+                            reuse=False):
+        """The coherence surface on its own window, and the key it sits under.
+
+        The picture is the array as the read answers it -- its first index the
+        frequency, its second the time -- dressed with the two axes it is read
+        on. A window the read left empty is taken back, naming the refusal the
+        read already gave, the way the other figures do.
+        """
+        import numpy as np
+        frame = self._newCouplingFigure(figure_key, reuse)
+        try:
+            frame.plot(block['coherence'], x=block['time'],
+                       y=block['frequencies_hz'],
+                       title='coherence of %s against %s' % (path, path_b))
+        except ValueError:
+            if not reuse:
+                self.api.DeleteFigure(figureKey=frame.figureKey)
+            raise
+        self.api.addPlotWidgetToMDI(frame)
+        frame.show()
+        self._logFor([uri], 'windowed_coupling: the coherence of %s against '
+                     '%s is on %s.' % (path, path_b, frame.figureKey))
+        return frame.figureKey
+
+    def _drawCouplingCurves(self, uri, block, path, path_b, method, figure_key):
+        """The rolling correlation, or the lag and its shift, drawn as curves
+        on the curve figure named, and the key it sits under.
+
+        A figure that is not a curve figure is refused by name, because a
+        curve is drawn on the axis it runs along and a picture window has no
+        such axis; the traces wear the one palette the curve figures use,
+        continuing the cycle where the figure left it, the way a slice draws.
+        """
+        import numpy as np
+        from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
+        _record, frame = self._windowForKey(figure_key)
+        plot = getattr(frame, 'pgPlotWidget', None)
+        if plot is None or not hasattr(plot, 'plot'):
+            raise ValueError(
+                'the window named "%s" is not a curve figure: the coupling '
+                'curves run on the axis they are read along, so name the '
+                'figure a curve was drawn in.' % figure_key)
+        x = block['time']
+        existing = len(getattr(getattr(plot, 'getPlotItem', lambda: None)()
+                               , 'listDataItems', lambda: [])())
+        plot.plot(x, block['correlation'], name='%s vs %s' % (path, path_b),
+                  pen=penFor(existing))
+        if method == 'lag':
+            existing = len(getattr(getattr(plot, 'getPlotItem', lambda: None)()
+                                   , 'listDataItems', lambda: [])())
+            plot.plot(x, block['optimal_lag'], name='lag of %s on %s'
+                      % (path_b, path), pen=penFor(existing + 1))
+        self._logFor([uri], 'windowed_coupling: the %s of %s against %s is '
+                     'on %s.' % (method, path, path_b, figure_key))
+        return figure_key
+
+    def _writeCouplingReport(self, path, uri, block, method, path_a, path_b,
+                             window, image):
+        """The coupling page: the numbers the method answers in a table, the
+        picture of the coherence window when there is one, nothing to fetch --
+        the shape the other reports keep, in the same little style."""
+        import base64
+        import html
+        import numpy as np
+
+        def show(value):
+            if value is None:
+                return '—'
+            if isinstance(value, float):
+                return '%g' % value
+            return str(value)
+
+        rows = []
+        if method == 'rolling':
+            rows.append(('valid fraction', show(block['valid_fraction'])))
+            rows.append(('most positive', show(block['max'])))
+            rows.append(('least positive', show(block['min'])))
+            rows.append(('window (samples)', show(block['window_samples'])))
+        elif method == 'lag':
+            rows.append(('strongest |corr|', show(block['max_abs_correlation'])))
+            rows.append(('median lag (s)', show(block['median_lag'])))
+            rows.append(('window (samples)', show(block['window_samples'])))
+            rows.append(('lag band (ms)', show(block['max_lag'])))
+        else:
+            peak = block['peak']
+            rows.append(('peak coherence', show(peak['coherence'])))
+            rows.append(('at frequency (Hz)', show(peak['frequency'])))
+            rows.append(('at time (s)', show(peak['time'])))
+            rows.append(('phase (deg)', show(peak['phase_deg'])))
+            rows.append(('band (Hz)', '%g – %g' % tuple(block['freq_range'])))
+
+        parts = [
+            '<!doctype html>',
+            '<html lang="en"><head><meta charset="utf-8">',
+            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+            '<title>%s</title><style>%s</style></head><body>' % (
+                html.escape('%s coupling' % method), _REPORT_CSS),
+            '<h1>%s coupling</h1>' % html.escape(method),
+            '<p class="sub">%s — %s against %s · window %g ms</p>' % (
+                html.escape(uri), html.escape(path_a), html.escape(path_b),
+                window),
+        ]
+        if image:
+            parts.append(
+                '<img alt="coupling" src="data:image/png;base64,%s">' %
+                base64.b64encode(image).decode('ascii'))
+        parts.append('<table>')
+        for label, value in rows:
+            parts.append('<tr><th>%s</th><td class="s">%s</td></tr>'
+                         % (html.escape(label), value))
+        parts.append('</table>')
+        parts.append('</body></html>')
+        try:
+            with open(path, 'w', encoding='utf-8') as file:
+                file.write('\n'.join(parts))
+        except OSError as error:
+            raise ValueError('the coupling report could not be written to %s: '
+                             '%s' % (path, error))
+
+    def windowed_coupling(self, uri, path, path_b, method='rolling',
+                          window_ms=80.0, max_lag_ms=None, freq_low=None,
+                          freq_high=None, along=None, indices=None,
+                          indices_b=None, figure_key=None, name=None):
+        """How the two series are coupled in the named window, by `method`.
+
+        Both reads are the ones a figure draws (`get_signal`, the value the two
+        curves carry), so a pair the case does not hold on one clock, or at one
+        length, is refused the way `cross_correlation` refuses it, not a number
+        that would not mean one. `method` says which read:
+
+        * `"rolling"` -- how tightly the two track one another, in the window,
+          high where they move together, a `NaN` where either is flat;
+        * `"lag"` -- where the second sits against the first, the shift that
+          makes them most alike (`max_lag_ms` the band either side of it);
+        * `"coherence"` -- how locked the two are to one common oscillation,
+          per frequency and per point (`freq_low` / `freq_high` the band),
+          drawn as its own picture window.
+
+        A method refuses a parameter it does not take, by name. `figure_key`
+        names the window the answer is drawn on: `"rolling"` and `"lag"` draw
+        their curves on a curve figure, `"coherence"` its picture into a
+        `CouplingImage:` window (allocated when none is named). With `name`
+        the answer is also written as a self-contained HTML page in
+        `~/.imasviz/reports`, taking the picture of the coherence window when
+        there is one. The answer is the numbers a report leads with and the
+        figure they are drawn on -- never the arrays themselves.
+        """
+        from imasviz.VizAnalysis.coupling import (
+            rolling_correlation, wavelet_coherence, windowed_lag)
+        import numpy as np
+        method = (method or 'rolling').strip().lower()
+        if method not in ('rolling', 'lag', 'coherence'):
+            raise ValueError('`method` is one of "rolling", "lag" or '
+                             '"coherence"; it was %s.' % (method,))
+        if method != 'lag' and max_lag_ms is not None:
+            raise ValueError('`max_lag_ms` is the band the "lag" method '
+                             'reads the shift over; the %s method does not '
+                             'take it and refuses it, so it is left out.'
+                             % method)
+        if method != 'coherence' and (freq_low is not None
+                                     or freq_high is not None):
+            raise ValueError('`freq_low` and `freq_high` are the band the '
+                             '"coherence" method reads; the %s method does '
+                             'not take them, so they are left out.' % method)
+        if method == 'coherence' and (freq_low is None) != (freq_high is None):
+            present = 'freq_low' if freq_low is None else 'freq_high'
+            raise ValueError('%s is named with the other bound absent: a '
+                             'band is its two bounds, so name both or '
+                             'neither.' % present)
+
+        x, y = self._readCurveSignal(uri, path, along, indices)
+        xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
+        if not np.array_equal(np.asarray(x, dtype=float),
+                              np.asarray(xb, dtype=float)):
+            raise ValueError(
+                '%s and %s are read on two different clocks: a coupling is '
+                'read point for point, so the two run along the same axis -- '
+                'name it with `along` for both.' % (path, path_b))
+
+        if method == 'rolling':
+            block = rolling_correlation(x, y, yb, window=window_ms)
+        elif method == 'lag':
+            block = windowed_lag(x, y, yb, window=window_ms,
+                                 max_lag=max_lag_ms)
+        else:
+            freq = None if freq_low is None else (freq_low, freq_high)
+            block = wavelet_coherence(x, y, yb, window=window_ms,
+                                      freq_range=freq)
+
+        answer = {'method': method, 'path': path, 'path_b': path_b,
+                  'window_ms': window_ms}
+        if method == 'rolling':
+            answer.update({'valid_fraction': block['valid_fraction'],
+                           'max': block['max'], 'min': block['min']})
+        elif method == 'lag':
+            answer.update({'max_abs_correlation': block['max_abs_correlation'],
+                           'median_lag_s': block['median_lag']})
+        else:
+            answer.update({'peak': block['peak'],
+                           'freq_range': block['freq_range']})
+
+        figure_out = None
+        image = None
+        if method == 'coherence':
+            figure_out = self._drawCouplingFigure(uri, block, path, path_b,
+                                                  figure_key)
+        elif figure_key is not None:
+            figure_out = self._drawCouplingCurves(uri, block, path, path_b,
+                                                  method, figure_key)
+        if figure_out is not None:
+            answer['figure'] = figure_out
+            image = self._figurePicture(figure_out)
+
+        if name is not None:
+            out = self._namedReport(name, len(block.get('time', [])))
+            self._writeCouplingReport(out, uri=uri, block=block, method=method,
+                                      path_a=path, path_b=path_b,
+                                      window=window_ms, image=image)
+            answer['saved_to'] = out
+            self._logFor([uri], 'windowed_coupling: %s coupling of %s against '
+                         '%s wrote %s.' % (method, path, path_b, out))
+        return answer
+
     def spectrum_report(self, uri, path, n_peaks=None, band_low=None,
                         band_high=None, along=None, indices=None, figure_key=None,
                         name=None):

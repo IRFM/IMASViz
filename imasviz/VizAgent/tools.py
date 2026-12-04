@@ -716,26 +716,58 @@ TOOLS = [
     _tool(
         'analyze_signal',
         'What one leaf\'s signal says, and `action` says which ask. '
-        '"events": the events of one `kind`, gated by the parameters that '
-        'kind takes. "clear_events": those marks off a curve figure. '
-        '"spectrum": the dominant frequency, the leading `n_peaks` by '
-        'power, the power between `band_low` and `band_high`. '
-        '"correlate": how far `path_b` lags or leads `path`, and at what '
-        'the two oscillate together. "events_report" and "spectrum_report": '
-        'the same two answers as an HTML page in ~/.imasviz/reports. '
-        '`figure_key` is the figure the marks or the picture go on.',
+        '"events": the events of one `kind`, gated by its parameters. '
+        '"clear_events": those marks off a curve figure. '
+        '"spectrum": the dominant frequency, the leading peaks, a band\'s '
+        'power. "correlate": how far `path_b` lags `path`, and at what '
+        'the two ring. '
+        '"coupling": the windowed coupling of `path` and `path_b`, '
+        '`method` the read -- "rolling" (a co-moving ramp), '
+        '"lag" (the delay), '
+        '"coherence" (a shared oscillation, a picture, publishable with '
+        '`name`). '
+        '"events_report" / "spectrum_report": the same as a page in '
+        '~/.imasviz/reports. `figure_key` is the window the answer '
+        'goes on.',
         {'type': 'object', 'properties': {
             'action': {'type': 'string',
                        'enum': ['events', 'clear_events', 'events_report',
-                                'spectrum', 'correlate', 'spectrum_report']},
+                                'spectrum', 'correlate', 'spectrum_report',
+                                'coupling']},
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},
             'path': {'type': 'string',
-                     'description': 'the leaf; for "correlate", the first of '
-                                    'the two series.'},
+                     'description': 'the leaf; for "correlate" and '
+                                    '"coupling", the first of the two '
+                                    'series.'},
             'path_b': {'type': 'string',
-                       'description': '"correlate": the second series, '
-                                      'lagged against the first.'},
+                       'description': '"correlate" and "coupling": the '
+                                      'second series, lagged against the '
+                                      'first.'},
+            'method': {'type': ['string', 'null'],
+                       'enum': ['rolling', 'lag', 'coherence'],
+                       'description': '"coupling": which ask; '
+                                      '"rolling" (the default), "lag" or '
+                                      '"coherence".'},
+            'window_ms': {'type': ['number', 'null'],
+                          'description': '"coupling": the window, in ms; '
+                                         '80 left out.'},
+            'max_lag_ms': {'type': ['number', 'null'],
+                           'description': '"coupling" and method "lag": '
+                                          'the farthest shift to look for, '
+                                          'in ms; the window left out.'},
+            'freq_low': {'type': ['number', 'null'],
+                         'description': '"coupling" and method '
+                                        '"coherence": the lowest '
+                                        'frequency of the picture, in '
+                                        'Hz; left out, the case\'s own '
+                                        'span.'},
+            'freq_high': {'type': ['number', 'null'],
+                          'description': '"coupling" and method '
+                                         '"coherence": the highest '
+                                         'frequency of the picture, in '
+                                         'Hz; left out, the case\'s own '
+                                         'span.'},
             'kind': {'type': 'string',
                      'enum': ['elm', 'sawtooth', 'lh'],
                      'description': '"events" and "events_report": which '
