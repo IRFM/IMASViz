@@ -124,6 +124,10 @@ What IMASViz ships, and what each one is offered on:
    * - ``equilibriumsurfaces``
      - an IDS root (``equilibrium``)
      - the same reading, in IMASViz's own figures
+   * - ``equilibriumprofile``
+     - an IDS root (``equilibrium``)
+     - one quantity (J, T_e or n_e) over the equilibrium's flux surfaces, and
+       over the normalised flux and the case's clock
    * - ``VizProfiles_plugin``
      - any IDS root
      - what that IDS holds that can be drawn
@@ -363,6 +367,72 @@ by side and ``at_time`` for the instant with its profiles -- so the agent can
 open them from a conversation and an external client over MCP can draw them
 without a GUI. What they draw and how they refuse is the code this menu line
 runs -- and a refusal is the named reason rather than an empty window.
+
+Equilibrium profile plugin
+--------------------------
+
+Where the **Equilibrium overview** plots the read's radial profiles and the
+**Equilibrium surfaces** plugin draws its flux surfaces, this plugin draws the
+read as a **quantity**: the equilibrium's flux surfaces of the reference slice,
+each level coloured by the quantity at that level, beside the same quantity as
+a :guilabel:`(normalised flux, time)` field. One window, two panels, one colour
+scale -- the rule every picture window here keeps -- so a level of the overlay
+and a row of the field that stand for one value wear one colour, and a value the
+case holds as missing reads as a gap rather than a colour.
+
+It is offered on the **equilibrium** IDS only, as three lines, one per quantity:
+
+- :guilabel:`Overlay J_tor on the equilibrium (flux, time)...`
+- :guilabel:`Overlay T_e on the equilibrium (flux, time)...`
+- :guilabel:`Overlay n_e on the equilibrium (flux, time)...`
+
+The three are separate lines rather than one line that asks which quantity,
+because the stamp a session writes and reads off *is* the quantity: a restore
+puts the window back under the quantity it saved, and a line that opened a
+question of which quantity would be a question a restore has no one to answer.
+
+Executing the equilibrium profile plugin
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. In the opened IMAS database navigate to the **equilibrium** IDS.
+
+2. **Right-click** the **equilibrium** node and choose, in the
+   :guilabel:`Plugins` sub-menu, the line of the quantity to draw.
+
+The window opens with the two panels laid down from one read:
+
+- **the overlay** -- the flux surfaces of the case's last slice, each level
+  drawn in the colour the quantity has at that level, over the plasma boundary,
+  the magnetic axis, the O-point and the limiter it drew;
+- **the field** -- the same quantity as a :guilabel:`(normalised flux, time)`
+  picture: the normalised flux across, the case's clock up, the colour the
+  quantity. This is the quantity once "it depends on the normalised flux and the
+  time" has been laid on one picture.
+
+.. note::
+   A quantity the case does not hold is a **named refusal, not a window**. The
+   line runs the same read as the two panels, and the read answers which
+   quantities the case holds. On the case this manual was written against (WEST
+   54924, run 0, data dictionary 3.35.0) the case holds ``j_tor`` on all **49**
+   slices of **101** radial points, so the J line draws and the field is a
+   49 x 101 picture; it holds no value for ``te`` or ``ne`` on any slice
+   (``core_profiles`` is empty on all four occurrences and ``core_transport``
+   is absent), so those two lines are refused by name in the log panel of the
+   shot view and open no window.
+
+.. note::
+   The window is one of the application's own: an :guilabel:`EquiProfile:` key
+   in the figure bookkeeping, a line of the :guilabel:`Windows` menu, and put
+   back under its key and its quantity by a session rather than asked which
+   quantity a second time. The *Windows* menu, its *Delete* sub-menu and the
+   case gestures reach it the same way they reach the flux surfaces beside it.
+
+.. note::
+   A second click on the same line **redraws the window that stands** rather
+   than opening a second one: the entry it names already holds a window, and
+   the redraw takes the panels back and lays them down again. A session replay
+   is the opposite gesture -- it *builds* the window, and a key a live window
+   already holds is refused by name there.
 
 'Profiles' plugin overview
 --------------------------
