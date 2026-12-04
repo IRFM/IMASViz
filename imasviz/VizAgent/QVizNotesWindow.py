@@ -41,6 +41,13 @@ registered in ``figureframes`` under a ``Notes:`` key the same way the agent
 panel is, so the *Windows* menu and its *Delete* sub-menu reach it like any
 other window, and the close box is routed through the session's api
 (``windowApi``).
+
+The body of the note on show is read as rich text -- bold, italic, code,
+links and math, through the same renderer the agent's transcript uses
+(``rich.noteToHtml``) -- so a note written in the same shape as an
+assistant's answer reads the same on both. The list's snippet stays in the
+line's tooltip, which this Qt cannot render rich; the preview the list
+holds is the plain words, the note is the rich body.
 """
 
 import logging
@@ -56,12 +63,14 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
 
 from imasviz.Viz_API import QVizClosableWindow
 from imasviz.VizUtils import FigureTypes, QVizGlobalValues
+from imasviz.VizAgent.rich import noteToHtml
 
 
 class QVizNotesWindow(QVizClosableWindow, QWidget):
@@ -158,8 +167,8 @@ class QVizNotesWindow(QVizClosableWindow, QWidget):
         self.listBox.currentItemChanged.connect(self._onPick)
         layout.addWidget(self.listBox, 1)
 
-        # --- the reader: the whole body of the one on show ---------------
-        self.reader = QPlainTextEdit()
+        # --- the reader: the whole body of the one on show, read as rich ---
+        self.reader = QTextBrowser()
         self.reader.setReadOnly(True)
         self.reader.setPlaceholderText('Pick a note in the list to read it.')
         self.reader.setMaximumHeight(120)
@@ -414,7 +423,7 @@ class QVizNotesWindow(QVizClosableWindow, QWidget):
         is the core's ``read_note`` -- a note the journal does not hold is a
         named refusal, naming the ids it does, not a blank reader."""
         if item is None or item.data(Qt.UserRole) is None:
-            self.reader.setPlainText('')
+            self.reader.setHtml('')
             self._selected = None
             return
         scope, note_id = item.data(Qt.UserRole)
@@ -424,7 +433,8 @@ class QVizNotesWindow(QVizClosableWindow, QWidget):
             self._refused(e)
             return
         self._selected = (scope, note_id)
-        self.reader.setPlainText(note.get('text') or '(empty body)')
+        self.reader.setHtml(
+            noteToHtml(note.get('text') or '(empty body)'))
 
     # ------------------------------------------------------------------ write
 
@@ -557,7 +567,7 @@ class QVizNotesWindow(QVizClosableWindow, QWidget):
         self.status.setText('Deleted note %s from the %s journal.'
                             % (note_id, scope))
         self._selected = None
-        self.reader.setPlainText('')
+        self.reader.setHtml('')
         self._newNote()
         self.doSearch()
 

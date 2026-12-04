@@ -510,6 +510,17 @@ name, a body that is empty is refused by name, and an explicit ask for the
 shared journal on a node that does not hold one names the reason, not the
 other journal.
 
+A note is read as rich text, the way the assistant's own words are read in
+the agent window: the **bold** and the *italic* of the body are read, the
+code is kept, the links a reader can open are kept, the math is carried the
+way the page carries it, and the line breaks the writer put in are line
+breaks. The page wears this reading in two places: the preview line of a
+note in the list (the bounded snippet, flattened to one line the way the
+store bounds it) and the whole body behind the Read button. The main
+application wears the same reading in the body of the note it shows, behind
+the reader; the snippet of the list stays the plain words, the way a
+tooltip stays -- it cannot carry the reading.
+
 The shared journal is a visible line the writers read: a write to the shared
 one is **asked for, not taken** -- the loop runs it only when the request
 names the shared journal in the user's own words (*publier au journal

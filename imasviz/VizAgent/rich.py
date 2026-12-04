@@ -18,12 +18,14 @@ in-app panel and the client read it here, with the same rules, because
 what a surface paints is the words the loop gave, not a re-reading of
 them.
 
-The one rule they all share: only the assistant's own words are read
-(``^LLM:``). Every other line -- a tool call, an answer, a refusal, the
-stop -- is a shape the loop names, kept verbatim, and a ``*`` in a tool
-argument is an argument, not emphasis.
+The one rule the assistant's lines share: only the assistant's own words
+are read (``^LLM:``). Every other line -- a tool call, an answer, a refusal,
+the stop -- is a shape the loop names, kept verbatim, and a ``*`` in a tool
+argument is an argument, not emphasis. A note is the writer's own words,
+not the assistant's answer, so no gate is asked of it: ``noteToHtml`` runs
+the same reading with no lead-in, and no ``LLM:``.
 
-The two renderers are two media of the same reading:
+The three renderers are three media of the same reading:
 
 * ``toHtml`` feeds the panel's transcript. It maps the markup onto the
   tags the Qt rich text engine paints -- ``<b>``, ``<i>``, ``<code>``,
@@ -33,6 +35,10 @@ The two renderers are two media of the same reading:
   the way the page carries it, because the engine it would otherwise be
   left to composes none of it (measured on this Qt: a ``$...$`` stays
   spelled in the document, ``setHtml`` and ``insertHtml`` alike).
+* ``noteToHtml`` feeds the note reader of the notes window: the same
+  reading, the same tags, the same line breaks -- the words of a note
+  the way the panel's transcript gives the assistant's words, without
+  the ``LLM:`` lead-in.
 * ``toTerminal`` feeds the client's console and the one-shot's stdout.
   A terminal composes nothing, and the math is carried the way the page
   carries it: the named tokens to their unicode (``\\alpha`` to
@@ -45,7 +51,7 @@ The two renderers are two media of the same reading:
 
 Nothing here is a surface: no widget, no ``print``, and the transcript
 artifact the client writes to disk (the ``fullLine`` render) is not
-touched by either -- the file that is audited stays plain text.
+touched by any of them -- the file that is audited stays plain text.
 """
 
 import os
@@ -137,24 +143,24 @@ def _protect(regions):
     return protect
 
 
-def toHtml(line):
-    """An assistant line, mapped onto the tags the Qt rich text engine
-    paints -- the reading the panel's transcript is, and nothing else.
+def _renderMarkup(src):
+    """One body of prose, read onto the tags the Qt rich text engine
+    paints -- the reading the panel's transcript gives the assistant's
+    words, and the one the notes reader shares with it.
 
     Code and links are read before the prose is escaped, so the ``**``
     of a command and the ``$`` of a path are not swallowed as markup.
     The math is carried the way the page carries it (``mathToUnicode``)
     -- the engine the panel's document is painted by composes none of
-    it, measured -- the line breaks the model gave are carried as
-    ``<br>`` (the page's ``white-space: pre-wrap`` reading, since this
-    engine flattens a bare ``\n`` into a space), and a line that is not
-    the assistant's own is escaped and left exactly as it is.
+    it, measured -- and the line breaks are carried as ``<br>`` (the
+    page's ``white-space: pre-wrap`` reading, since this engine flattens
+    a bare ``\n`` into a space). Code, links and math land in protected
+    regions, so the fenced code's own newlines -- kept by ``<pre>`` --
+    are untouched by the ``<br>`` pass, and the emphasis cannot touch
+    the code it carries.
     """
-    if not isAssistantLine(line):
-        return _htmlEscape(line)
     regions = []
     protect = _protect(regions)
-    src = assistantBody(line)
     # fenced code, inline code, links: read before the prose is escaped
     src = re.sub(r'```(?:\w+\s)?([\s\S]*?)```',
                  lambda m: protect('<pre>' + _htmlEscape(m.group(1).strip('\n'))
@@ -181,18 +187,40 @@ def toHtml(line):
     src = re.sub(r'\$\$([^$]+)\$\$',
                  lambda m: mathToUnicode(m.group(1)), src)
     src = re.sub(r'\$([^$\n]+)\$', lambda m: mathToUnicode(m.group(1)), src)
-    # the line breaks the model gave: the page renders them with
-    # ``white-space: pre-wrap`` (one per newline, an empty one for two),
-    # and the Qt engine flattens a bare ``\n`` into a space, so they are
-    # carried as ``<br>``. The fenced code above is still stashed as a
-    # protected region, so its newlines -- kept by ``<pre>`` -- are
-    # untouched by this.
+    # the line breaks are carried as <br>: this engine flattens a bare
+    # \n into a space
     src = src.replace('\r\n', '\n').replace('\n', '<br>')
     # the protected regions come back whole, the markup having gone
     # around them
     src = re.sub(r'\x00(\d+)\x00', lambda m: regions[int(m.group(1))], src)
-    # the lead-in, painted the way the page paints its label
-    return '<b>LLM:</b> ' + src
+    return src
+
+
+def toHtml(line):
+    """An assistant line, mapped onto the tags the Qt rich text engine
+    paints -- the reading the panel's transcript is, and nothing else.
+
+    The assistant's own words go through ``_renderMarkup`` with the
+    ``LLM:`` lead-in painted the way the page paints its label; every
+    other line is escaped and left exactly as it is.
+    """
+    if not isAssistantLine(line):
+        return _htmlEscape(line)
+    return '<b>LLM:</b> ' + _renderMarkup(assistantBody(line))
+
+
+def noteToHtml(text):
+    """A note's body, mapped onto the same tags the agent window paints.
+
+    The one reading is the one the transcript gives the assistant's
+    words -- bold, italic, code (fenced and inline), links it may open,
+    the math carried the way the page carries it, the line breaks as
+    ``<br>`` -- with no lead-in: a note is the writer's own words, not
+    an assistant's answer, so no ``LLM:`` is painted into it. The same
+    fence and emphasis rules stand, so a note written in the same shape
+    reads the same on both.
+    """
+    return _renderMarkup(str(text or ''))
 
 
 def _ansiEnabled():

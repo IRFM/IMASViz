@@ -149,19 +149,23 @@ button#themeBtn { padding: 4px 10px; }
    same ground they are painted, and the symbols of a formula read in a face
    that is math, not text. Only the line the loop gives its answer
    (`LLM: …`) is read as prose -- the tool calls, the refusals and the
-   answers keep the exact shape the loop names them. */
+   answers keep the exact shape the loop names them. The reading has no
+   surface of its own: the transcript of the agent, the notes the user
+   reads (the preview of one line, and the whole body behind the Read
+   button) and the same prose the panel paints in the app wear it, so the
+   rules stand on the class, not on the transcript. */
 .transcript .richLabel { color: var(--accent-strong); font-weight: 600; margin-right: 6px; }
-.transcript .richText strong { font-weight: 600; }
-.transcript .richText em { font-style: italic; }
-.transcript .richText code {
+.richText strong { font-weight: 600; }
+.richText em { font-style: italic; }
+.richText code {
   font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 12.5px;
   background: var(--surface); border: 1px solid var(--line-soft); border-radius: 3px;
   padding: 0 4px;
 }
-.transcript .richText .codeBlock { display: inline-block; white-space: pre-wrap; max-width: 100%; margin: 3px 0; padding: 4px 8px; }
-.transcript .mathInline { font-family: "Times New Roman", Georgia, "Cambria Math", serif; font-style: italic; }
-.transcript .mathDisplay { display: inline-block; margin: 3px 0; font-family: "Times New Roman", Georgia, "Cambria Math", serif; font-style: italic; }
-.transcript .richText a { color: var(--accent-strong); }
+.richText .codeBlock { display: inline-block; white-space: pre-wrap; max-width: 100%; margin: 3px 0; padding: 4px 8px; }
+.mathInline { font-family: "Times New Roman", Georgia, "Cambria Math", serif; font-style: italic; }
+.mathDisplay { display: inline-block; margin: 3px 0; font-family: "Times New Roman", Georgia, "Cambria Math", serif; font-style: italic; }
+.richText a { color: var(--accent-strong); }
 
 /* The Requests of the session: a list the user copies from, not a wall of
    truncated names. The prompt fills the row and wraps, the label is dim
@@ -976,7 +980,11 @@ details.tool summary strong { color: var(--accent-strong); }
           .filter(Boolean).join(' · ');
       li.appendChild(el('span', { 'class': 'noteMeta' }, [meta || note.scope]));
       var snippet = note.snippet || note.text || '';
-      if (snippet) li.appendChild(el('span', { 'class': 'noteSnippet' }, [snippet]));
+      if (snippet) {
+        var snippetEl = el('span', { 'class': 'noteSnippet richText' });
+        snippetEl.innerHTML = renderRich(snippet);
+        li.appendChild(snippetEl);
+      }
       var actions = el('div', { 'class': 'noteActions' });
       var readBtn = el('button', { 'onclick': function () {
         openNotesOne(note.scope || notesTab.scope, note.id);
@@ -1033,7 +1041,9 @@ details.tool summary strong { color: var(--accent-strong); }
           [n.machine, n.campaign, n.shot, n.date].filter(Boolean).join(' · ')]));
         reader.appendChild(el('div', { 'class': 'noteFields' },
           ['scope: ' + n.scope + '   author: ' + (n.author || '—')]));
-        reader.appendChild(el('div', { 'class': 'noteBody' }, [n.text || '(empty body)']));
+        var body = el('div', { 'class': 'noteBody richText' });
+        body.innerHTML = renderRich(n.text || '(empty body)');
+        reader.appendChild(body);
         reader.setAttribute('open', 'true');
       }
     });
