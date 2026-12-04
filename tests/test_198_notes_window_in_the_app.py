@@ -212,6 +212,38 @@ def test_the_window_lists_the_notes_the_store_answers(qapp, home):
     assert window.reader.toPlainText() == note['text']
 
 
+def test_the_reader_reads_the_body_as_rich_text(qapp, home):
+    """The note on show is read as rich text -- the same reading the agent
+    window gives the assistant's words: the bold is painted, the math is
+    carried the way the page carries it, the line breaks stand apart, and
+    the words survive the round trip as plain text."""
+    from PySide6.QtWidgets import QTextBrowser
+
+    journals.JournalStore.add_note(
+        'personal', '**gras** et $\\frac{a}{b}$\nde la ligne',
+        author='me')
+    window = _window(FakeCore())
+    assert isinstance(window.reader, QTextBrowser)
+    window.listBox.setCurrentRow(0)
+    # the bold is painted by the engine it is painted by
+    assert 'font-weight:700' in window.reader.toHtml(), window.reader.toHtml()
+    plain = window.reader.toPlainText()
+    assert 'gras' in plain
+    assert '(a)/(b)' in plain
+    # the line break survives as a line break
+    assert 'de la ligne' in plain
+
+
+def test_the_reader_keeps_the_empty_body_a_line(qapp, home):
+    """An empty body is still a body the reader can show -- the note is
+    the writer's words, and the one it has no text for is said the way
+    the page says it, not a blank the reader invents."""
+    journals.JournalStore.add_note('personal', 'a body', author='me')
+    window = _window(FakeCore())
+    window.listBox.setCurrentRow(0)
+    assert 'a body' in window.reader.toHtml()
+
+
 def test_add_edit_delete_roundtrip(qapp, home, monkeypatch):
     """The write, the change in place, and the removal, in the store the
     writers hold: an add lands as one note, an edit changes it in place

@@ -186,6 +186,68 @@ def test_to_terminal_keeps_the_code_the_links_and_the_other_lines():
     assert rich.toTerminal(line) == line
 
 
+# -------------------------------------------------------- the notes
+
+def test_note_to_html_reads_bold_italic_and_code():
+    """A note's body is read the same way as the assistant's words: the
+    bold and the italic are read, the code is kept, and nothing else is
+    swallowed into markup."""
+    html = rich.noteToHtml('**gras** et *italique* et `core.time_slice`')
+    assert '<b>gras</b>' in html
+    assert '<i>italique</i>' in html
+    assert '<code>core.time_slice</code>' in html
+    assert '**' not in html and '`' not in html
+    assert '<b>gras</b>' in rich.noteToHtml('__gras__')
+
+
+def test_note_to_html_carries_the_math_the_page_carries():
+    html = rich.noteToHtml(r'$\frac{a}{b}$')
+    assert '(a)/(b)' in html
+    assert '$' not in html
+    html = rich.noteToHtml(r'$\text{eq}$')
+    assert 'eq' in html
+    assert r'\text' not in html
+
+
+def test_note_to_html_keeps_the_links_a_reader_can_open():
+    html = rich.noteToHtml('[ITER](https://www.iter.org)')
+    assert '<a href="https://www.iter.org">ITER</a>' in html
+    # a scheme the reader cannot open keeps the words it gave
+    html = rich.noteToHtml('[x](javascript:alert(1))')
+    assert '<a' not in html
+    assert 'x' in html
+
+
+def test_note_to_html_escapes_the_injection():
+    html = rich.noteToHtml('**<script>alert(1)</script>**')
+    assert '<script>' not in html
+    assert '&lt;script&gt;' in html
+
+
+def test_note_to_html_carries_the_line_breaks_the_writer_gave():
+    """The line breaks of the note are carried as ``<br>`` -- the one
+    reading the Qt engine has of a bare ``\\n`` -- so a multi-line note
+    stands on separate lines, the way the panel's transcript keeps a list."""
+    html = rich.noteToHtml('line one\nline two')
+    assert '<br>' in html
+    assert '\n' not in html
+
+
+def test_note_to_html_needs_no_lead_in_and_no_assistant_shape():
+    """A note is the writer's own words, not an assistant's answer: no
+    ``LLM:`` is painted into it and no assistant gate is asked of the
+    body -- the one that is not the assistant's line is read the same
+    way, and the lead-in never appears."""
+    html = rich.noteToHtml('plain words')
+    assert 'LLM' not in html
+    assert html == 'plain words'
+
+
+def test_note_to_html_empty_is_empty():
+    assert rich.noteToHtml('') == ''
+    assert rich.noteToHtml(None) == ''
+
+
 # ------------------------------------------------------------------- the panel
 
 def _buildPanel(qapp):
