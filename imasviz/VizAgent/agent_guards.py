@@ -88,7 +88,7 @@ def _bareNames(text):
 # agent panel prefix is not a data figure and is not listed here.
 _FIGURE_KEY_PREFIXES = (
     'StackedPlotView:', 'TablePlotView:', 'EquiPlotView:', 'PlotView:',
-    'EquiSurfaces:', 'Image', 'Plot',
+    'EquiSurfaces:', 'EquiProfile:', 'Image', 'Plot',
 )
 _FIGURE_CONTENT_WORDS = (
     'shows', 'holds', 'contains', 'displays', 'value', 'values',

@@ -46,6 +46,15 @@ class FigureTypes:
     # *Delete* sub-menu, the sessions and the screenshots reach it like any
     # other.
     EQUISURFACES = "EquiSurfaces:"
+    # The equilibrium overlaid with a quantity, and that quantity over flux and
+    # time (`QVizEquilibriumProfileFigure`): the flux surfaces of a slice
+    # coloured by the quantity at each level, beside its (normalised flux, time)
+    # field. It does not draw a curve through the axes model either -- the
+    # surface is the IDS-object read and the field is a per-slice read -- so,
+    # like its two equilibrium siblings, it keeps its own prefix. The *Windows*
+    # menu and its *Delete* sub-menu reach it in the same way, which is what the
+    # line in MENU_ORDER is for.
+    EQUIPROFILE = "EquiProfile:"
     # The agent panel is a window like the others: it is registered in
     # `figureframes`, so the *Windows* menu and its *Delete* sub-menu reach it.
     # It is not a figure (it draws no curves), so it keeps its own prefix.
@@ -72,6 +81,7 @@ class FigureTypes:
                   ('Image', 'Image', IMAGEPLOTTYPE),
                   ('Equilibrium', 'Figure', EQUILIBRIUMPLOTTYPE),
                   ('EquiSurfaces', 'Figure', EQUISURFACES),
+                  ('EquiProfile', 'Figure', EQUIPROFILE),
                   ('Agent', 'Agent', AGENTTYPE),
                   ('Notes', 'Notes', NOTESTYPE))
 

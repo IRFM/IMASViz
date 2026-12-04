@@ -962,6 +962,97 @@ class PlotOps:
             'global': profiles['global'],
         }
 
+    def _newProfileFigure(self, view, figure_key=None, reuse=False):
+        """The `EquiProfile:` frame this read is drawn into.
+
+        The same rule the flux-surface window keeps: the key is handed out
+        against the api's own bookkeeping (`figureframes`), so the *Windows*
+        menu, its *Delete* sub-menu, the sessions and `list_windows` reach it;
+        a key a session replay names is honoured through `FigureKeyFor` (refusing
+        a key a live window already holds); and a `reuse=True` key names a window
+        that already stands, so its panels are taken back and laid down again
+        rather than a second window opened beside it.
+        """
+        from imasviz.VizUtils import FigureTypes
+        from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
+            import QVizPlotOneNode
+        from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizEquilibriumProfileFigure \
+            import QVizEquilibriumProfileFigure
+        command = QVizPlotOneNode(view, view.IDSRoots['equilibrium'],
+                                  figureKey=figure_key)
+        if not reuse:
+            frame = command.newFigure(FigureTypes.EQUIPROFILE,
+                                      QVizEquilibriumProfileFigure)
+            return command, frame
+        if figure_key is None:
+            raise ValueError('equilibrium-profile: redrawing into a window '
+                             'needs the key of the window to redraw into.')
+        frame = self.api.figureframes.get(figure_key)
+        if frame is None:
+            raise ValueError('equilibrium-profile: no open window named "%s" '
+                             'to draw into.' % figure_key)
+        if not isinstance(frame, QVizEquilibriumProfileFigure):
+            raise ValueError(
+                'equilibrium-profile: the window named "%s" is a %s, not the '
+                'profile window this read draws: ask a new window instead of '
+                'drawing over it.' % (figure_key, type(frame).__name__))
+        return command, frame
+
+    def equilibrium_profile_heatmap(self, uri, quantity, occurrence=0,
+                                    figure_key=None, reuse=False):
+        """The quantity over the equilibrium, and over the normalised flux and time.
+
+        `quantity` is one the case can heat -- `j_tor`, `te` or `ne` -- and the
+        window is two panels that read it off the same normalised flux and the
+        same colour scale: the equilibrium's flux surfaces of the reference
+        slice, each level coloured by the quantity at that level, beside its
+        ``(normalised flux, time)`` field. The window is one of the
+        application's own -- an `EquiProfile:` key in `figureframes`, dressed
+        like the flux surfaces beside it -- and a quantity the case holds no
+        value for is the named refusal the read answers, not a window that holds
+        two empties.
+
+        `figure_key` names the window to draw into; `reuse=True` says that key is
+        a window already on the screen, so its panels are taken back and laid
+        down again instead of a second window being opened beside it.
+        """
+        if quantity is None:
+            raise ValueError('equilibrium_profile_heatmap: name the quantity to '
+                             'heat -- j_tor, te or ne.')
+        quantity = str(quantity)
+        view, base = self._equilibriumRead(uri, occurrence)
+        from imasviz.VizDataAccess.QVizEquilibriumProfileRead import \
+            QVizEquilibriumProfileRead
+        reader = QVizEquilibriumProfileRead(view.dataSource, occurrence)
+        command, frame = self._newProfileFigure(view, figure_key, reuse)
+        try:
+            field = reader.matrix(quantity)
+            surface = reader.referenceSurface(quantity)
+            surface['wall'] = base.wall()
+            if reuse:
+                frame.clearDrawings()
+            frame.draw(surface, field)
+        except ValueError:
+            command.discardIfEmpty(frame)
+            raise
+        self._equilibriumFrameDrawn(command, frame, 'the profile')
+        self._embedIfNew(command, frame)
+        return {
+            'figure': frame.figureKey,
+            'kind': type(frame).__name__,
+            'occurrence': occurrence,
+            'quantity': quantity,
+            'label': field['label'],
+            'units': field['units'],
+            'reference_slice': surface['index'],
+            'reference_time': surface['time'],
+            'field_shape': [int(value) for value in field['field'].shape],
+            'x_label': field['x_label'],
+            'empty_rows': field['empty_rows'],
+            'wall': base.wall() is not None,
+            'available': reader.availableQuantities(),
+        }
+
     def plot_selection(self, uri):
         """The case's selection, drawn by `QVizPlotAsSlices` from this view alone.
 

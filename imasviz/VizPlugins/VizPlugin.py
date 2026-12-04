@@ -235,6 +235,7 @@ QVizPluginAnswers = namedtuple('QVizPluginAnswers',
 
 RegisteredPlugins = {'equilibriumcharts': 'viz_equi.equilibriumcharts',
                      'equilibriumsurfaces': 'viz_equi.equilibriumsurfaces',
+                     'equilibriumprofile': 'viz_equi.equilibriumprofile',
                      'VizProfiles_plugin': 'viz_Profiles.VizProfiles_plugin',
                      'VizEventDetection': 'viz_event_detection.VizEventDetection',
                      'VizSpectral': 'viz_spectral.VizSpectral',
