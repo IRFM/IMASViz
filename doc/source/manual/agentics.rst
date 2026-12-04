@@ -236,7 +236,7 @@ the same descriptions. The tools, in the order the faces group them:
        not hold -- naming the rows it does.
    * - the physics of a signal
      - ``analyze_signal``
-     - one tool, and ``action`` says which of the six reads is meant:
+     - one tool, and ``action`` says which of the seven reads is meant:
        ``events`` finds the events of a leaf's series (``elm`` an excursion
        up, ``sawtooth`` a crash down, ``lh`` a threshold crossing),
        optionally marked on a named curve figure; ``clear_events`` takes
@@ -246,6 +246,11 @@ the same descriptions. The tools, in the order the faces group them:
        power, the share inside a named band; ``correlate`` is how far one
        leaf **lags or leads** another and at what the two oscillate
        together; ``spectrum_report`` is the same spectral facts on a page.
+       ``coupling`` is how two leaves are coupled **window by window**, and
+       ``method`` chooses the read: ``rolling`` (how tightly the two track
+       one another), ``lag`` (the shift that makes them most alike), or
+       ``coherence`` (the shared oscillation per frequency, drawn as its own
+       picture and publishable with ``name``).
        The signal is the one
        ``get_signal`` answers, so what is measured and what a figure of the same
        leaf draws are one read; see :ref:`physical_bricks`.
