@@ -280,18 +280,22 @@ TOOLS = [
     # ones it does. A scalar (0D) leaf is not a tensor and is not listed; an
     # occurrence whose tree was never built is refused by name, load it with
     # manage_idss(action="load") first.
+    #
+    # And the two halves the prose budget took out of the sentence, both of
+    # which the call still answers: the node preview is **bounded** -- the
+    # walk bounds it, as `describe_node` says -- and "quantities" groups the
+    # filled tensors of one occurrence **by the array of structures that
+    # drives them**, which is what makes it the "what can be drawn" answer
+    # rather than a flat list.
     _tool(
         'inspect_tree',
         'What the tree of a case says, and `action` says which ask. '
-        '"search": the leaves whose spelling carries `query`; each match '
-        'answers the spellings a plot takes and `filled`, whether the case '
-        'holds a value to draw for that leaf -- a broad query answers mostly '
-        'leaves that hold none, so read it before plotting. "node": what one '
-        '`path` holds -- units, size, min/max, a bounded preview. '
-        '"ids": what the data dictionary says of an `ids_name`. '
-        '"quantities": the filled tensors '
-        'of one `occurrence`, grouped by the array of structures that '
-        'drives them -- the "what can be drawn" answer.',
+        '"search": the leaves whose spelling carries `query`, each match '
+        'answering the spellings a plot takes and `filled`, whether a value '
+        'is there to draw; read that before plotting. "node": what one '
+        '`path` holds: units, size, min/max, a preview. "ids": what the '
+        'dictionary says of an `ids_name`. "quantities": the filled tensors '
+        'of one `occurrence`, grouped by their array of structures.',
         {'type': 'object', 'properties': {
             'action': {'type': 'string',
                        'enum': ['search', 'node', 'ids', 'quantities']},
@@ -840,63 +844,54 @@ TOOLS = [
     # from, so both are in the answer. A signal the case does not hold, or
     # holds too sparsely to segment, is refused by name; nothing is
     # invented.
+    #
+    # What the prose budget took out of the sentence, and what the call
+    # still does. With `figure_key`, a vertical mark goes on the start and
+    # the end of every plateau the answer reports on the figure named -- a
+    # mark and the text agree, the first plateau of the shot included --
+    # each in the colour of the signal it came from, so the current
+    # plateaus are told apart from the auxiliary. `signal` limits the marks
+    # to the one of `signals` it names, so the current curve carries the
+    # current plateaus and not the auxiliary, and `clear_event_marks` then
+    # takes off either every mark or that one signal's. With `name`, the
+    # segments, the plateaus and a capture of that figure are written to a
+    # report page and its place is in the answer. A `signal` that is not
+    # one of `signals`, and a `signal` asked with no `figure_key`, are
+    # refused by name.
+    #
+    # And the reason `min_plateau` exists, which its note no longer has
+    # room for: small amplitude wobbles held for a second or two are a
+    # variation and not a steady state, so the default -- five percent of
+    # the span of the time window -- keeps them out of the answer. The
+    # plateaus a signal answers on the window are listed either way.
     _tool(
         'find_plasma_phases',
-        'Cut a shot into its physical phases: ramp_up, flat_top, '
-        'current_down, current_off, disruption, aux_heating:<signal>, '
-        'transition:<signal>, mhd_plateau. `signals` is the explicit list '
-        'of IMAS leaves the cut is built on (the plasma current '
-        'summary.global_quantities.ip, the auxiliary powers '
-        'lh_antennas.antenna[].module[].power_forward or the ic_antennas '
-        'counterpart, W_MHD as '
-        'equilibrium.time_slice[0].global_quantities.w_mhd when the case '
-        'keeps enough time slices of it). The answer is the time window '
-        'the signals overlap on, the segments with the phase each one '
-        'carries and its duration, and the plateau of every signal it was '
-        'cut on. A signal the case does not hold, or holds too sparsely, '
-        'is refused by name; the plateaus it answers on the window are '
-        'listed either way. A level is a plateau where the signal holds it '
-        'within `error_plateau` for long enough -- read in time, so a '
-        'level held for a long stretch counts even when a drift piles more '
-        'samples against another level. With `figure_key`, a vertical mark '
-        'is put on the start and the end of every plateau the answer '
-        'reports on the figure named -- a mark and the text agree, the '
-        'first plateau of the shot included -- each in the colour of the '
-        'signal it came from, so the current plateaus are told apart from '
-        'the auxiliary, and `signal` limits the marks to the one of '
-        '`signals` it names so the current curve carries the current '
-        'plateaus and not the auxiliary; removed by the clear_event_marks '
-        'gesture (every mark, or the one signal of them); with `name`, the '
-        'segments, the plateaus and a capture of that figure are written to '
-        'a report page and its place is in the answer.',
+        'Cut a shot into its physical phases on the `signals` named: the '
+        'time window they overlap on, the segments with their phase and '
+        'duration, and the plateau of every signal. `figure_key` marks '
+        'the plateaus on that figure.',
         {'type': 'object', 'properties': {
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},
             'signals': {'type': 'array',
                         'items': {'type': 'string'},
-                        'description': 'the explicit list of IMAS leaves '
-                                       'the shot is cut on; a path the '
-                                       'case does not hold, or a leaf it '
-                                       'holds but too sparsely to '
-                                       'segment, is refused by name.'},
+                        'description': 'the IMAS leaves the shot is cut '
+                                       'on; a path the case does not '
+                                       'hold, or holds too sparsely, is '
+                                       'refused by name.'},
             'disruption_time': {'type': ['number', 'null'],
-                                'description': 'the time the disruption '
-                                               'is said to sit at, in '
-                                               'seconds, when a case '
-                                               'number does not keep '
-                                               'it; the segment that '
-                                               'holds it carries '
-                                               'disruption. Defaults '
-                                               'to no disruption '
-                                               'label.'},
+                                'description': 'the disruption time in '
+                                               'seconds, when the case '
+                                               'number does not keep it; '
+                                               'the segment holding it '
+                                               'carries disruption. '
+                                               'Defaults to none.'},
             'power_on': {'type': ['number', 'null'],
-                         'description': 'the level a heating signal '
-                                        'must hold to count as on, in '
-                                        'its own units; a plateau above '
-                                        'it labels aux_heating:<signal>, '
-                                        'below it aux_off:<signal>. '
-                                        'Defaults to a tenth of the '
-                                        'signal span.'},
+                         'description': 'the level a heating signal must '
+                                        'hold to count as on, in its '
+                                        'units; above it aux_heating, '
+                                        'below aux_off. Default: a tenth '
+                                        'of the span.'},
             'flat_top_fraction': {'type': ['number', 'null'],
                                   'description': 'the fraction of the '
                                                  'current amplitude a '
@@ -916,13 +911,11 @@ TOOLS = [
                                                 'in [0, 1]; defaults '
                                                 'to 0.2.'},
             'step_fraction': {'type': ['number', 'null'],
-                              'description': 'the fraction of a '
-                                             'signal span an interval '
-                                             'must cover for it to '
-                                             'count as a transition '
-                                             'of that signal, in '
-                                             '[0, 1]; defaults to '
-                                             '0.25.'},
+                              'description': 'the fraction of a signal '
+                                             'span an interval must '
+                                             'cover to count as a '
+                                             'transition of that signal, '
+                                             'in [0, 1]; default 0.25.'},
             'error_plateau': {'type': ['number', 'null'],
                               'description': 'the relative width of a '
                                              'plateau, as a fraction '
@@ -932,13 +925,8 @@ TOOLS = [
             'min_plateau': {'type': ['number', 'null'],
                             'description': 'the shortest plateau '
                                            'counted, in seconds; '
-                                           'defaults to five percent '
-                                           'of the span of the time '
-                                           'window -- small amplitude '
-                                           'wobbles held for a second '
-                                           'or two are a variation, not '
-                                           'a steady state, and stay '
-                                           'out of the answer.'},
+                                           'defaults to five percent of '
+                                           'the time window span.'},
             'dist_plateau': {'type': ['number', 'null'],
                              'description': 'the largest time gap, in '
                                             'seconds, inside one '
@@ -952,16 +940,9 @@ TOOLS = [
                         'description': SHARED_NOTES['indices']},
             'signal': {'type': ['string', 'null'],
                        'description': 'the one of `signals` whose plateaus '
-                                      'to mark on `figure_key`: the marks '
-                                      'are distinguished by their origin '
-                                      'signal (a distinct colour per '
-                                      'signal), and clear_event_marks('
-                                      'signal=...) takes only that signal '
-                                      'marks off. Left out, every signals '
-                                      'marks are drawn, each in its own '
-                                      'colour. A path not in `signals`, or '
-                                      'a `signal` with no `figure_key`, is '
-                                      'refused by name.'},
+                                      'to mark on `figure_key`; left out, '
+                                      'every signal is marked, each in its '
+                                      'own colour.'},
             'figure_key': {'type': ['string', 'null'],
                            'description': SHARED_NOTES['figure_key']},
             'name': {'type': ['string', 'null'],
