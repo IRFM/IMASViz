@@ -13,8 +13,11 @@ The gestures themselves live in the mixin modules beside this one —
 `core_cases`, `core_plots`, `core_curves`, `core_analysis`, `core_windows`,
 `core_journals_prompts` and `core_export`. `McpGuiCore` assembles them, and
 keeps the small set of private helpers the clusters share. The module-level
-helpers (`axesAddressing`, `resolveFigureKey`, the report style, the clock
-constants) stay here: every cluster imports what it needs from this module.
+helpers (`axesAddressing`, `resolveFigureKey`, the clock constants) stay
+here: every cluster imports what it needs from this module. What a report
+*page* is -- its style, its head, its cells, the write -- lives in
+`report_document`, which the report gestures of `core_windows` and
+`core_analysis` both write through: eight gestures, one page.
 
 Every method of the core runs **where a click would have run**: it builds the
 application's own command (`QVizLoadOccurrence`, `QVizPlotOneNode`, ...) and
@@ -36,28 +39,6 @@ _SLICERS = {FIRST: 'FIRST_SLICE', ALL: 'ALL_SLICE'}
 # A curve figure carries at most this many event marks: past it, a mark per
 # event is a wall, and the report is the shape that many events want.
 EVENT_MARKER_CAP = 40
-
-
-# The little style every report wears: self-contained, no fetch, the same
-# ground on every page. `.ref` is the word for what the read refused or
-# found empty, so the page says so in the same colour a refusal does.
-_REPORT_CSS = """
-body { font-family: Cantarell, 'Open Sans', 'DejaVu Sans', sans-serif;
-       margin: 2rem; color: #182430; background: #ffffff; }
-table { border-collapse: collapse; width: 100%; }
-th, td { border: 1px solid #dde3e7; padding: .35rem .6rem;
-         text-align: left; font-size: .95rem; }
-th { background: #f0f4f5; }
-h2 { margin-top: 1.8rem; border-bottom: 1px solid #dde3e7; padding-bottom: .2rem; }
-.q  { font-family: 'DejaVu Sans Mono', monospace; font-size: .85rem; }
-.s  { font-variant-numeric: tabular-nums; }
-.doc { font-family: Cantarell, 'Open Sans', 'DejaVu Sans', sans-serif;
-       font-size: .85rem; color: #4a5560; margin-top: .2rem; }
-.st { font-style: italic; }
-img { max-width: 90%; border: 1px solid #dde3e7; margin-bottom: 1.2rem; }
-.sub { color: #5a6672; margin-top: .1rem; }
-.ref { color: #a03030; }
-"""
 
 
 # --------------------------------------------------------------------- addressing
@@ -486,6 +467,7 @@ def resolveFigureKey(name, held, order=None):
         '%r does not name one of the open figures -- the session holds: %s'
         % (name, ', '.join(sorted(held))))
 
+from imasviz.VizAgent.report_document import shown
 from imasviz.VizAgent.core_cases import CaseOps
 from imasviz.VizAgent.core_plots import PlotOps
 from imasviz.VizAgent.core_curves import CurveOps
@@ -842,9 +824,11 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
 
     @staticmethod
     def _num(value):
-        if value is None:
-            return '—'
-        return ('%g' % float(value)) if isinstance(value, float) else str(value)
+        """A number as a page prints it, in the one spelling `report_document`
+        owns -- the dash is a read that answered nothing, never a zero. Kept as
+        a helper because `core_windows` decides a case property's word, and
+        whether the case left it empty, before a cell is built around it."""
+        return shown(value)
 
     def _resolveWindow(self, window):
         """The widget holding a named window: the app, a figure, a case URI.

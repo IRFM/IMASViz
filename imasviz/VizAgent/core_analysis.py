@@ -12,7 +12,8 @@
 Detect events on one curve, report the spectrum and cross-correlate two, the physics cuts of a campaign, and the HTML reports of each. Everything is read off the same curves the figures draw.
 """
 
-from imasviz.VizAgent.core import EVENT_MARKER_CAP, _REPORT_CSS
+from imasviz.VizAgent.core import EVENT_MARKER_CAP
+from imasviz.VizAgent import report_document as report
 
 class AnalysisOps:
     """The physics: events, spectra, cuts and campaigns, with their reports."""
@@ -323,68 +324,38 @@ class AnalysisOps:
 
     def _writePhasesReport(self, path, uri, block, reads, image):
         """The phase page: the segments in a table, the per-signal plateaus,
-        the figure's picture when one is named, nothing to fetch -- the shape
-        the other reports keep, in the same little style."""
-        import base64
-        import html
+        the figure's picture when one is named, nothing to fetch -- on the
+        page ``report_document`` writes.
 
-        def show(value):
-            if value is None:
-                return '—'
-            return ('%g' % float(value)) if isinstance(value, float) \
-                else str(value)
-
+        A plateau is listed per signal rather than once for the shot: which
+        signal held the level is what makes a phase name mean something, and
+        a phase the reader cannot trace back to a quantity is a label.
+        """
         lo, hi = block['window']
-        parts = [
-            '<!doctype html>',
-            '<html lang="en"><head><meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            '<title>%s</title><style>%s</style></head><body>' % (
-                html.escape('phases of the shot'), _REPORT_CSS),
-            '<h1>Phases of the shot</h1>',
-            '<p class="sub">%s — %g to %g s · %d phase(s) · cut on %s</p>'
-            % (html.escape(uri), lo, hi, len(block['segments']),
-               html.escape(', '.join(r['name'] for r in reads))),
-        ]
+        document = report.ReportDocument(
+            'phases of the shot',
+            '%s — %g to %g s · %d phase(s) · cut on %s'
+            % (uri, lo, hi, len(block['segments']),
+               ', '.join(r['name'] for r in reads)),
+            heading='Phases of the shot')
         if image:
-            parts.append(
-                '<img alt="phases" src="data:image/png;base64,%s">' %
-                base64.b64encode(image).decode('ascii'))
-        parts.append('<h2>Segments</h2>')
-        parts.append('<table>')
-        parts.append('<tr><th>#</th><th>from</th><th>to</th>'
-                     '<th>duration</th><th>phases</th></tr>')
-        for i, s in enumerate(block['segments']):
-            parts.append(
-                '<tr><td class="s">%d</td><td class="s">%s</td>'
-                '<td class="s">%s</td><td class="s">%s</td>'
-                '<td class="q">%s</td></tr>'
-                % (i, self._num(s['t0']), self._num(s['t1']),
-                   self._num(s['duration']),
-                   html.escape(', '.join(s['labels']) or '—')))
-        parts.append('</table>')
+            document.image(image, alt='phases')
+        document.section('Segments')
+        document.table(['#', 'from', 'to', 'duration', 'phases'],
+                       [[report.value(i), report.value(s['t0']),
+                         report.value(s['t1']), report.value(s['duration']),
+                         report.quantity(', '.join(s['labels']) or '—')]
+                        for i, s in enumerate(block['segments'])])
         for sig in block['signals']:
             if not sig['plateaus']:
                 continue
-            parts.append('<h2>Plateaus of %s</h2>'
-                         % html.escape(sig['name']))
-            parts.append('<table>')
-            parts.append('<tr><th>from</th><th>to</th><th>value</th>'
-                         '<th>duration</th></tr>')
-            for p in sig['plateaus']:
-                parts.append(
-                    '<tr><td class="s">%s</td><td class="s">%s</td>'
-                    '<td class="s">%s</td><td class="s">%s</td></tr>'
-                    % (self._num(p['t0']), self._num(p['t1']),
-                       self._num(p['value']), self._num(p['duration'])))
-            parts.append('</table>')
-        parts.append('</body></html>')
-        try:
-            with open(path, 'w', encoding='utf-8') as file:
-                file.write('\n'.join(parts))
-        except OSError as error:
-            raise ValueError('the report could not be written to %s: %s'
-                             % (path, error))
+            document.section('Plateaus of %s' % sig['name'])
+            document.table(['from', 'to', 'value', 'duration'],
+                           [[report.value(p['t0']), report.value(p['t1']),
+                             report.value(p['value']),
+                             report.value(p['duration'])]
+                            for p in sig['plateaus']])
+        document.write(path)
 
     def events_report(self, uri, path, kind, threshold=None,
                       prominence=None, min_distance=None, direction=None,
@@ -431,74 +402,39 @@ class AnalysisOps:
 
     def _writeEventReport(self, path, kind, uri, leaf, block, image):
         """The event report's own page: the events in a table, the period of
-        their times, the image when there is one, and nothing to fetch --
-        the shape the other reports keep, in the same little style."""
-        import base64
-        import html
+        their times, the image when there is one, and nothing to fetch -- on
+        the page ``report_document`` writes.
 
+        The two shapes of a row are what the two detections answer: a
+        transition is a direction, a peak is a prominence. The period line
+        under the table is what the events mean as a rhythm, not only as
+        instants -- a count without a spacing is a list, not a period.
+        """
         period = block['period']
-
-        if kind in ('lh', 'l_h', 'mode', 'transition'):
-            header = ('<tr><th>#</th><th>time</th><th>value</th>'
-                      '<th>direction</th></tr>')
-
-            def row(i, event):
-                return (
-                    '<tr><td class="s">%d</td><td class="s">%s</td>'
-                    '<td class="s">%s</td><td class="s">%s</td></tr>'
-                    % (i, self._num(event['t']), self._num(event['value']),
-                       html.escape(str(event.get('direction', '')))))
-        else:
-            header = ('<tr><th>#</th><th>time</th><th>value</th>'
-                      '<th>prominence</th></tr>')
-
-            def row(i, event):
-                return (
-                    '<tr><td class="s">%d</td><td class="s">%s</td>'
-                    '<td class="s">%s</td><td class="s">%s</td></tr>'
-                    % (i, self._num(event['t']), self._num(event['value']),
-                       self._num(event.get('prominence'))))
-
-        def show(value):
-            if value is None:
-                return '—'
-            return ('%g' % float(value)) if isinstance(value, float) \
-                else str(value)
-
-        parts = [
-            '<!doctype html>',
-            '<html lang="en"><head><meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            '<title>%s</title><style>%s</style></head><body>' % (
-                html.escape('%s events' % kind), _REPORT_CSS),
-            '<h1>%s</h1>' % html.escape('%s events read off %s' % (kind, leaf)),
-            '<p class="sub">%s — %d event(s) · mean spacing %s s</p>' % (
-                html.escape(uri), block['count'],
-                show(period['period_mean'])),
-        ]
-        if image:
-            parts.append(
-                '<img alt="%s events" src="data:image/png;base64,%s">' % (
-                    html.escape(kind),
-                    base64.b64encode(image).decode('ascii')))
-        parts.append('<table>')
-        parts.append(header)
+        directions = kind in ('lh', 'l_h', 'mode', 'transition')
+        rows = []
         for i, event in enumerate(block['events']):
-            parts.append(row(i, event))
-        parts.append('</table>')
-        parts.append(
-            '<p class="sub">count %d · span %s · mean %s · min %s · '
-            'max %s · rate %s Hz</p>'
-            % (block['count'], show(period['span']),
-               show(period['period_mean']), show(period['period_min']),
-               show(period['period_max']), show(period['mean_rate_hz'])))
-        parts.append('</body></html>')
-        try:
-            with open(path, 'w', encoding='utf-8') as file:
-                file.write('\n'.join(parts))
-        except OSError as error:
-            raise ValueError('The report could not be written to %s: %s'
-                             % (path, error))
+            last = (report.value(event.get('direction', '')) if directions
+                    else report.value(event.get('prominence')))
+            rows.append([report.value(i), report.value(event['t']),
+                         report.value(event['value']), last])
+        document = report.ReportDocument(
+            '%s events' % kind,
+            '%s — %d event(s) · mean spacing %s s'
+            % (uri, block['count'], report.shown(period['period_mean'])),
+            heading='%s events read off %s' % (kind, leaf))
+        if image:
+            document.image(image, alt='%s events' % kind)
+        document.table(['#', 'time', 'value',
+                        'direction' if directions else 'prominence'], rows)
+        document.note('count %d · span %s · mean %s · min %s · max %s · '
+                      'rate %s Hz'
+                      % (block['count'], report.shown(period['span']),
+                         report.shown(period['period_mean']),
+                         report.shown(period['period_min']),
+                         report.shown(period['period_max']),
+                         report.shown(period['mean_rate_hz'])))
+        document.write(path)
 
     def spectrum(self, uri, path, n_peaks=None, band_low=None, band_high=None,
                  along=None, indices=None):
@@ -677,64 +613,39 @@ class AnalysisOps:
                              window, image):
         """The coupling page: the numbers the method answers in a table, the
         picture of the coherence window when there is one, nothing to fetch --
-        the shape the other reports keep, in the same little style."""
-        import base64
-        import html
-        import numpy as np
+        on the page ``report_document`` writes.
 
-        def show(value):
-            if value is None:
-                return '—'
-            if isinstance(value, float):
-                return '%g' % value
-            return str(value)
-
+        One label per row rather than one column per method: the three methods
+        answer different numbers, and a table that kept every column would
+        hold three filled cells and eight dashes for each of them.
+        """
         rows = []
         if method == 'rolling':
-            rows.append(('valid fraction', show(block['valid_fraction'])))
-            rows.append(('most positive', show(block['max'])))
-            rows.append(('least positive', show(block['min'])))
-            rows.append(('window (samples)', show(block['window_samples'])))
+            rows.append(('valid fraction', block['valid_fraction']))
+            rows.append(('most positive', block['max']))
+            rows.append(('least positive', block['min']))
+            rows.append(('window (samples)', block['window_samples']))
         elif method == 'lag':
-            rows.append(('strongest |corr|', show(block['max_abs_correlation'])))
-            rows.append(('median lag (s)', show(block['median_lag'])))
-            rows.append(('window (samples)', show(block['window_samples'])))
-            rows.append(('lag band (ms)', show(block['max_lag'])))
+            rows.append(('strongest |corr|', block['max_abs_correlation']))
+            rows.append(('median lag (s)', block['median_lag']))
+            rows.append(('window (samples)', block['window_samples']))
+            rows.append(('lag band (ms)', block['max_lag']))
         else:
             peak = block['peak']
-            rows.append(('peak coherence', show(peak['coherence'])))
-            rows.append(('at frequency (Hz)', show(peak['frequency'])))
-            rows.append(('at time (s)', show(peak['time'])))
-            rows.append(('phase (deg)', show(peak['phase_deg'])))
+            rows.append(('peak coherence', peak['coherence']))
+            rows.append(('at frequency (Hz)', peak['frequency']))
+            rows.append(('at time (s)', peak['time']))
+            rows.append(('phase (deg)', peak['phase_deg']))
             rows.append(('band (Hz)', '%g – %g' % tuple(block['freq_range'])))
 
-        parts = [
-            '<!doctype html>',
-            '<html lang="en"><head><meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            '<title>%s</title><style>%s</style></head><body>' % (
-                html.escape('%s coupling' % method), _REPORT_CSS),
-            '<h1>%s coupling</h1>' % html.escape(method),
-            '<p class="sub">%s — %s against %s · window %g ms</p>' % (
-                html.escape(uri), html.escape(path_a), html.escape(path_b),
-                window),
-        ]
+        document = report.ReportDocument('%s coupling' % method,
+                                         '%s — %s against %s · window %g ms'
+                                         % (uri, path_a, path_b, window))
         if image:
-            parts.append(
-                '<img alt="coupling" src="data:image/png;base64,%s">' %
-                base64.b64encode(image).decode('ascii'))
-        parts.append('<table>')
-        for label, value in rows:
-            parts.append('<tr><th>%s</th><td class="s">%s</td></tr>'
-                         % (html.escape(label), value))
-        parts.append('</table>')
-        parts.append('</body></html>')
-        try:
-            with open(path, 'w', encoding='utf-8') as file:
-                file.write('\n'.join(parts))
-        except OSError as error:
-            raise ValueError('the coupling report could not be written to %s: '
-                             '%s' % (path, error))
+            document.image(image, alt='coupling')
+        document.keyTable([(label, report.value(number))
+                           for label, number in rows])
+        document.write(path)
 
     def windowed_coupling(self, uri, path, path_b, method='rolling',
                           window_ms=80.0, max_lag_ms=None, freq_low=None,
@@ -879,60 +790,37 @@ class AnalysisOps:
     def _writeSpectrumReport(self, path, uri, leaf, block, band,
                              figure_key, image):
         """The spectrum page: the leading peaks in a table, the band when there
-        is one, the figure's picture when it is named, nothing to fetch -- the
-        shape the other reports keep, in the same little style."""
-        import base64
-        import html
+        is one, the figure's picture when it is named, nothing to fetch -- on
+        the page ``report_document`` writes.
 
-        def show(value):
-            if value is None:
-                return '—'
-            return ('%g' % float(value)) if isinstance(value, float) \
-                else str(value)
-
+        The share of the power is spelled with three decimals, not ``%g``: the
+        peaks are listed in order, and a reader comparing the third share to
+        the fourth needs the digits, not two of them.
+        """
         dominant = block['dominant']
-        parts = [
-            '<!doctype html>',
-            '<html lang="en"><head><meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            '<title>%s</title><style>%s</style></head><body>' % (
-                html.escape('spectrum of %s' % leaf), _REPORT_CSS),
-            '<h1>%s</h1>' % html.escape('spectrum of %s' % leaf),
-            '<p class="sub">%s — dominant %s Hz (period %s s) · '
-            '%d sample(s)</p>'
-            % (html.escape(uri), show(dominant['frequency']),
-               show(dominant['period']), block['samples']),
-        ]
+        document = report.ReportDocument(
+            'spectrum of %s' % leaf,
+            '%s — dominant %s Hz (period %s s) · %d sample(s)'
+            % (uri, report.shown(dominant['frequency']),
+               report.shown(dominant['period']), block['samples']))
         if image:
-            parts.append(
-                '<img alt="figure" src="data:image/png;base64,%s">' %
-                base64.b64encode(image).decode('ascii'))
-        parts.append('<table>')
-        parts.append('<tr><th>#</th><th>frequency (Hz)</th><th>period (s)</th>'
-                     '<th>power</th><th>share</th></tr>')
-        for i, peak in enumerate(block['peaks']):
-            parts.append(
-                '<tr><td class="s">%d</td><td class="s">%s</td>'
-                '<td class="s">%s</td><td class="s">%s</td>'
-                '<td class="s">%s</td></tr>'
-                % (i, self._num(peak['frequency']), self._num(peak['period']),
-                   self._num(peak['power']),
-                   ('%.3f' % peak['fraction']) if peak['fraction'] is not None
-                   else '—'))
-        parts.append('</table>')
-        foot = 'total power %s' % show(block['total_power'])
+            document.image(image, alt='figure')
+        document.table(['#', 'frequency (Hz)', 'period (s)', 'power',
+                        'share'],
+                       [[report.value(i), report.value(peak['frequency']),
+                         report.value(peak['period']),
+                         report.value(peak['power']),
+                         report.value(('%.3f' % peak['fraction'])
+                                      if peak['fraction'] is not None
+                                      else None)]
+                        for i, peak in enumerate(block['peaks'])])
+        foot = 'total power %s' % report.shown(block['total_power'])
         if band is not None:
             lo, hi = band['band']
             foot += (' · band %g—%g Hz holds %.1f%% of it'
                      % (lo, hi, 100.0 * band['fraction']))
-        parts.append('<p class="sub">%s</p>' % foot)
-        parts.append('</body></html>')
-        try:
-            with open(path, 'w', encoding='utf-8') as file:
-                file.write('\n'.join(parts))
-        except OSError as error:
-            raise ValueError('The report could not be written to %s: %s'
-                             % (path, error))
+        document.note(foot)
+        document.write(path)
 
     def greenwald(self, uri, n_e_path, ip_path, area_path,
                   along=None, indices=None, indices_ip=None, indices_area=None):
@@ -1131,14 +1019,13 @@ class AnalysisOps:
 
     def _writeCampaignReport(self, path, leaf, rows, trend):
         """The campaign page: the per-shot table, the trend numbers, and the
-        line the shot values make across the shots. Inline SVG, no fetch, the
-        same little style the other reports wear."""
-        import html
+        line the shot values make across the shots. Inline SVG, no fetch, on
+        the page ``report_document`` writes.
 
-        def show(value):
-            return ('%g' % float(value)) if isinstance(value, float) \
-                else str(value)
-
+        The picture is drawn here rather than captured, because a campaign has
+        no one window to capture: the shape across the shots is the answer, and
+        it is made of the same numbers the table under it spells out.
+        """
         # one point per shot, across the width; values mapped to the height
         # on the campaign's own min/max so the line shows the shape, even
         # where the shots cluster
@@ -1155,41 +1042,27 @@ class AnalysisOps:
             y = pad + (vmax - float(r['value'])) * step_y
             points.append(('%g %g' % (x, y)))
             dots.append('<circle cx="%g" cy="%g" r="2.5"/>' % (x, y))
-        parts = [
-            '<!doctype html>',
-            '<html lang="en"><head><meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, '
-            'initial-scale=1">',
-            '<title>%s</title><style>%s</style></head><body>' % (
-                html.escape('campaign of %s' % leaf), _REPORT_CSS),
-            '<h1>%s</h1>' % html.escape('campaign of %s' % leaf),
-            '<p class="sub">%d shot(s) · %s · change %s · slope %s/shot · '
-            'min %s (shot %d) · max %s (shot %d)</p>'
-            % (len(rows), trend['direction'], show(trend['change']),
-               show(trend['slope']), show(trend['min']), trend['argmin'],
-               show(trend['max']), trend['argmax']),
-            '<svg width="%d" height="%d" role="img" '
-            'aria-label="the trend of %s across the campaign">'
-            % (width, height, html.escape(leaf)),
-            '<line x1="%g" y1="%g" x2="%g" y2="%g" '
-            'stroke="#dde3e7" stroke-width="1"/>'
-            % (pad, height - pad, width - pad, height - pad),
-            '<polyline fill="none" stroke="#3a707a" stroke-width="1.5" '
-            'points="%s"/>' % ' '.join(points),
-            ' '.join(dots),
-            '</svg>',
-            '<table>',
-            '<tr><th>shot</th><th>value</th><th>uri</th></tr>',
-        ]
-        for i, r in enumerate(rows):
-            parts.append('<tr><td class="s">%d</td><td class="s">%s</td>'
-                         '<td class="q">%s</td></tr>'
-                         % (i, show(r['value']), html.escape(r['uri'])))
-        parts.append('</table>')
-        parts.append('</body></html>')
-        try:
-            with open(path, 'w', encoding='utf-8') as file:
-                file.write('\n'.join(parts))
-        except OSError as error:
-            raise ValueError('the report could not be written to %s: %s'
-                             % (path, error))
+        document = report.ReportDocument(
+            'campaign of %s' % leaf,
+            '%d shot(s) · %s · change %s · slope %s/shot · min %s (shot %d) · '
+            'max %s (shot %d)'
+            % (len(rows), trend['direction'], report.shown(trend['change']),
+               report.shown(trend['slope']), report.shown(trend['min']),
+               trend['argmin'], report.shown(trend['max']), trend['argmax']))
+        document.raw(
+            '\n'.join([
+                '<svg width="%d" height="%d" role="img" '
+                'aria-label="the trend of %s across the campaign">'
+                % (width, height, report.escape(leaf)),
+                '<line x1="%g" y1="%g" x2="%g" y2="%g" '
+                'stroke="#dde3e7" stroke-width="1"/>'
+                % (pad, height - pad, width - pad, height - pad),
+                '<polyline fill="none" stroke="#3a707a" stroke-width="1.5" '
+                'points="%s"/>' % ' '.join(points),
+                ' '.join(dots),
+                '</svg>']))
+        document.table(['shot', 'value', 'uri'],
+                       [[report.value(i), report.value(r['value']),
+                         report.quantity(r['uri'])]
+                        for i, r in enumerate(rows)])
+        document.write(path)

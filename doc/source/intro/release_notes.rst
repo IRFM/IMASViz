@@ -162,6 +162,19 @@ Released 11/12/2026
   units, while **94** carry a status -- which is why the status is printed
   only when it is named, and a quantity the dictionary says nothing about
   leaves nothing printed.
+- **One page for every report.** The eight report gestures -- the three
+  ``generate_report`` scopes, ``find_plasma_phases``, ``events_report``,
+  ``windowed_coupling``, the spectrum page and the campaign trend -- wrote
+  seven HTML pages between them, each spelled out on its own: the same four
+  head lines, the same style, the same table arithmetic, and three different
+  spellings of the refusal of a write that failed. The page -- its head, its
+  sheet, its title, its timestamped subtitle, its embedded picture, its
+  sections, its tables, the cells and their escaping, the write -- is now one
+  module, ``report_document``, and each report keeps what only it knows: which
+  tables it holds, what its columns are called, and the sentence under each
+  heading. Nothing a reader sees changed; what changed is that a page is found
+  once when it is dressed, and that a refusal of a failed write is one
+  sentence rather than three.
 - **A window that draws is a window that holds its own height.** The
   equilibrium window of :ref:`IMASViz_plugins` drew its thirteen curves and
   answered a picture 91% empty body: an invisible spacer had left its row of

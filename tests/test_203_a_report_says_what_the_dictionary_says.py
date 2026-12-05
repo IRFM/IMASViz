@@ -38,6 +38,7 @@ What this file pins, without a case under it:
   nothing to say carries no note at all.
 """
 
+from imasviz.VizAgent import report_document as report
 from imasviz.VizAgent.core import McpGuiCore
 from imasviz.VizGUI.VizWidgets.VizNodeDocumentation.QVizNodeFacts \
     import QVizNodeFacts
@@ -128,13 +129,12 @@ def test_a_status_is_said_in_its_own_shape_and_a_documentation_escaped():
     italics; a documentation is free text from the dictionary and is escaped
     like any other word on a self-contained page.
     """
-    assert McpGuiCore._descriptionHtml('Poloidal flux', '') == 'Poloidal flux'
-    assert McpGuiCore._descriptionHtml('', 'alpha') == \
-        '<span class="st">alpha</span>'
-    assert McpGuiCore._descriptionHtml('Boundary LCFS', 'obsolescent') == \
+    assert report.description('Poloidal flux', '') == 'Poloidal flux'
+    assert report.description('', 'alpha') == '<span class="st">alpha</span>'
+    assert report.description('Boundary LCFS', 'obsolescent') == \
         'Boundary LCFS <span class="st">obsolescent</span>'
-    assert McpGuiCore._descriptionHtml('', '') == ''
-    assert McpGuiCore._descriptionHtml('a < b & c > d', '') == \
+    assert report.description('', '') == ''
+    assert report.description('a < b & c > d', '') == \
         'a &lt; b &amp; c &gt; d'
 
 
