@@ -33,11 +33,23 @@ table. The two places that hand over markup the application built itself --
 a header label with its ``x&nbsp;min``, a dictionary description with its
 status span -- say so in the name (``table``/``rich``), and those two are
 written by the code, never read off a case.
+
+The one block of a page that is not a read is the caller's ``comment``: the
+words said about the readings while the page was asked for. It is the reason
+that block carries a label naming it as what was *said*, not what was
+measured -- a page whose prose wears the same dress as its tables reads as a
+page of measurements, and the grounding rule of every report ("only what a
+read answered this run") would be quietly gone. It is read by ``rich``, the
+one reading the transcript and the notes window already share, so the words
+arrive with the same markup as the assistant's own answer, links gated to the
+schemes a reader can open, and nothing of them reaching a tag.
 """
 
 import base64
 import html
 import time
+
+from imasviz.VizAgent.rich import noteToHtml
 
 # The little style every report wears: self-contained, no fetch, the same
 # ground on every page. `.ref` is the word for what the read refused or
@@ -45,6 +57,16 @@ import time
 # here rather than in `core` because the cells below are what put those
 # classes on their `<td>`: the sheet and the cells are one pair, and a page
 # that changes its look changes them together.
+#
+# The three `.cmt`/`.say` rules at the end are the dress of the comment
+# block, and they are scoped to it on purpose: a page writes no `<code>`,
+# no `<pre>` and no link anywhere else, so a bare `code { ... }` rule would
+# be a rule matching nothing until the day someone puts a path in a table
+# cell and wonders why it changed size. The five values are the manual's
+# **light** tokens (`--accent` #0b7285, `--surface-alt` #f7f9fa, `--field`
+# #f4f7f8, `--line-soft` #eaeff1, `--ink-soft` #4a5560), not new colours --
+# and the light set is the right one: a report page is a white page, whatever
+# theme the application that wrote it wears.
 REPORT_CSS = """
 body { font-family: Cantarell, 'Open Sans', 'DejaVu Sans', sans-serif;
        margin: 2rem; color: #182430; background: #ffffff; }
@@ -61,7 +83,24 @@ h2 { margin-top: 1.8rem; border-bottom: 1px solid #dde3e7; padding-bottom: .2rem
 img { max-width: 90%; border: 1px solid #dde3e7; margin-bottom: 1.2rem; }
 .sub { color: #5a6672; margin-top: .1rem; }
 .ref { color: #a03030; }
+.cmt { border-left: 3px solid #0b7285; background: #f7f9fa;
+       padding: .6rem .9rem; margin: 1.1rem 0 1.5rem; }
+.cmt .lbl { margin: 0; font-size: .78rem; letter-spacing: .05em;
+            text-transform: uppercase; color: #4a5560; }
+.say { margin-top: .45rem; line-height: 1.5; }
+.say code { font-family: 'DejaVu Sans Mono', monospace; font-size: .86em;
+            background: #f4f7f8; border: 1px solid #eaeff1;
+            border-radius: 3px; padding: 0 .32em; word-break: break-word; }
+.say pre { font-family: 'DejaVu Sans Mono', monospace; font-size: .84rem;
+           background: #f4f7f8; border: 1px solid #eaeff1; border-radius: 4px;
+           padding: .5rem .7rem; margin: .5rem 0; overflow-x: auto; }
+.say a { color: #0b7285; }
 """
+
+# The label of the caller's own words. It is not decoration: a sentence on a
+# report page sits next to a table of numbers read off a case, and unless the
+# page says which of the two was measured, the prose reads as one.
+COMMENT_LABEL = "what the assistant said about these readings — not a measurement"
 
 
 def shown(value):
@@ -160,9 +199,18 @@ class ReportDocument:
     page of statistics needs (the numbers belong to the session that read
     them) and a page of one analysis's result does not (it belongs to the
     read).
+
+    ``comment`` is the caller's own words about these readings, and it is a
+    constructor argument rather than a method because its place is the page's
+    structure: under the title, above every table. A writer cannot put it in
+    the wrong place, and a page cannot grow a second one. Nothing is written
+    when it says nothing, which is the house rule for an empty answer: a
+    label with no words under it would be the page claiming a comment it was
+    not given.
     """
 
-    def __init__(self, title, sub='', heading=None, stamp=False):
+    def __init__(self, title, sub='', heading=None, stamp=False,
+                 comment=None):
         line = html.escape(sub)
         if stamp:
             line += ' — %s' % time.strftime('%Y-%m-%d %H:%M:%S')
@@ -177,6 +225,39 @@ class ReportDocument:
                                         else title),
             '<p class="sub">%s</p>' % line,
         ]
+        words = self._spoken(comment)
+        if words:
+            self._parts.append('<div class="cmt"><p class="lbl">%s</p>'
+                               '<div class="say">%s</div></div>'
+                               % (html.escape(COMMENT_LABEL), words))
+
+    @staticmethod
+    def _spoken(comment):
+        """The caller's words, read as the transcript reads its own, or an
+        empty string when there are none to say.
+
+        The reading is ``rich.noteToHtml``, the one the agent's window and the
+        notes window already use: ``**bold**``, `code`, a fence, a link -- and
+        the links gated to the schemes a reader can actually open, because
+        these words are given to the page from outside it and a page of case
+        data is not a place to run anything. The text arrives as it was typed
+        and is never escaped twice, so a ``<`` in it cannot end the block.
+
+        A comment that is not text is refused rather than turned into one:
+        ``str(<list>)`` would print brackets and quotes the caller never
+        typed, and the block is the one place a page shows words nobody read
+        off a case.
+        """
+        if comment is None:
+            return ''
+        if not isinstance(comment, str):
+            raise ValueError(
+                'The comment a report carries is the words said about these '
+                'readings, as one text; it was given as a %s.'
+                % type(comment).__name__)
+        if not comment.strip():
+            return ''
+        return noteToHtml(comment)
 
     def image(self, png, alt=None):
         """The picture of a window, inside the file rather than next to it.

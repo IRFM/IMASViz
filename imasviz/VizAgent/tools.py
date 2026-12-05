@@ -78,6 +78,9 @@ You control the GUI strictly through the provided tools.
 - Use `code` formatting for IMAS paths and figure keys (e.g., `Plot1`).
 - Use **bold** for the key idea and *italic* for a node or unit name.
 - Use LaTeX (`$...$` or `$$...$$`) for physics symbols and equations.
+- When you write a report, give its `comment`: what the readings that page
+  answered show, in the words you would use in your answer. The page prints
+  them under its title and labels them as what was said, not measured.
 """
 
 
@@ -165,6 +168,24 @@ SHARED_NOTES = {
                'omit one to draw all',
     'time': 'one instant, in seconds, on the clock of the case',
 }
+
+
+# The one wording for the words a report page carries, referenced by the
+# four offers that take it (the three scopes of `generate_report`, the two
+# report actions of `analyze_signal`, its `coupling` action,
+# `trend_campaign(action="report")` and `find_plasma_phases`).
+#
+# It is not in ``SHARED_NOTES``, and not because one tool takes it -- eight
+# of the merged actions do, through four offers. The table is exactly the
+# ADDRESSING block's vocabulary, and test_176 asks that every word of it is
+# answered up there; ``comment`` cannot be answered there, because the same
+# word names a field of an IDS header (``ids_properties.comment``) that
+# ``inspect_tree(action="ids")`` answers about the case. One line teaching
+# one meaning would put a second meaning on a name the case already owns. So
+# it is spelled once here, under the shared word's cap of 15 words, and stays
+# out of the block.
+REPORT_COMMENT_NOTE = ('your own words about these readings, printed on the '
+                       'page under its title')
 
 
 def _tool(name, description, parameters):
@@ -814,6 +835,8 @@ TOOLS = [
                      'description': '"events_report" and "spectrum_report": '
                                     'the page name; a place, not a name, is '
                                     'refused.'},
+            'comment': {'type': ['string', 'null'],
+                        'description': REPORT_COMMENT_NOTE},
         }, 'required': ['action'], 'additionalProperties': False},
     ),
     # A shot is cut into its physical phases on the signals the caller
@@ -941,6 +964,8 @@ TOOLS = [
             'name': {'type': ['string', 'null'],
                      'description': 'the report name; a place, not a '
                                     'name, is refused.'},
+            'comment': {'type': ['string', 'null'],
+                        'description': REPORT_COMMENT_NOTE},
         }, 'required': ['uri', 'signals'], 'additionalProperties': False},
     ),
     # One name for the three numbers a case is judged on: the three are
@@ -1056,6 +1081,8 @@ TOOLS = [
             'name': {'type': ['string', 'null'],
                      'description': '"report": the report name, without the '
                                     '.html; refused when it names a place'},
+            'comment': {'type': ['string', 'null'],
+                        'description': REPORT_COMMENT_NOTE},
         }, 'required': ['action', 'cases', 'path'],
            'additionalProperties': False},
     ),
@@ -1259,6 +1286,8 @@ TOOLS = [
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},
             'name': {'type': ['string', 'null']},
+            'comment': {'type': ['string', 'null'],
+                        'description': REPORT_COMMENT_NOTE},
         }, 'required': ['scope'], 'additionalProperties': False},
     ),
     _tool(

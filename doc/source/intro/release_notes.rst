@@ -175,6 +175,20 @@ Released 11/12/2026
   heading. Nothing a reader sees changed; what changed is that a page is found
   once when it is dressed, and that a refusal of a failed write is one
   sentence rather than three.
+- **A report can carry the words said about its readings.** Every page of the
+  application now takes a ``comment`` on the call that writes it: the caller's
+  own words about the numbers it just asked for, printed under the title and
+  above every table, read by the same engine as the agent's answer --
+  emphasis, ``code``, a fence, the line breaks kept, and a link only for a
+  scheme a reader can open. The block wears a label saying it is what was
+  *said*, not what was measured: a report page is grounded on what a read
+  answered this run, and its prose must not borrow that grounding. No comment
+  or an empty one and the page has no block at all; a comment given as
+  anything but one text is refused by naming its type. It is a parameter of
+  the four tools that write the pages, not a rereading of the transcript, so
+  the same words reach a page asked from the agent's window, from the MCP
+  service, from ``viz_cli``, from the page or from the gateway -- and they are
+  grounded on the same read the page prints.
 - **A window that draws is a window that holds its own height.** The
   equilibrium window of :ref:`IMASViz_plugins` drew its thirteen curves and
   answered a picture 91% empty body: an invisible spacer had left its row of

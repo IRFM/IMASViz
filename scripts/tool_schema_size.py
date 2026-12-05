@@ -178,8 +178,13 @@ def _handWrittenTools(path):
 def measure(loopSource=LOOP_SOURCE, mcpSource=MCP_SOURCE,
            tablesSource=TABLES_SOURCE):
     """Every number the report prints, in one dictionary."""
-    tools, instructions, shared = _sourceConstants(
-        loopSource, ['TOOLS', 'SYSTEM_INSTRUCTIONS', 'SHARED_NOTES'])
+    # `REPORT_COMMENT_NOTE` is asked for although no number below reads it:
+    # the namespace this runs in holds only the names listed here, so a
+    # constant the ``TOOLS`` literal leans on has to be named, the way
+    # ``SHARED_NOTES`` is. Leaving it out answers ``NameError``, not a number.
+    tools, instructions, shared, _commentNote = _sourceConstants(
+        loopSource, ['TOOLS', 'SYSTEM_INSTRUCTIONS', 'SHARED_NOTES',
+                     'REPORT_COMMENT_NOTE'])
     (families,) = _sourceConstants(tablesSource, ['FAMILIES'])
 
     payload = _json(tools)

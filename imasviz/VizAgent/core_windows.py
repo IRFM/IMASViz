@@ -417,7 +417,7 @@ class WindowOps:
             'No configuration "%s" in %s: the folder holds %s.'
             % (name, folder, ', '.join(held) or 'no configuration at all'))
 
-    def plot_report(self, figure_key, name=None):
+    def plot_report(self, figure_key, name=None, comment=None):
         """A window of curves as a self-contained HTML report.
 
         The image of the window, and one row per trace it drew: the
@@ -428,6 +428,10 @@ class WindowOps:
         of the entries that are not numbers. The file lands in
         `~/.imasviz/reports/` under the guard the configurations have, and
         a window that draws no curve it could stat is refused by name.
+
+        `comment` is the caller's own words about the traces, printed under
+        the title and labelled as what was said rather than measured -- see
+        `report_document.ReportDocument`.
         """
         record, frame = self._windowForKey(figure_key)
         rows = []
@@ -455,13 +459,13 @@ class WindowOps:
                           title='Curves of %s' % figure_key,
                           sub='window %s (%s) — %d trace(s)'
                               % (figure_key, record.kindLabel, len(rows)),
-                          image=image, rows=rows)
+                          image=image, rows=rows, comment=comment)
         self._logFor(record.cases,
                      'plot_report wrote %s: %d trace(s) of the window %s.'
                      % (path, len(rows), figure_key))
         return {'saved_to': path, 'traces': len(rows), 'window': figure_key}
 
-    def case_report(self, uri, name=None):
+    def case_report(self, uri, name=None, comment=None):
         """The loaded tree of one case as a self-contained HTML report.
 
         One row per curve the loaded tree holds -- a non-empty,
@@ -518,13 +522,13 @@ class WindowOps:
                           sub='data dictionary %s — %d curve(s), in tree order'
                               % (getattr(view.dataSource, 'dd_version', '')
                                  or '?', len(rows)),
-                          image=None, rows=rows)
+                          image=None, rows=rows, comment=comment)
         self._logFor([uri],
                      'case_report wrote %s: %d curve(s) of %s.'
                      % (path, len(rows), uri))
         return {'saved_to': path, 'curves': len(rows), 'uri': uri}
 
-    def case_ids_report(self, uri, name=None):
+    def case_ids_report(self, uri, name=None, comment=None):
         """The IDSs of one case as a self-contained HTML report.
 
         Three reads under one page, each of them the read the surface
@@ -557,7 +561,9 @@ class WindowOps:
         ``case_report`` refuses a loaded tree with no curve: a page whose
         only sentence is "the case holds nothing" is the refusal spoken
         as a deliverable. ``name`` is the report name under
-        ``~/.imasviz/reports``, the guard ``_namedReport`` applies.
+        ``~/.imasviz/reports``, the guard ``_namedReport`` applies, and
+        ``comment`` the caller's own words about the case -- under the
+        title, labelled as what was said rather than measured.
         """
         view = self._viewForUri(uri)
 
@@ -611,7 +617,7 @@ class WindowOps:
             title='IDSs of %s' % uri,
             sub='%d IDS(s) declared by the case, %d occurrence(s) loaded'
                 % (len(summary), len(sections)),
-            summary=summary, sections=sections)
+            summary=summary, sections=sections, comment=comment)
         self._logFor([uri],
                      'case_ids_report wrote %s: %d IDS(s) of %s, '
                      '%d loaded occurrence(s).'
@@ -747,7 +753,8 @@ class WindowOps:
             })
         return found
 
-    def _writeIdsReport(self, path, title, sub, summary, sections):
+    def _writeIdsReport(self, path, title, sub, summary, sections,
+                        comment=None):
         """The self-contained page one ``case_ids_report`` is: the case's
         IDSs under one heading, one section per loaded occurrence -- its
         ``ids_properties`` header first, its available signals under --
@@ -757,7 +764,8 @@ class WindowOps:
         in red: a report that silently has no signal table reads as a case
         that holds no signal.
         """
-        document = report.ReportDocument(title, sub, stamp=True)
+        document = report.ReportDocument(title, sub, stamp=True,
+                                         comment=comment)
         document.section('The IDSs of the case')
         document.table(
             ['IDS', 'occurrences held', 'occurrences loaded', 'state'],
@@ -801,7 +809,7 @@ class WindowOps:
                      for signal in section['signals']])
         document.write(path)
 
-    def _writeReport(self, path, title, sub, image, rows):
+    def _writeReport(self, path, title, sub, image, rows, comment=None):
         """The self-contained page the two statistical reports are: the
         image when there is one, one table, on the page
         ``report_document`` writes, and nothing to fetch.
@@ -814,7 +822,8 @@ class WindowOps:
         column because the sentence is long and a column of it would push
         the eleven numbers the reader came for off the page.
         """
-        document = report.ReportDocument(title, sub, stamp=True)
+        document = report.ReportDocument(title, sub, stamp=True,
+                                         comment=comment)
         if image:
             document.image(image, alt=title)
         cells = []

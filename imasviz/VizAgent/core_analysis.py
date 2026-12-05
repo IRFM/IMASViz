@@ -234,7 +234,7 @@ class AnalysisOps:
                            disruption_floor=0.2, step_fraction=0.25,
                            error_plateau=0.05, min_plateau=None,
                            dist_plateau=None, along=None, indices=None,
-                           figure_key=None, name=None):
+                           figure_key=None, name=None, comment=None):
         """Cut a shot into its physical phases, from the plateaus of its signals.
 
         `signals` is the explicit list of IMAS leaves the shot is cut on -- the
@@ -262,7 +262,8 @@ class AnalysisOps:
         included -- are marked on it (capped, clear_event_marks takes them
         off); when `name` is given
         the cut is also written as a self-contained HTML page in
-        `~/.imasviz/reports`. The answer is the `segments` in time order, the
+        `~/.imasviz/reports`, with `comment` -- the words said about this cut
+        -- under its title. The answer is the `segments` in time order, the
         per-signal `plateaus`, and the shot `window`.
         """
         from imasviz.VizAnalysis.phases import segment_phases
@@ -315,14 +316,16 @@ class AnalysisOps:
                     image = None
             out = self._namedReport(name, len(block['segments']))
             self._writePhasesReport(out, uri=uri, block=block,
-                                    reads=reads, image=image)
+                                    reads=reads, image=image,
+                                    comment=comment)
             answer['saved_to'] = out
             self._logFor([uri],
                          'find_plasma_phases wrote %s: %d phase(s).'
                          % (out, len(block['segments'])))
         return answer
 
-    def _writePhasesReport(self, path, uri, block, reads, image):
+    def _writePhasesReport(self, path, uri, block, reads, image,
+                           comment=None):
         """The phase page: the segments in a table, the per-signal plateaus,
         the figure's picture when one is named, nothing to fetch -- on the
         page ``report_document`` writes.
@@ -337,7 +340,7 @@ class AnalysisOps:
             '%s — %g to %g s · %d phase(s) · cut on %s'
             % (uri, lo, hi, len(block['segments']),
                ', '.join(r['name'] for r in reads)),
-            heading='Phases of the shot')
+            heading='Phases of the shot', comment=comment)
         if image:
             document.image(image, alt='phases')
         document.section('Segments')
@@ -360,7 +363,7 @@ class AnalysisOps:
     def events_report(self, uri, path, kind, threshold=None,
                       prominence=None, min_distance=None, direction=None,
                       hysteresis=None, along=None, indices=None,
-                      figure_key=None, name=None):
+                      figure_key=None, name=None, comment=None):
         """The events of one kind as a self-contained HTML report.
 
         The same read and the same detection detect_events uses -- nothing is
@@ -368,7 +371,9 @@ class AnalysisOps:
         period of their times, and the figure when one is named (the picture
         of it). The file lands under `~/.imasviz/reports` like the other
         reports, and a name that names a place, not a report, is refused by
-        name.
+        name. `comment`, when given, is the words said about these events:
+        the page prints them under its title, labelled as what was said and
+        not as what was read.
         """
         from imasviz.VizAnalysis.detect import detect
 
@@ -392,7 +397,7 @@ class AnalysisOps:
 
         out = self._namedReport(name, block['count'])
         self._writeEventReport(out, kind=kind, uri=uri, leaf=path,
-                               block=block, image=image)
+                               block=block, image=image, comment=comment)
         cases = [uri] + ([figure_key] if figure_key is not None else [])
         self._logFor(cases,
                      'events_report wrote %s: %d %s event(s) read off %s.'
@@ -400,7 +405,8 @@ class AnalysisOps:
         return {'saved_to': out, 'count': block['count'],
                 'kind': block['kind']}
 
-    def _writeEventReport(self, path, kind, uri, leaf, block, image):
+    def _writeEventReport(self, path, kind, uri, leaf, block, image,
+                          comment=None):
         """The event report's own page: the events in a table, the period of
         their times, the image when there is one, and nothing to fetch -- on
         the page ``report_document`` writes.
@@ -422,7 +428,8 @@ class AnalysisOps:
             '%s events' % kind,
             '%s — %d event(s) · mean spacing %s s'
             % (uri, block['count'], report.shown(period['period_mean'])),
-            heading='%s events read off %s' % (kind, leaf))
+            heading='%s events read off %s' % (kind, leaf),
+            comment=comment)
         if image:
             document.image(image, alt='%s events' % kind)
         document.table(['#', 'time', 'value',
@@ -610,7 +617,7 @@ class AnalysisOps:
         return figure_key
 
     def _writeCouplingReport(self, path, uri, block, method, path_a, path_b,
-                             window, image):
+                             window, image, comment=None):
         """The coupling page: the numbers the method answers in a table, the
         picture of the coherence window when there is one, nothing to fetch --
         on the page ``report_document`` writes.
@@ -638,9 +645,10 @@ class AnalysisOps:
             rows.append(('phase (deg)', peak['phase_deg']))
             rows.append(('band (Hz)', '%g – %g' % tuple(block['freq_range'])))
 
-        document = report.ReportDocument('%s coupling' % method,
-                                         '%s — %s against %s · window %g ms'
-                                         % (uri, path_a, path_b, window))
+        document = report.ReportDocument(
+            '%s coupling' % method,
+            '%s — %s against %s · window %g ms'
+            % (uri, path_a, path_b, window), comment=comment)
         if image:
             document.image(image, alt='coupling')
         document.keyTable([(label, report.value(number))
@@ -650,7 +658,8 @@ class AnalysisOps:
     def windowed_coupling(self, uri, path, path_b, method='rolling',
                           window_ms=80.0, max_lag_ms=None, freq_low=None,
                           freq_high=None, along=None, indices=None,
-                          indices_b=None, figure_key=None, name=None):
+                          indices_b=None, figure_key=None, name=None,
+                          comment=None):
         """How the two series are coupled in the named window, by `method`.
 
         Both reads are the ones a figure draws (`get_signal`, the value the two
@@ -745,7 +754,8 @@ class AnalysisOps:
             out = self._namedReport(name, len(block.get('time', [])))
             self._writeCouplingReport(out, uri=uri, block=block, method=method,
                                       path_a=path, path_b=path_b,
-                                      window=window_ms, image=image)
+                                      window=window_ms, image=image,
+                                      comment=comment)
             answer['saved_to'] = out
             self._logFor([uri], 'windowed_coupling: %s coupling of %s against '
                          '%s wrote %s.' % (method, path, path_b, out))
@@ -753,13 +763,14 @@ class AnalysisOps:
 
     def spectrum_report(self, uri, path, n_peaks=None, band_low=None,
                         band_high=None, along=None, indices=None, figure_key=None,
-                        name=None):
+                        name=None, comment=None):
         """The spectral facts of a leaf's series as a self-contained HTML page.
 
         The same read and the same `spectrum` the facts run on -- nothing is
         read from memory -- with the leading peaks in a table, the band when one
         is named, and the picture of the figure when a curve figure is named.
-        The file lands under `~/.imasviz/reports` like the other reports.
+        The file lands under `~/.imasviz/reports` like the other reports, with
+        `comment` -- the words said about this spectrum -- under its title.
         """
         from imasviz.VizAnalysis.spectra import band_power
         from imasviz.VizAnalysis.spectra import spectrum as ask
@@ -779,7 +790,7 @@ class AnalysisOps:
         out = self._namedReport(name, len(block['peaks']))
         self._writeSpectrumReport(out, uri=uri, leaf=path, block=block,
                                   band=band, figure_key=figure_key,
-                                  image=image)
+                                  image=image, comment=comment)
         cases = [uri] + ([figure_key] if figure_key is not None else [])
         self._logFor(cases, 'spectrum_report wrote %s: %s dominant %g Hz.'
                      % (out, path, block['dominant']['frequency']))
@@ -788,7 +799,7 @@ class AnalysisOps:
                 'peaks': len(block['peaks'])}
 
     def _writeSpectrumReport(self, path, uri, leaf, block, band,
-                             figure_key, image):
+                             figure_key, image, comment=None):
         """The spectrum page: the leading peaks in a table, the band when there
         is one, the figure's picture when it is named, nothing to fetch -- on
         the page ``report_document`` writes.
@@ -802,7 +813,8 @@ class AnalysisOps:
             'spectrum of %s' % leaf,
             '%s — dominant %s Hz (period %s s) · %d sample(s)'
             % (uri, report.shown(dominant['frequency']),
-               report.shown(dominant['period']), block['samples']))
+               report.shown(dominant['period']), block['samples']),
+            comment=comment)
         if image:
             document.image(image, alt='figure')
         document.table(['#', 'frequency (Hz)', 'period (s)', 'power',
@@ -1002,22 +1014,23 @@ class AnalysisOps:
         return {'path': path, 'rows': rows, 'trend': trend}
 
     def campaign_report(self, cases, path, at=None, which='mean',
-                        along=None, indices=None, name=None):
+                        along=None, indices=None, name=None, comment=None):
         """The campaign answer, as a self-contained HTML page: the per-shot
         table, the trend, and the shape it makes across the shots. The file
-        lands under `~/.imasviz/reports` like the other reports."""
+        lands under `~/.imasviz/reports` like the other reports, with
+        `comment` -- the words said about the campaign -- under its title."""
         answer = self.campaign(cases, path, at=at, which=which,
                                along=along, indices=indices)
         out = self._namedReport(name, len(answer['rows']))
         self._writeCampaignReport(out, leaf=path, rows=answer['rows'],
-                                   trend=answer['trend'])
+                                   trend=answer['trend'], comment=comment)
         self._logFor([r['uri'] for r in answer['rows']],
                      'campaign_report wrote %s: %s, %s over %d shot(s).'
                      % (out, path, answer['trend']['direction'],
                         len(answer['rows'])))
         return {'saved_to': out, 'trend': answer['trend']}
 
-    def _writeCampaignReport(self, path, leaf, rows, trend):
+    def _writeCampaignReport(self, path, leaf, rows, trend, comment=None):
         """The campaign page: the per-shot table, the trend numbers, and the
         line the shot values make across the shots. Inline SVG, no fetch, on
         the page ``report_document`` writes.
@@ -1048,7 +1061,8 @@ class AnalysisOps:
             'max %s (shot %d)'
             % (len(rows), trend['direction'], report.shown(trend['change']),
                report.shown(trend['slope']), report.shown(trend['min']),
-               trend['argmin'], report.shown(trend['max']), trend['argmax']))
+               trend['argmin'], report.shown(trend['max']), trend['argmax']),
+            comment=comment)
         document.raw(
             '\n'.join([
                 '<svg width="%d" height="%d" role="img" '
