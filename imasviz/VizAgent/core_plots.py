@@ -122,7 +122,7 @@ class PlotOps:
 
     def plot_one(self, uri, path, along_time=None, into_figure_key=None,
                  time=None, time_interp=False, along=None, indices=None,
-                 occurrence=None):
+                 occurrence=0):
         """One quantity, drawn by `QVizPlotOneNode` into the frame its axes call for.
 
         `along_time` is None for no opinion, which leaves the figure's own
@@ -152,6 +152,19 @@ class PlotOps:
         names the slice the case answered with and not the value asked.
         `along_time` and `time` are refused together: one draws every slice,
         the other pins one.
+
+        `occurrence` is 0 when the call leaves it out -- what the table
+        declares for the whole `plot` entry, and what `plot_slice` and
+        `plot_slices` have always answered. It was None until 2026-12-05,
+        and None is not a number: `_nodeForPath` skips its occurrence filter
+        on None and answers the first node of the tree carrying the spelling,
+        so on a case holding one IDS at two occurrences the bare call drew
+        whichever was LOADED FIRST. Measured on the reference case, where
+        `equilibrium.time_slice[0].profiles_1d.f` sits at occurrences 0 and
+        2: loading 0 then 2 answered occurrence 0, and loading 2 then 0
+        answered occurrence 2 -- while the schema promised 0 both times. A
+        leaf the occurrence 0 tree does not hold is refused by name now, and
+        that refusal lists the occurrences the case does hold.
         """
         if time is not None and (along_time or along is not None
                                  or indices is not None):
@@ -225,7 +238,7 @@ class PlotOps:
                 'curves': self._figureCurves(frame)}
 
     def _plotOneAddressed(self, uri, path, along, indices,
-                          into_figure_key=None, occurrence=None):
+                          into_figure_key=None, occurrence=0):
         """`plot_one` through the shared resolver.
 
         The figure is built by `QVizPlotOneNode` with the abscissa the resolver
