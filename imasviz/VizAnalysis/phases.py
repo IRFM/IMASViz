@@ -25,16 +25,17 @@ them into the phases a physicist segments a discharge by:
   **transition** (the L-H / H-L kind, read off whichever signal the caller
   gives -- `h_98`, a beta, `W_MHD` -- the confinement jump it carries).
 
-The plateaus themselves come off a kernel-density read of the signal's values:
-the values a steady state holds are the densest ones, the peaks of that
-density, and each is kept where it is held long enough (`min_plateau`) and
-separated enough from its neighbour (`dist_plateau`). This is the algorithm of
-CEA's `signal_plateau_recognition` (J. Morales), written in the house style and
-with the two corrections the node and WEST need: the kernel is a numpy one
-(this node has no scikit-learn, and installing it would pull a numpy that
-breaks `import imas`), and the density's scale is the signal's **amplitude**
-(`max(|min|, |max|)`), not `|max|` alone -- a WEST current is negative and
-starts at zero, where `|max|` is zero and the scale would die.
+A plateau is a held value, read in time and not in how many samples sit at
+each value: a run of samples that stays within `error_plateau` of the level it
+holds, for at least `min_plateau`, bounded by the signal leaving that level.
+The read is in time because a level held for a long stretch is a plateau even
+when a slow drift piles more samples against another level -- a density over
+the values would find the drift's middle, not the level held longest (measured
+on WEST 65782, the early ~2.1 MW plateau held ~140 s is out-weighted by the
+drift and a value-density read latches ~2.2 MW and misses it). A level is
+still spoken in the signal's **amplitude** (`max(|min|, |max|)`), not `|max|`
+alone -- a WEST current is negative and starts at zero, where `|max|` is zero
+and the tolerance would die.
 
 A refusal is never silent: a flat series, one too short to hold a plateau, or a
 parameter outside its domain answers a `ValueError` that names what it tried,
@@ -42,11 +43,6 @@ the way `detect` and `spectra` refuse.
 """
 
 import numpy as np
-
-# The density is read on this many points across the signal's value range:
-# enough to resolve two plateaus a `error_plateau` apart, cheap enough to read
-# a 23 000-sample antenna power on a batch node.
-_NUM_GRID = 1000
 
 # A plateau is a steady state, not a blip: below this fraction of the shot's
 # own length it is not held long enough to be one. At 2 % a shot's small
@@ -107,45 +103,27 @@ def _amplitude(v):
     return a
 
 
-def _kde_linear(values, grid, bandwidth):
-    """The triangular-kernel density of `values` at each point of `grid`.
-
-    The linear kernel `K(u) = max(1 - |u|, 0)`, banded at `bandwidth`:
-    `p(x) = mean_i K((x - s_i) / bandwidth) / bandwidth`. Block vectorised so a
-    23 000-sample signal read on a 1000-point grid stays a few hundred
-    megabytes at most, on the node without scikit-learn. This is the faithful
-    stand-in for the `KernelDensity(kernel='linear')` the original algorithm
-    asks of scikit-learn, which this node does not hold."""
-    n = values.size
-    h = float(bandwidth)
-    if h <= 0:
-        raise ValueError('the density bandwidth is %g: it must be positive.' % h)
-    out = np.zeros(grid.size)
-    block = 1024
-    for a in range(0, grid.size, block):
-        g = grid[a:a + block]
-        d = np.abs(g[:, None] - values[None, :]) / h
-        k = np.maximum(1.0 - d, 0.0)
-        out[a:a + block] = k.sum(axis=1) / (n * h)
-    return out
-
-
 def find_plateaus(t, v, error_plateau=0.05, min_plateau=None,
                   dist_plateau=None):
     """The plateaus of one time series, in time order.
 
-    A plateau is a held value: the points of the series that sit within
-    `error_plateau` (relative to the amplitude) of one of the signal's dense
-    values, gathered in runs held for at least `min_plateau` of the time axis
-    and separated from one another by at least `dist_plateau`. A run shorter
-    than `min_plateau` is a blip, not a steady state; two dense values
-    closer than `error_plateau` apart, and a gap shorter than `dist_plateau`,
-    are one plateau, not two.
+    A plateau is a held value: a run of samples that stays within
+    `error_plateau` (relative to the amplitude) of the level it holds, for at
+    least `min_plateau` of the time axis, bounded by the signal leaving that
+    level. A run shorter than `min_plateau` is a blip, not a steady state; the
+    same level wobbling back and forth within `dist_plateau` of itself is one
+    plateau, not two. A level held across the whole series is the one value
+    the signal never leaves -- no transition either side -- so no plateau to
+    cut the shot on: a flat series, the all-zero one `_amplitude` already
+    refuses.
 
-    `min_plateau` and `dist_plateau` are in the time axis's units (seconds);
-    left out they are a small fraction of the shot's own length, so the same
-    call reads a 5 s and a 20 s discharge sensibly. A flat series, or one too
-    short, is refused by name, the way `detect` refuses a flat event.
+    The read is in time, not in how many samples sit at each value: a level
+    held for a long stretch is a plateau even when a slow drift piles more
+    samples against another level. `min_plateau` and `dist_plateau` are in the
+    time axis's units (seconds); left out they are a small fraction of the
+    shot's own length, so the same call reads a 5 s and a 20 s discharge
+    sensibly. A series too short is refused by name, the way `detect` refuses
+    a flat event.
 
     Returns one dict per plateau, in time order: `t0`, `t1`, `value` (the
     median the run holds), `duration`, and `samples`.
@@ -179,77 +157,46 @@ def find_plateaus(t, v, error_plateau=0.05, min_plateau=None,
 
     amplitude = _amplitude(v)
     tol = error_plateau * amplitude
-    bandwidth = 0.5 * error_plateau * amplitude
 
-    # read the density on the signal's own value range, widened by a
-    # bandwidth: a plateau held exactly at the min or the max (the -1000
-    # placeholder a case writes for a power that is off) sits at the edge
-    # of the range, and a kernel half cut off there reads lower than the
-    # one inside the range -- find_peaks then misses it, and the off
-    # plateau the shot is cut by is not in the answer.
-    lo, hi = float(v.min()), float(v.max())
-    grid = np.linspace(lo - bandwidth, hi + bandwidth, _NUM_GRID) \
-        if hi > lo else np.array([lo, lo + 1.0])
-    pdf = _kde_linear(v, grid, bandwidth)
-
-    from scipy.signal import find_peaks
-    distance = max(1, int(_NUM_GRID * error_plateau))
-    peaks, _ = find_peaks(pdf, distance=distance)
-    if peaks.size == 0:
-        # a monotone ramp has no dense value: say so, do not invent a plateau
+    # A run is anchored at its first sample and extended while the signal
+    # stays within `tol` of it, so a held level with noise under `tol` is
+    # one run, and it breaks where the signal actually leaves the level,
+    # past `tol`. Reading the held levels this way -- in time -- is what
+    # keeps a level that is held for a long stretch a plateau, even when a
+    # slow drift piles more samples against another level: the drift's middle
+    # is not the level held longest, and the held level is the steady state.
+    n = v.size
+    runs = []
+    i = 0
+    while i < n:
+        level = float(v[i])
+        j = i + 1
+        while j < n and abs(float(v[j]) - level) <= tol:
+            j += 1
+        i0, i1 = i, j - 1
+        # a run across the whole series is the one level the signal never
+        # leaves: no transition either side, so no plateau to cut the shot
+        # on -- the flat series, minus the all-zero one `_amplitude` already
+        # refuses.
+        if (i0 != 0 or i1 != n - 1) and float(t[i1] - t[i0]) >= min_plateau:
+            held_value = float(np.median(v[i0:i1 + 1]))
+            # the same level wobbling back and forth is one plateau, not two
+            if runs and \
+                    abs(held_value -
+                        float(np.median(v[runs[-1][0]:runs[-1][1] + 1]))) <= tol \
+                    and float(t[i0]) - float(t[runs[-1][1]]) <= dist_plateau:
+                runs[-1][1] = i1
+            else:
+                runs.append([i0, i1])
+        i = j
+    if not runs:
         raise ValueError('no plateau in the signal: its values never hold '
-                         'long enough to be dense (min_plateau %g s over a '
-                         '%g s span).' % (min_plateau, span))
-
-    # the peaks that name one held level are one plateau: read the density
-    # on the grid, and a level held across a transition the signal makes
-    # back and forth shows as two peaks within the tolerance of each other.
-    # Clustering on the value before the runs is what keeps one held level
-    # one plateau, and the cut from gaining an edge the signal never
-    # crossed.
-    clusters = []
-    for p in peaks:
-        value = float(grid[p])
-        if clusters and abs(value - clusters[-1][-1]) <= tol:
-            clusters[-1].append(value)
-        else:
-            clusters.append([value])
-    plateaus = []
-    for cluster in clusters:
-        # the plateau holds the median of the samples near the level
-        near = np.zeros(v.size, dtype=bool)
-        for value in cluster:
-            near |= (v >= value - tol) & (v <= value + tol)
-        if near.sum() < 3:
-            continue
-        held_value = float(np.median(v[near]))
-        # the run(s) of samples held at that value, split where the signal
-        # leaves for more than dist_plateau
-        run_mask = (v >= held_value - tol) & (v <= held_value + tol)
-        idx = np.nonzero(run_mask)[0]
-        if idx.size == 0:
-            continue
-        # a break is a real gap: two consecutive samples off the level. One
-        # sample in between is a transition the signal made back and forth,
-        # not a leaving and a coming back -- splitting there would give one
-        # held level two plateaus, and the cut would gain an edge the signal
-        # never crossed.
-        breaks = np.nonzero(np.diff(idx) > 2)[0]
-        start = [0] + list(breaks + 1)
-        end = list(breaks) + [idx.size - 1]
-        for s, e in zip(start, end):
-            i0, i1 = idx[s], idx[e]
-            t0, t1 = float(t[i0]), float(t[i1])
-            if t1 - t0 < min_plateau:
-                continue
-            plateaus.append({'t0': t0, 't1': t1,
-                             'value': held_value,
-                             'duration': t1 - t0,
-                             'samples': int(i1 - i0 + 1)})
-    if not plateaus:
-        raise ValueError('the dense values the signal holds are never held '
-                         'for min_plateau (%g s): no plateau, so no segment '
-                         'to cut the shot on.' % min_plateau)
+                         'long enough to be a steady state (min_plateau %g '
+                         's over a %g s span).' % (min_plateau, span))
+    plateaus = [{'t0': float(t[a]), 't1': float(t[b]),
+                 'value': float(np.median(v[a:b + 1])),
+                 'duration': float(t[b] - t[a]),
+                 'samples': int(b - a + 1)} for a, b in runs]
     plateaus.sort(key=lambda d: d['t0'])
     return plateaus
 

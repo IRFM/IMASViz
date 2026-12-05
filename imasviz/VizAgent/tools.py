@@ -823,12 +823,13 @@ TOOLS = [
     # and the answer is the list of segments with the phase each one
     # carries: ramp_up, flat_top, current_down, current_off, disruption,
     # aux_heating:<signal>, aux_off:<signal>, transition:<signal>,
-    # mhd_plateau. The plateaus a signal answers are read with the same
-    # KDE stand-in the CEA signal_plateau_recognition project uses
-    # (a linear kernel, a scipy find_peaks pass) and are the raw material
-    # the labelling is built from, so both are in the answer. A signal the
-    # case does not hold, or holds too sparsely to segment, is refused by
-    # name; nothing is invented.
+    # mhd_plateau. The plateaus a signal answers are read in time -- a
+    # level is a plateau where the signal holds it within `error_plateau`
+    # for long enough, even when a drift piles more samples against
+    # another level -- and are the raw material the labelling is built
+    # from, so both are in the answer. A signal the case does not hold, or
+    # holds too sparsely to segment, is refused by name; nothing is
+    # invented.
     _tool(
         'find_plasma_phases',
         'Cut a shot into its physical phases: ramp_up, flat_top, '
@@ -844,16 +845,16 @@ TOOLS = [
         'carries and its duration, and the plateau of every signal it was '
         'cut on. A signal the case does not hold, or holds too sparsely, '
         'is refused by name; the plateaus it answers on the window are '
-        'listed either way. The plateaus are read with the KDE '
-        'recognition the signal_plateau_recognition project uses (a '
-        'linear kernel, a find_peaks pass, a plateau kept only if it is '
-        'held within `error_plateau` of a level and long enough to '
-        'count). With `figure_key`, a vertical mark is put on the start '
-        'and the end of every plateau the answer reports on the figure '
-        'named -- a mark and the text agree, the first plateau of the '
-        'shot included -- removed by the clear_event_marks gesture; with '
-        '`name`, the segments, the plateaus and a capture of that figure '
-        'are written to a report page and its place is in the answer.',
+        'listed either way. A level is a plateau where the signal holds it '
+        'within `error_plateau` for long enough -- read in time, so a '
+        'level held for a long stretch counts even when a drift piles more '
+        'samples against another level. With `figure_key`, a vertical mark '
+        'is put on the start and the end of every plateau the answer '
+        'reports on the figure named -- a mark and the text agree, the '
+        'first plateau of the shot included -- removed by the '
+        'clear_event_marks gesture; with `name`, the segments, the '
+        'plateaus and a capture of that figure are written to a report '
+        'page and its place is in the answer.',
         {'type': 'object', 'properties': {
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},

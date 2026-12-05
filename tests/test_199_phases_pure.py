@@ -19,11 +19,11 @@ The core will ask it through the one read ``get_signal`` already gives
 (``find_plasma_phases``), so what is cut and what a figure of the same
 leaf draws are the same read: this tests only the reading, not the wiring.
 
-* **the plateaus** -- the held values of a series, read by the KDE stand-in
-  the CEA signal_plateau_recognition project uses (a linear kernel this
-  node can run without scikit-learn), in time order, and the refusals: a
-  flat series, one too short, one that never holds, a time axis that does
-  not increase;
+* **the plateaus** -- the held values of a series, read in time (a level is
+  a plateau where the signal holds it within `error_plateau` for long enough,
+  even when a slow drift piles more samples against another level), in time
+  order, and the refusals: a flat series, one too short, one that holds one
+  value for the whole span, a time axis that does not increase;
 * **the roles** -- the leaf's name is what says which phase it can carry,
   and it is read the way the case spells it (``…ip.data``, ``…ip.value``),
   not the way a person writes it; and
@@ -129,6 +129,26 @@ def test_a_short_plateau_in_a_short_shot_still_counts_by_default():
     plateaus = find_plateaus(t, v)
     assert any(plateau['value'] == pytest.approx(1.0, abs=0.05)
                for plateau in plateaus)
+
+
+def test_a_level_held_longest_is_a_plateau_even_out_weighted_by_a_drift():
+    # the 65782 shape: a level held for a long stretch early, then a slow
+    # drift that piles more samples against a neighbouring level. The held
+    # level is the steady state, so it is a plateau -- not lost to the
+    # drift's middle, which is where a density over the values would look
+    # for it. This is the read in time, not in the count of values at each
+    # level.
+    t = np.arange(0.0, 100.0, 0.05)
+    v = np.empty(t.size)
+    v[t < 10.0] = 0.0                       # off
+    v[(t >= 10.0) & (t < 30.0)] = 2.0       # the held level
+    v[t >= 30.0] = 2.0 + 0.6 * (t[t >= 30.0] - 30.0) / 70.0  # the drift
+    plateaus = find_plateaus(t, v)
+    # the held 2.0 level is one of the plateaus, starting near where it is
+    # held -- even though the drift holds more samples than it does
+    assert any(p['value'] == pytest.approx(2.0, abs=0.1)
+               and p['t0'] == pytest.approx(10.0, abs=2.0)
+               for p in plateaus)
 
 
 # ---------------------------------------------------------------------------
@@ -325,9 +345,10 @@ def test_signals_with_no_common_window_are_refused_by_name():
 
 
 def test_a_signal_with_no_plateau_is_refused_by_name():
-    # `a` holds one value for all its samples: no dense value the peak read
-    # can sit on, so the whole ask dies on it, by name -- a cut that
-    # ignored it would be a cut the caller did not ask for
+    # `a` holds one value for all its samples: a level the signal never
+    # leaves has no transition either side, so no plateau to cut on -- the
+    # whole ask dies on it, by name. A cut that ignored it would be a cut
+    # the caller did not ask for
     t1 = np.arange(0.0, 100.0, 0.5)
     v1 = np.full(t1.size, 2.0)
     # `b` holds two: with `a` out of the ask the cut would have something
