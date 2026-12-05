@@ -172,7 +172,8 @@ et test_100.
 
 ### 6.2 Le repli d'historique réécrit la tête de la conversation
 
-**Statut :** closé — portée (a), 2026-12-05.
+**Statut :** closé — portée (a) implémentée, portée (c) mesurée (le préfixe
+partagé tient sous contention), 2026-12-05.
 **Mesuré le 2026-12-05** sur le point d'entrée de cette machine
 (llama-server, `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`, `n_ctx` 1 048 576,
 4 slots), requêtes de 8 tokens de génération pour que le temps mesuré soit du
@@ -270,6 +271,52 @@ par code de sortie : `test_185` épingle le mécanisme de repli **symboliquement
 (`_history(MAX_HISTORY_TURNS + 3)`…), il suit donc les nouvelles valeurs sans
 modification — son test lourd (128 tours à 20 Ko, le budget d'octets qui mord)
 coûte 0,22 s —, **18 passed, exit 0** pour les deux fichiers.
+
+**§6.2(c) — la contention, mesurée le même jour (« mesurer d'abord »).** La
+portée (c) craignait que, sous `viz_gateway` (une session par utilisateur,
+4 slots), « le préfixe de 10 187 tokens des outils se paie à chaque ask ».
+Mesure sur le **chemin réel de l'agent** — `/v1/chat/completions`, sans
+`cache_prompt` ; la réponse OpenAI expose `usage.prompt_tokens_details.cached_tokens`
+(et un champ `timings`), donc la cache est lisible sans passer par `/completion`.
+Préfixe partagé **P ≈ 9 203 tokens** (le system + les outils sont identiques
+d'une session à l'autre ; ici P est une prose de même ordre — le comportement ne
+dépend pas de la taille), historique par session **H ≈ 1 546 tokens** (distinct),
+`prompt = 10 749`. K sessions entrelacées, K ∈ {1, 2, 4, 8}, en rounds — le
+round 1 d'un contexte neuf est à froid, c'est le premier ask, pas la contention :
+
+| scénario (état établi, rounds 2+) | cached par ask | mur |
+| --- | --- | --- |
+| seul (K=1), renvoi | **10 745** — contexte entier | 0,08 s |
+| K=2 ou 4 **concurrentes** (≤ 4 slots) | **10 745** — entier | 0,28–0,67 s |
+| K=8 **concurrentes** (> 4 slots) | mixte 10 745 **ou** 9 203 | 1,07 s **ou** ~3 s |
+| K≥2 round-robin **séquentiel** | **9 203** — préfixe seul | ~0,4–0,6 s |
+
+**La crainte est déjouée : le préfixe outil partagé n'est jamais repeint.** Dans
+tout état établi de contention, `cached ≥ 9 203 = |P|` — le serveur réemploie le
+préfixe **commun** d'une séquence à l'autre, pas seulement la même séquence. Le
+préfixe de ~10 000 tokens que (c) craignait de payer à chaque ask est relu du
+cache, contention ou non.
+
+**Ce que la contention coûte, à la place — l'historique propre à chaque
+session :** tant que les sessions actives tiennent dans les 4 slots (K ≤ 4
+**concurrentes**), chacune garde son slot et son contexte entier est relu
+(0,08–0,67 s — aucun surcoût par ask) ; au-delà (K=8), les sessions se disputent
+les slots et environ la moitié retombent à « préfixe seul », **re-peignant leur
+historique** à chaque ask (~3 s pour 1 546 tokens ici — ça scale avec la taille
+d'historique). Le round-robin **séquentiel** (une seule lignée de slot) fait
+basculer tout le monde à « préfixe seul », mais c'est l'artefact de la
+sérialisation, pas le cas de la gateway où des utilisateurs concurrentes
+obtiennent des slots séparés.
+
+**Verdict : aucune modification de code.** Le poste que (c) craignait n'existe
+pas. La contention est **bornée par le nombre de slots** — jusqu'à 4 utilisateurs
+concurrents, contexte entier relu ; au-delà, c'est l'historique qui se re-peint,
+un matter de dimensionnement serveur (`--parallel`), pas d'IMASViz. Et le budget
+de 256 KiB de §6.2(a) borne déjà ce re-peint : sans lui, l'historique eût grandi
+sans borne sous contention. *À trancher séparément, si un jour ça compte :*
+monter `--parallel` au-dessus du pic d'utilisateurs concurrents de la gateway, ou
+resserrer le budget d'octets sous contention — ce ne sont pas des chantiers
+ouverts, (c) demandait de mesurer, et la mesure dit que le préfixe tient.
 
 ### 6.3 Le payload fixe des outils — clos, il n'y a rien à retirer
 
