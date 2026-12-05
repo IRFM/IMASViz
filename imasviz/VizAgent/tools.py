@@ -851,10 +851,14 @@ TOOLS = [
         'samples against another level. With `figure_key`, a vertical mark '
         'is put on the start and the end of every plateau the answer '
         'reports on the figure named -- a mark and the text agree, the '
-        'first plateau of the shot included -- removed by the '
-        'clear_event_marks gesture; with `name`, the segments, the '
-        'plateaus and a capture of that figure are written to a report '
-        'page and its place is in the answer.',
+        'first plateau of the shot included -- each in the colour of the '
+        'signal it came from, so the current plateaus are told apart from '
+        'the auxiliary, and `signal` limits the marks to the one of '
+        '`signals` it names so the current curve carries the current '
+        'plateaus and not the auxiliary; removed by the clear_event_marks '
+        'gesture (every mark, or the one signal of them); with `name`, the '
+        'segments, the plateaus and a capture of that figure are written to '
+        'a report page and its place is in the answer.',
         {'type': 'object', 'properties': {
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},
@@ -936,6 +940,18 @@ TOOLS = [
                       'description': SHARED_NOTES['along']},
             'indices': {'type': ['object', 'null'],
                         'description': SHARED_NOTES['indices']},
+            'signal': {'type': ['string', 'null'],
+                       'description': 'the one of `signals` whose plateaus '
+                                      'to mark on `figure_key`: the marks '
+                                      'are distinguished by their origin '
+                                      'signal (a distinct colour per '
+                                      'signal), and clear_event_marks('
+                                      'signal=...) takes only that signal '
+                                      'marks off. Left out, every signals '
+                                      'marks are drawn, each in its own '
+                                      'colour. A path not in `signals`, or '
+                                      'a `signal` with no `figure_key`, is '
+                                      'refused by name.'},
             'figure_key': {'type': ['string', 'null'],
                            'description': SHARED_NOTES['figure_key']},
             'name': {'type': ['string', 'null'],

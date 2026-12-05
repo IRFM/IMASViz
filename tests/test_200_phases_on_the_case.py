@@ -79,6 +79,12 @@ def _plateaus(n):
     return [{'t0': float(2 * i), 't1': float(2 * i + 1)} for i in range(n)]
 
 
+def _signal(name, role, n):
+    """One signal's entry: `n` non-overlapping plateaus, the shape the cut
+    answers per signal -- name, role, and the plateaus it holds."""
+    return {'name': name, 'role': role, 'plateaus': _plateaus(n)}
+
+
 def _phaseBlock(count):
     """`count` segments along 0..count, with the plateaus that cut them."""
     return {'window': [0.0, float(count)],
@@ -165,12 +171,17 @@ def test_past_the_cap_the_report_is_named_not_a_figure(core):
     # 21 non-overlapping plateaus: 42 edges, one past the cap the figure
     # carries
     with pytest.raises(ValueError, match='report'):
-        core._addPhaseMarkers(_fakeCurveFigure(), 'PlotNo', _plateaus(21))
+        core._addPhaseMarkers(
+            _fakeCurveFigure(), 'PlotNo',
+            [_signal('lh_antennas.antenna[0].power_forward.data',
+                     'aux_lh', 21)])
 
 
 def test_within_the_cap_every_plateau_edge_gets_a_mark(core):
     frame = _fakeCurveFigure()
-    count = core._addPhaseMarkers(frame, 'PlotYes', _plateaus(3))
+    count = core._addPhaseMarkers(
+        frame, 'PlotYes',
+        [_signal('magnetics.method[0].ip.data', 'current', 3)])
     # 3 plateaus: 3 starts and 3 ends, one mark on each
     assert count == 6
     assert len(frame._eventMarkers) == 6
@@ -195,13 +206,15 @@ def test_a_plateaus_start_is_marked_when_the_shot_opens_on_it(core):
     v[t > 34.254] = -500e3
     block = P.segment_phases([{'name': 'summary.global_quantities.ip.value',
                                't': t, 'v': v}])
-    plateaus = [p for s in block['signals'] for p in s['plateaus']]
     frame = _fakeCurveFigure()
-    count = core._addPhaseMarkers(frame, 'PlotHead', plateaus)
-    edges = {round(float(p['t0']), 3) for p in plateaus} | \
-        {round(float(p['t1']), 3) for p in plateaus}
+    count = core._addPhaseMarkers(frame, 'PlotHead', block['signals'])
+    edges = {round(float(p['t0']), 3)
+             for s in block['signals'] for p in s['plateaus']} | \
+        {round(float(p['t1']), 3)
+         for s in block['signals'] for p in s['plateaus']}
     # the first plateau's start is in the marks, the way the text reports it
-    first_start = round(float(plateaus[0]['t0']), 3)
+    first_start = round(
+        float(block['signals'][0]['plateaus'][0]['t0']), 3)
     marked = {round(l.pos().x(), 3) for l in frame._eventMarkers}
     assert first_start in marked
     assert marked == edges
@@ -211,7 +224,122 @@ def test_a_plateaus_start_is_marked_when_the_shot_opens_on_it(core):
 def test_a_window_that_is_not_a_curve_figure_is_refused(core):
     frame = types.SimpleNamespace(_eventMarkers=[])
     with pytest.raises(ValueError, match='curve figure'):
-        core._addPhaseMarkers(frame, 'NotACurve', _plateaus(2))
+        core._addPhaseMarkers(
+            frame, 'NotACurve',
+            [_signal('magnetics.method[0].ip.data', 'current', 2)])
+
+
+# ---------------------------------------------------------------------------
+# the mark, by signal: one colour per signal, the filter, and the clear
+# ---------------------------------------------------------------------------
+
+def test_the_marks_are_distinguished_by_their_origin_signal(core):
+    # two signals, one colour each: a boundary says which signal made it,
+    # so the current's plateaus are told apart from the auxiliary's
+    ip = _signal('magnetics.method[0].ip.data', 'current', 2)
+    lh = _signal('lh_antennas.antenna[0].power_forward.data', 'aux_lh', 2)
+    frame = _fakeCurveFigure()
+    count = core._addPhaseMarkers(frame, 'PlotTwo', [ip, lh])
+    # 2 plateaus per signal: 4 edges each, 8 marks in all
+    assert count == 8
+    by_signal = frame._phaseMarkersBySignal
+    assert set(by_signal) == {ip['name'], lh['name']}
+    # a distinct pen per signal -- the current is not the auxiliary's colour
+    assert by_signal[ip['name']]['pen'] != by_signal[lh['name']]['pen']
+    # the flat set holds every mark, for the take-all clear
+    assert len(frame._eventMarkers) == 8
+
+
+def test_a_signal_filter_marks_only_that_signals_edges(core):
+    # the ask: the ip curve carries the ip plateaus and not the auxiliary's
+    ip = _signal('magnetics.method[0].ip.data', 'current', 2)
+    lh = _signal('lh_antennas.antenna[0].power_forward.data', 'aux_lh', 3)
+    frame = _fakeCurveFigure()
+    count = core._addPhaseMarkers(frame, 'PlotIp', [ip, lh],
+                                  signal=ip['name'])
+    # only the ip edges: 2 plateaus -> 4 marks, the auxiliary's 6 not there
+    assert count == 4
+    assert set(frame._phaseMarkersBySignal) == {ip['name']}
+    assert len(frame.pgPlotWidget.items) == 4
+
+
+def test_a_signal_the_cut_does_not_hold_is_refused(core):
+    # naming a path the cut is not built on is a mark the caller did not ask
+    # for: refused, naming the signals the cut does hold
+    with pytest.raises(ValueError, match='not one the cut is built on'):
+        core._addPhaseMarkers(
+            _fakeCurveFigure(), 'PlotRefused',
+            [_signal('magnetics.method[0].ip.data', 'current', 2)],
+            signal='equilibrium.time_slice[0].global_quantities.w_mhd')
+
+
+def test_clear_event_marks_by_signal_takes_only_that_signals(core):
+    # the current's marks off, the auxiliary's stay -- the tag tells them
+    # apart, and the flat set keeps them in sync
+    ip = _signal('magnetics.method[0].ip.data', 'current', 2)
+    lh = _signal('lh_antennas.antenna[0].power_forward.data', 'aux_lh', 3)
+    frame = _fakeCurveFigure()
+    core._addPhaseMarkers(frame, 'PlotClear', [ip, lh])
+    before = len(frame.pgPlotWidget.items)
+    oldWindow = core._windowForKey
+    record = types.SimpleNamespace(cases=['uri'])
+    core._windowForKey = lambda key: (record, frame)
+    try:
+        out = core.clear_event_marks('PlotClear', signal=ip['name'])
+    finally:
+        core._windowForKey = oldWindow
+    # the ip's 4 marks off, the auxiliary's 6 still there
+    assert out['cleared'] == 4
+    assert before - len(frame.pgPlotWidget.items) == 4
+    assert len(frame.pgPlotWidget.items) == 6
+    assert set(frame._phaseMarkersBySignal) == {lh['name']}
+    assert len(frame._eventMarkers) == 6
+
+
+def test_find_plasma_phases_limits_the_marks_to_the_named_signal(core):
+    # the whole wiring: two signals cut, and `signal` keeps only the named
+    # one's marks -- the ip curve carries the ip plateaus, not the auxiliary
+    t = list(range(0, 100))
+    v_ip = [1.0 if 20 <= tt <= 40 else 0.0 for tt in t]
+    v_lh = [1.0 if 50 <= tt <= 70 else 0.0 for tt in t]
+    ip = 'magnetics.method[0].ip.data'
+    lh = 'lh_antennas.antenna[0].power_forward.data'
+
+    def fakeGet(uri, path, **k):
+        v = v_ip if 'ip' in str(path) else v_lh
+        return {'kind': 'curve', 'x': t, 'y': list(v)}
+
+    oldGet = core.get_signal
+    oldWindow = core._windowForKey
+    record = types.SimpleNamespace(cases=[CASE_URI])
+    try:
+        core.get_signal = fakeGet
+        fAll = _fakeCurveFigure()
+        core._windowForKey = lambda key: (record, fAll)
+        outAll = core.find_plasma_phases(CASE_URI, [ip, lh],
+                                         figure_key='FAll')
+        fIp = _fakeCurveFigure()
+        core._windowForKey = lambda key: (record, fIp)
+        outIp = core.find_plasma_phases(CASE_URI, [ip, lh], figure_key='FIp',
+                                        signal=ip)
+    finally:
+        core.get_signal = oldGet
+        core._windowForKey = oldWindow
+    # the answer names the ip as the source of the marks, and only the ip's
+    # edges are on the figure -- fewer than the ip and the auxiliary together
+    assert outIp['marker_signals'] == [ip]
+    assert set(fIp._phaseMarkersBySignal) == {ip}
+    assert outAll['marker_signals'] == [ip, lh]
+    assert 1 <= outIp['markers'] < outAll['markers']
+    assert len(fIp._eventMarkers) == outIp['markers']
+
+
+def test_find_plasma_phases_refuses_a_signal_without_a_figure(core):
+    # the marks sit on a figure: naming the signal without a figure is a
+    # filter with nothing to filter
+    ip = 'magnetics.method[0].ip.data'
+    with pytest.raises(ValueError, match='the marks sit on a figure'):
+        core.find_plasma_phases('uri', [ip], signal=ip)
 
 
 # ---------------------------------------------------------------------------
