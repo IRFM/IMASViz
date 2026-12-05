@@ -77,3 +77,64 @@ L'architecture a mûri : lecture unifiée via l'axe-model (`QVizAxesSpec`, `QViz
 - **Sain** : lecture unifiée, figures récentes, plugins déclaratifs, faces MCP/CLI/web/gateway sur un noyau unique, ledger T0–T45 à jour, zéro `eval/exec` exécutable, 10 TODOs.
 - **Mort** : 4 plugins non enregistrés (dont un sans `__init__.py`) + 1 démo cassée, 4 modules jamais importés, `ts_mapping_files/` + `TS_MAPPINGS_DIR` (dead Tore-Supra), `Viz_DataSelection_API`, ~20 imports morts.
 - **Point d'attention** : `Viz_API.py` (1 760 l./94 méth.), `.qwen/` non ignoré (2,3 Go de worktrees), zéro CI.
+
+---
+
+## 6. Chantiers ouverts
+
+*Ajouté le 2026-12-05, après le relevé ci-dessus (HEAD alors `863425bf`). Cette
+section porte les chantiers déclarés depuis ; elle n'est pas couverte par le
+compte du §1.*
+
+### 6.1 Un chargement `all` par-dessus un `first` ajoute la branche au lieu de la remplacer
+
+**Statut :** ouvert, en attente de go-ahead — aucune portée retenue.
+
+`manage_idss(action="load", slices="all")` sur une occurrence **déjà** sur
+l'arbre par un chargement « first » ne remplace pas la branche : elle
+l'ajoute. Le premier slice se retrouve donc sur l'arbre **deux fois**, et la
+réponse récite un nombre de signaux qui ne correspond à aucun arbre que
+l'application montrerait.
+
+Mesuré sur le cas de référence (WEST 54924 run 0, `equilibrium` occurrence 0,
+2026-12-05) :
+
+| | après `'first'` | après `'all'` |
+| --- | --- | --- |
+| signaux | 3 368 | **168 160** |
+| chemins distincts | 3 368 | **164 792** |
+| slices | 1 | 49 |
+| réponse | `{'loaded': [...], 'already': False, 'signals': 3368}` | `{'loaded': ['equilibrium', 0], 'already': False, 'signals': 168160}` |
+
+Le slice 0 porte **6 726** nœuds (2 × 3 363) ; les doublons sont **3 368**.
+Un chargement « all » **frais** donne 164 792 signaux / 49 slices / 3 363 par
+slice / **aucun doublon** — le nombre que `test_46` épingle déjà. Le défaut est
+donc dans le cumul, pas dans le slicer.
+
+**La couture** est `imasviz/VizAgent/core_cases.py::load_ids` (ligne 106) : le
+garde `IDSDataAlreadyFetched` (ligne 122) ne rend `already: True` que quand
+`slices == FIRST`, donc « all » traverse volontairement le garde — mais
+`QVizLoadOccurrence` **ajoute** à une branche déjà peuplée au lieu de la vider.
+
+**Pourquoi le défaut n'était pas visible avant :** il était inatteignable.
+Jusqu'au commit `97da5130`, `_SLICERS` envoyait le mot « all » vers
+`VizTimeSlices.ALL_SLICE`, que le module ne tient pas — la garde 2 de
+`tests/test_203_the_slicer_a_load_is_asked_for.py` — donc l'appel mourait sur
+un `AttributeError` **avant** que `QVizLoadOccurrence` ne soit construit.
+Corriger le vocabulaire a rendu le chemin atteignable ; le défaut de cumul,
+lui, est resté.
+
+**Pourquoi il n'est pas corrigé d'office :** `QVizDataTreeView` appelle
+`QVizLoadOccurrence` de la même façon. Vider la branche avant d'élargir
+change donc la sémantique du chargement **d'application** — ça peut lâcher une
+sélection ou orpheliner les nœuds d'une figure déjà tracée. La séquence qui
+atteint le défaut est celle que produit un utilisateur ou un modèle : le
+chargement par défaut, puis « en fait prends tous les slices ».
+
+**Trois portées possibles, à choisir :**
+
+- **(a)** vider la branche avant d'élargir quand l'occurrence est déjà sur
+  l'arbre — le comportement « remplace » ;
+- **(b)** laisser le code tel quel et dire dans la réponse que les slices sont
+  **cumulés**, plutôt que de réciter 168 160 ;
+- **(c)** épingler le défaut par un test rouge nommé, sans toucher au code.
