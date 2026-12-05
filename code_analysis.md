@@ -138,3 +138,112 @@ chargement par défaut, puis « en fait prends tous les slices ».
 - **(b)** laisser le code tel quel et dire dans la réponse que les slices sont
   **cumulés**, plutôt que de réciter 168 160 ;
 - **(c)** épingler le défaut par un test rouge nommé, sans toucher au code.
+
+### 6.2 Le repli d'historique réécrit la tête de la conversation
+
+**Statut :** ouvert, en attente de go-ahead — aucune portée retenue.
+**Mesuré le 2026-12-05** sur le point d'entrée de cette machine
+(llama-server, `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`, `n_ctx` 1 048 576,
+4 slots), requêtes de 8 tokens de génération pour que le temps mesuré soit du
+traitement de prompt et non de la génération.
+
+`_compactHistory` (`imasviz/VizAgent/agent.py:181`) renvoie
+`[résumé] + tours gardés`. Le texte du résumé porte un **compte qui grandit à
+chaque repli** (`'%s %d tour%s folded this session'`) et les trois gists les
+plus récents de ce que le résumé remplace. Appelé **une fois par ask accepté**
+(`agent.py:1027`, juste avant `askFinished`), il se déclenche donc à partir du
+**7ᵉ ask accepté d'une session** (`MAX_HISTORY_TURNS = 6`) — puis réécrit la
+tête à chaque ask suivant.
+
+Le cache d'un serveur est indexé par **octets** du préfixe. Le résumé est le
+premier message d'historique : son texte change, donc tout ce qui le suit est
+une queue fraîche. Mesuré, histoire calibrée sur `MAX_HISTORY_CHARS` (64 Ko,
+soit 65 690 car. en 390 tours demandés, **27 201 tokens**) :
+
+| envoi | mur | prompt_tok |
+| --- | --- | --- |
+| replié au compte 1, à froid | 7,40 s | 27 201 |
+| la même, renvoi — le slot la garde | **0,19 s** | 27 201 |
+| replié au **compte 2** — seul le texte du résumé change | 4,97 s | 27 201 |
+| le replié au compte 2, renvoi | **0,19 s** | 27 201 |
+
+**Un repli coûte 4,78 s** : le retraitement intégral des 27 201 tokens, à
+5 691 tok/s. Et il se représente à chaque ask tant que la session dépasse six
+asks.
+
+**L'échelle est démesurée :** le repli borne l'historique à 64 Ko ≈ 27 201
+tokens, soit **2,6 %** des 1 048 576 tokens de fenêtre que le point d'entrée
+annonçe. Le garde est écrit pour un modèle bien plus petit que celui qui sert
+cette machine.
+
+**Ce que le coût rend intrinsic — à savoir avant de choisir une portée :** le
+défaut n'est pas « le résumé est mal écrit ». Tant qu'on réécrit *quoi que ce
+soit* en tête d'historique, la queue qui suit est fraîche. Écrire le résumé en
+append-only ne rattrape presque rien : insérer un second résumé décale les tours
+gardés, et le préfixe commun s'arrête à la fin du premier. Les portées
+honnêtes sont donc :
+
+- **(a)** élargir `MAX_HISTORY_TURNS` / `MAX_HISTORY_CHARS` vers la fenêtre
+  réelle, pour que le repli ne se déclenche plus dans la vie utile d'une
+  session — **à précéder d'une mesure du temps de génération** sur une histoire
+  plus large : plus de contexte coûte en attention, et 27 201 tokens à 0,19 s
+  ne dit pas ce que 200 000 dira ;
+- **(b)** laisser le code tel quel, et dire dans la documentation que le 7ᵉ ask
+  d'une session coûte ~5 s de plus que le suivant ;
+- **(c)** mesurer d'abord la contention : le cache est **par slot**, et sous
+  `viz_gateway` (une session par utilisateur, 4 slots ici) la mise en cache du
+  préfixe peut ne pas tenir du tout — auquel cas le préfixe de 10 187 tokens
+  des outils se paie à chaque ask, et le repli n'est plus le poste principal.
+
+### 6.3 Le payload fixe des outils — clos, il n'y a rien à retirer
+
+**Statut :** clos par la mesure, 2026-12-05. Aucune modification de code.
+
+Le chantier partait d'un chiffre : `scripts/tool_schema_size.py` compte
+**36 565 car.** de schémas à chaque tour (~9 141 tokens) plus 4 697 car.
+d'instructions, dont 10 517 car. de descriptions — et 6 785 car. de blocs de
+paramètres recopiés. L'idée était de resserrer les descriptions.
+
+**La duplication est nulle, et l'instrument a été validé avant de croire le
+zéro.** Recherche de duplication à deux granularités : phrase à phrase (**0**
+caractère dans un outil, **0** entre outils) puis 6-grammes (**0** sur les trois
+axes — notes vs description d'un même outil, description vs description,
+description vs `SYSTEM_INSTRUCTIONS`). L'instrument produit bien des grammes
+(27 à 41 par description), une phrase face à elle-même matche 8/8, deux
+reformulations réelles d'une même phrase partagent 5 grammes — et **le couple de
+voisins le plus proche des 25 descriptions partage 0 gramme**. Les 6 785 car.
+recopiés sont des blocs de paramètres, de la plomberie que `$ref` enlèverait et
+que la mesure antérieure avait déjà trouvée non supportée.
+
+**Et le payload ne coûte presque rien, parce qu'il est statique.**
+`agent.py:641-643` pose le message système et `TOOLS` en tête, constantes de
+module, jamais mêlées à l'état de session : le préfixe est octet-stable. Mesuré
+sur le point d'entrée de cette machine, payload construit comme
+`llm_client.LLMClient.chat` le construit (`max_tokens` coupé à 8) :
+
+| envoi | mur | prompt_tok | corps |
+| --- | --- | --- | --- |
+| préfixe complet, à froid | **4,68 s** | 11 454 | 43 183 o |
+| même préfixe, renvoi | **0,15 s** | 11 454 | 43 183 o |
+| 3ᵉ envoi | 0,31 s | 11 455 | 43 184 o |
+| **sans les outils** | 0,55 s | **1 267** | 5 028 o |
+
+Le préfixe est mis en cache — **15 à 31×** plus rapide au renvoi — et les 25
+outils pèsent **10 187 tokens sur 11 454, soit 89 % du prompt**. Retrancher les
+descriptions n'achetait donc au mieux que ~0,2 s par tour et 4,68 s une fois par
+session : pas un levier de réactivité.
+
+**Ce que la même série de mesures a mis à la place** — le coût par tour est la
+**queue ajoutée**, pas le préfixe. Queue fraîche posée sur un préfixe déjà chaud
+(une conversation de 8 341 tokens en cache) :
+
+| queue | mur au-dessus du plancher | tokens ajoutés |
+| --- | --- | --- |
+| aucune (le plancher d'un tour) | — (0,13 s) | — |
+| une question | +0,12 s | +10 |
+| un résultat d'outil de 16 Ko | **+1,85 s** | **+7 078** |
+
+Soit 3 826 tok/s. C'est `_CONTEXT_RESULT_CHARS` (16 Ko, chantier R1) qui fixe ce
+plafond : avant R1, `search_nodes` à son `limit=200` posait 60 126 car. dans le
+tour suivant. R1 était donc un gain réel ; **sa borne est maintenant le poste
+dominant du coût par tour.**
