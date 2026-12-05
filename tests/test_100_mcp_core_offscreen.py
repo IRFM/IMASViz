@@ -980,8 +980,9 @@ def test_curve_stats_are_nan_aware_and_empty_answers_zero(core):
 def test_plot_report_writes_the_window_and_refuses_the_panel(core):
     """`plot_report` draws one window of curves into a self-contained
     HTML page under the session's `~/.imasviz/reports`: the window's
-    image, one row per trace it drew with the statistics of each -- and
-    a window that draws no curve it could stat is refused by name."""
+    image, one row per trace it drew with the statistics of each and what
+    the data dictionary says the quantity is -- and a window that draws no
+    curve it could stat is refused by name."""
     session, home = core
     session.select_signals(CASE_URI, [TIME_PATH, IP_PATH], additive=False)
     figure = session.plot_selection(CASE_URI)['figures'][0]
@@ -1001,6 +1002,20 @@ def test_plot_report_writes_the_window_and_refuses_the_panel(core):
     assert 'data:image/png;base64,' in page, 'the window image is not in it'
     assert 'equilibrium.time' in page, 'the clock quantity is not a row'
     assert 'global_quantities.ip' in page, 'the scalar is not a row'
+
+    # What the data dictionary says the quantity is stands under its path,
+    # and its unit in a column of its own -- the same three words the *Node
+    # Documentation* panel shows when the tree is clicked. Measured on this
+    # case at its own dictionary (3.35.0): `equilibrium.time` is "Generic
+    # time" in s, `global_quantities.ip` is the plasma current in A.
+    assert '<th>units</th>' in page, 'the page gives no units column'
+    assert ('<td class="q">equilibrium.time<div class="doc">Generic time'
+            '</div></td><td class="s">s</td>') in page, \
+        'the clock row carries neither its description nor its unit'
+    assert ('global_quantities.ip<div class="doc">Plasma current '
+            '(toroidal component)') in page, \
+        'the scalar row carries no dictionary description'
+    assert '<td class="s">A</td>' in page, 'the plasma current lost its unit'
 
     # A window that draws no curve it could stat is refused by name: the
     # Profiles panel this file's own run put on screen is exactly such a
@@ -1038,6 +1053,12 @@ def test_case_report_stats_the_loaded_tree_and_refuses_the_absent(core):
     assert '<table>' in page, 'the page carries no table of curves'
     assert 'equilibrium.time' in page, 'the clock curve is not a row'
     assert 'profiles_1d.psi' in page, 'a profile curve is not a row'
+    # The dictionary description rides along, under the path, and the unit
+    # in its own column: `profiles_1d.psi` is "Poloidal flux", in Wb (the
+    # wording is the data dictionary's own, 3.35.0).
+    assert ('profiles_1d.psi<div class="doc">Poloidal flux</div>'
+            '</td><td class="s">Wb</td>') in page, \
+        'a profile row carries neither its description nor its unit'
     # One row carries its sample count as an integer statistic cell.
     assert re.search(r'<td class="s">\d+</td>', page), \
         'no row carries a numeric statistic'
@@ -1116,6 +1137,13 @@ def test_case_ids_report_inventories_the_case_the_same_way(core):
     # the same way the figure spread it along the clock.
     assert 'global_quantities.ip' in page, \
         'the 0-D scalar of the loaded occurrence is not a row'
+    # ...and the list says what each name is, the same three words the two
+    # statistical pages print: a column of names of an IDS the reader has
+    # never browsed is not an inventory.
+    assert '<th>documentation</th>' in page, \
+        'the signals are listed with no description'
+    assert 'Poloidal flux' in page, \
+        'a listed signal is named without what the dictionary says it is'
 
     # A case that is not open in this session is refused by name, the
     # way every read of the case here refuses one.

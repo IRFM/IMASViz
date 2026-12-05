@@ -38,6 +38,7 @@ widget freed there is freed while Qt still owes it a paint event.
 import weakref
 
 from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import QMenu
 
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill import refill
 
@@ -111,10 +112,45 @@ class QVizFileMenu:
             action.triggered.connect(slot)
             self.menu.addAction(action)
 
+        # The pages this run already wrote, when there are any. They sit here
+        # rather than on a case view because a report is not a gesture on one
+        # node: it is a file of the session, under ``~/.imasviz/reports``, and
+        # this is the bar that is on screen whatever the user is looking at --
+        # and it is the same kind of ask as the session list beside it, refilled
+        # on every opening so a page written a minute ago is there without a
+        # restart. With no page on disk the sub-menu is not hung at all: an
+        # empty folder is nothing to offer, not an empty list to open.
+        self.addReportsEntry()
+
         action_quit = QAction(self.QUIT, self.menu)
         action_quit.setShortcut(QKeySequence.Quit)
         action_quit.triggered.connect(self.quit)
         self.menu.addAction(action_quit)
+
+    def addReportsEntry(self):
+        """Hang the *Reports…* sub-menu, and only over the pages there are.
+
+        The pages are asked **before** the sub-menu exists, and the sub-menu is
+        built with its parent only once there is something to hang on it:
+        ``addMenu(title)`` hands out a QMenu the Python wrapper owns, which dies
+        before it can be clicked, while ``QMenu(title, parent)`` alone sets the
+        parent without showing anything -- so the parent has to be there from
+        birth, and a sub-menu built to be refused cannot be taken back. Measured:
+        one built on the menu and ``deleteLater``'d is still answered by
+        ``findChildren(QMenu)`` after ``processEvents``, one per opening. It is
+        rebuilt on every refill, which is what ``refill`` takes down on the way.
+        """
+        from imasviz.VizGUI.VizReport.QVizReportGestures import (REPORTS,
+                                                                 hangPages,
+                                                                 reportPages)
+
+        pages = reportPages()
+        if not pages:
+            return 0
+        submenu = QMenu(REPORTS, self.menu)
+        hangPages(submenu, self._window, pages)
+        self.menu.addMenu(submenu)
+        return submenu
 
     def entries(self):
         """The titles on the menu, in the order they are drawn."""

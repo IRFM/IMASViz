@@ -922,6 +922,17 @@ class QVizDataTreeViewFrame(QMainWindow):
         nodeSelection.aboutToShow.connect(partial(self.updateMenuNodeSelection,
             menu=nodeSelection))
 
+        # The two reports of this case, on the bar of the view that knows which
+        # case "this" is: the curves its tree has loaded, and the IDSs the case
+        # holds. They are not on the *File* menu because several case views can
+        # be open at once, and a menu of the session cannot answer which one a
+        # page should be about. The gestures are the ones a prompt already runs
+        # (`case_report`, `case_ids_report`), so a click and a prompt write the
+        # same page.
+        from imasviz.VizGUI.VizReport.QVizReportGestures import \
+            addCaseReportEntries
+        self.reportMenu = addCaseReportEntries(menuBar, self.dataTreeView)
+
         # The windows of the run, listed the way the application window lists
         # them -- the same object, the same api, so the two bars cannot answer
         # the same question differently. This one leaves out the keyboard

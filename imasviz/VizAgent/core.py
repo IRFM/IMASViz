@@ -13,8 +13,11 @@ The gestures themselves live in the mixin modules beside this one —
 `core_cases`, `core_plots`, `core_curves`, `core_analysis`, `core_windows`,
 `core_journals_prompts` and `core_export`. `McpGuiCore` assembles them, and
 keeps the small set of private helpers the clusters share. The module-level
-helpers (`axesAddressing`, `resolveFigureKey`, the report style, the clock
-constants) stay here: every cluster imports what it needs from this module.
+helpers (`axesAddressing`, `resolveFigureKey`, the clock constants) stay
+here: every cluster imports what it needs from this module. What a report
+*page* is -- its style, its head, its cells, the write -- lives in
+`report_document`, which the report gestures of `core_windows` and
+`core_analysis` both write through: eight gestures, one page.
 
 Every method of the core runs **where a click would have run**: it builds the
 application's own command (`QVizLoadOccurrence`, `QVizPlotOneNode`, ...) and
@@ -44,25 +47,6 @@ _SLICERS = {FIRST: 'FIRST_SLICE', ALL: 'ALL_SLICES'}
 # A curve figure carries at most this many event marks: past it, a mark per
 # event is a wall, and the report is the shape that many events want.
 EVENT_MARKER_CAP = 40
-
-
-# The little style every report wears: self-contained, no fetch, the same
-# ground on every page. `.ref` is the word for what the read refused or
-# found empty, so the page says so in the same colour a refusal does.
-_REPORT_CSS = """
-body { font-family: Cantarell, 'Open Sans', 'DejaVu Sans', sans-serif;
-       margin: 2rem; color: #182430; background: #ffffff; }
-table { border-collapse: collapse; width: 100%; }
-th, td { border: 1px solid #dde3e7; padding: .35rem .6rem;
-         text-align: left; font-size: .95rem; }
-th { background: #f0f4f5; }
-h2 { margin-top: 1.8rem; border-bottom: 1px solid #dde3e7; padding-bottom: .2rem; }
-.q  { font-family: 'DejaVu Sans Mono', monospace; font-size: .85rem; }
-.s  { font-variant-numeric: tabular-nums; }
-img { max-width: 90%; border: 1px solid #dde3e7; margin-bottom: 1.2rem; }
-.sub { color: #5a6672; margin-top: .1rem; }
-.ref { color: #a03030; }
-"""
 
 
 # --------------------------------------------------------------------- addressing
@@ -491,6 +475,7 @@ def resolveFigureKey(name, held, order=None):
         '%r does not name one of the open figures -- the session holds: %s'
         % (name, ', '.join(sorted(held))))
 
+from imasviz.VizAgent.report_document import shown
 from imasviz.VizAgent.core_cases import CaseOps
 from imasviz.VizAgent.core_plots import PlotOps
 from imasviz.VizAgent.core_curves import CurveOps
@@ -603,6 +588,28 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
             'No window holds the key "%s" any more -- list_windows names '
             'what is open.' % key)
 
+    def figureKeyOf(self, frame):
+        """The key a window of this session answers to, asked from the frame.
+
+        The inverse of `_windowForKey`, and needed because the two faces of a
+        report ask from opposite ends: a prompt names a key and reaches the
+        frame, a click happens **on** the frame and has to name itself. The key
+        is what the page is titled by and what the *Windows* menu line points
+        at, so a gesture that skipped the lookup would write a page the user
+        cannot match to the window they clicked.
+
+        Refused for a frame the session does not hold: a window that is not in
+        the bookkeeping has no key, no case and no *Windows* menu line, and a
+        report naming a window nobody can reach is a page about a window that
+        is not there.
+        """
+        for record in self.api.openWindows():
+            if record.figureKey is not None and record.frame() is frame:
+                return record.figureKey
+        raise ValueError(
+            'That window is not one of this session\'s windows, so it has no '
+            'key to report under -- the *Windows* menu names what is open.')
+
     @staticmethod
     def curveStats(xy):
         """The statistics of one curve, as the report says them.
@@ -700,6 +707,44 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
                 return label
         return str(node)
 
+    @staticmethod
+    def _nodeDescription(node):
+        """What the dictionary says about this node: (documentation, units, status).
+
+        The three first rows the *Node Documentation* panel puts under the
+        name, read the same way -- `QVizNodeFacts` takes them off the same
+        dictionary entries the walk left on the node, so a report row and the
+        panel a click on the tree opens cannot disagree about what a quantity
+        is. No value is read here: these are three dictionary lookups, which is
+        what makes them affordable on a page of several hundred curves.
+
+        The lifecycle status is the one of the three the dictionary names
+        rarely, and it is printed only when it is named: measured on the
+        reference case's `equilibrium` occurrence 0 (7203 dictionary elements),
+        3684 carry a documentation and 2559 carry units, while 94 carry a
+        status -- 56 `obsolescent`, 38 `alpha`. A blank status on the other
+        7109 would read as the dictionary vouching for the quantity, which is
+        the opposite of what an unstated status means.
+        """
+        from imasviz.VizGUI.VizWidgets.VizNodeDocumentation.QVizNodeFacts \
+            import _statusOf
+
+        def textOf(getterName):
+            getter = getattr(node, getterName, None)
+            if getter is None:
+                return ''
+            try:
+                value = getter()
+            except Exception:
+                return ''
+            return value.strip() if isinstance(value, str) else ''
+
+        try:
+            status = _statusOf(node) or ''
+        except Exception:
+            status = ''
+        return (textOf('getDocumentation'), textOf('getUnits'), status)
+
     def _logFor(self, cases, line):
         import logging
         uri = next((case for case in cases if case), None)
@@ -712,14 +757,8 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
         import os
         import time
 
-        home = os.environ.get('HOME')
-        if not home:
-            raise ValueError(
-                'No HOME in the environment: the reports folder under '
-                'it cannot be named.')
-        folder = os.path.join(home, '.imasviz', 'reports')
-        if not os.path.isdir(folder):
-            os.makedirs(folder)
+        from imasviz.VizAgent.report_document import reportFolder
+        folder = reportFolder()
         typed = (name or '').strip()
         if typed.endswith('.html'):
             typed = typed[:-5]
@@ -809,9 +848,11 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
 
     @staticmethod
     def _num(value):
-        if value is None:
-            return '—'
-        return ('%g' % float(value)) if isinstance(value, float) else str(value)
+        """A number as a page prints it, in the one spelling `report_document`
+        owns -- the dash is a read that answered nothing, never a zero. Kept as
+        a helper because `core_windows` decides a case property's word, and
+        whether the case left it empty, before a cell is built around it."""
+        return shown(value)
 
     def _resolveWindow(self, window):
         """The widget holding a named window: the app, a figure, a case URI.

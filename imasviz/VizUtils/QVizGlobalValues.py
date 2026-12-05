@@ -74,6 +74,13 @@ class FigureTypes:
     # does, and the same rule that keeps a namespace with no frame behind it
     # from becoming an empty *Windows* menu group.
     NOTESTYPE = "Notes:"
+    # The reports window (the pages under `~/.imasviz/reports`, read inside the
+    # application) is a window like the agent and the notes: registered in
+    # `figureframes`, so the *Windows* menu and its *Delete* sub-menu reach it.
+    # It is not a figure -- it draws nothing, it reads a file -- so it keeps its
+    # own prefix, and it is the one window a report gesture opens rather than a
+    # window a report writes: the page is on disk before this shows it.
+    REPORTVIEWTYPE = "ReportView:"
 
     # Every kind of figure the commands can draw, in menu order: the label the
     # user reads (it is what the window title shows -- `figureDisplayHeading`
@@ -92,7 +99,8 @@ class FigureTypes:
                   ('EquiProfile', 'Figure', EQUIPROFILE),
                   ('Coupling', 'Figure', COUPLINGPLOTTYPE),
                   ('Agent', 'Agent', AGENTTYPE),
-                  ('Notes', 'Notes', NOTESTYPE))
+                  ('Notes', 'Notes', NOTESTYPE),
+                  ('Reports', 'Report', REPORTVIEWTYPE))
 
 class UserInputs:
     inputs = None

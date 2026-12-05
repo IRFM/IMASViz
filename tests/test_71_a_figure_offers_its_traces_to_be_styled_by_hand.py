@@ -65,6 +65,7 @@ from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot import QVizCurvePlot
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizPanel import QVizPanel
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizStackedPlot import QVizStackedPlot
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizTablePlot import QVizTablePlot
+from imasviz.VizGUI.VizReport.QVizReportGestures import THIS_WINDOW
 from imasviz.VizUtils import QVizPreferences
 
 from conftest import CASE_DATA_DICTIONARY_VERSION, case_uri_or_skip
@@ -77,8 +78,8 @@ FIRST = 'magnetics/flux_loop(0)/flux/data'
 SECOND = 'magnetics/bpol_probe(0)/field/data'
 
 # What the figure's right click answers, in order: pyqtgraph's own four lines, the
-# three of `QVizCurveErrors`, then this row's line, then the bricks of BRICK_LINES
-# below. Measured on the reference case.
+# three of `QVizCurveErrors`, then this row's line and the report line, then the
+# bricks of BRICK_LINES below. Measured on the reference case.
 PYQTGRAPH_LINES = ['View All', 'X axis', 'Y axis', 'Mouse Mode']
 ERROR_LINES = ['Show/Hide error bars', 'Show error bars (with slicing)',
                'Show/Hide confidence bands']
@@ -89,6 +90,11 @@ ERROR_LINES = ['Show/Hide error bars', 'Show error bars (with slicing)',
 # plugin adds has to be answered here too — which is how this row went red when the
 # scope `FIGURE` came in: the menu was right, the frozen list was a commit behind.
 BRICK_LINES = ['Events', 'Spectrum']
+
+# And the line that writes this window onto a page, hung beside *Configure Plot*
+# and before the bricks: the question it answers is about the window, not about a
+# plugin. Frozen here because the assertion below freezes the whole box.
+REPORT_LINE = THIS_WINDOW
 
 # What pyqtgraph leaves a curve drawn without a pen at, measured.
 LIBRARY_DEFAULT = (200, 200, 200)
@@ -171,7 +177,8 @@ def test_the_menu_carries_the_line_the_manual_documents(session):
     frame = figureOf(session, [FIRST])
 
     assert ENTRY not in PYQTGRAPH_LINES + ERROR_LINES
-    assert menuLines(frame) == PYQTGRAPH_LINES + ERROR_LINES + [ENTRY] \
+    assert menuLines(frame) == PYQTGRAPH_LINES + ERROR_LINES + [ENTRY,
+                                                                REPORT_LINE] \
         + BRICK_LINES
 
 
