@@ -24,7 +24,12 @@ user sees nothing of it. What this file pins, scripted, off the case:
   traffic and all, and the older ones fold into one bracketed summary
   line; the fold is idempotent (a summary is never re-nested or
   re-counted), the final turn of the ask is never folded away, and the
-  byte budget is the hard cap.
+  byte budget is the hard cap;
+* the tool result, which is the one thing no budget above reaches -- the
+  fold cannot fold the turn it is in -- so the only place one can be
+  bounded is where it is made: a list of records over
+  ``_CONTEXT_RESULT_CHARS`` comes back with its count, its head and the
+  reason, and one under it comes back as the list the gesture answered.
 """
 
 import json
@@ -34,6 +39,8 @@ from imasviz.VizAgent.agent import (
     MAX_HISTORY_TURNS,
     AgentLoop,
     _compactHistory,
+    _CONTEXT_RESULT_CHARS,
+    _serialisable,
 )
 from imasviz.VizAgent.llm_client import LLMResponse
 
@@ -252,3 +259,113 @@ def test_the_accepted_turn_survives_compaction(qapp):
     # Bounded: one summary line + the last turns.
     assert sum(1 for m in kept if m.get('role') == 'user') \
         <= MAX_HISTORY_TURNS + 1
+
+
+# --------------------------------------------------------- the tool result
+#
+# The fold above cannot reach a result of the turn it is in -- the final
+# turn is never folded away -- so the only place one can be bounded is where
+# it is made. These are that place.
+
+
+def _record(index):
+    """One entry of a search answer, weighed as the reference case weighs
+    one: 213 characters measured, so a count of entries here is a count of
+    characters over there."""
+    return {'path': 'equilibrium/time_slice(%d)/profiles_1d/f' % index,
+            'data_name': 'f', 'ids': 'equilibrium', 'occurrence': 0,
+            'kind': 'leaf', 'parametrized': 'equilibrium/time_slice[i]'}
+
+
+def test_a_result_that_fits_goes_through_as_the_list_it_is():
+    """The shape a gesture answered is not changed for a small result.
+
+    Most results are small -- ``list_idss`` answers 69 entries for 3 171
+    characters on the reference case -- and a bound that rewrote those would
+    cost the model the shape it was offered for nothing.
+    """
+    small = [_record(index) for index in range(20)]
+
+    walked = _serialisable(small)
+
+    assert isinstance(walked, list)
+    assert walked == small
+
+
+def test_a_long_list_of_records_comes_back_bounded_with_its_count():
+    """The count stands, and so does the reason the tail is not here.
+
+    Measured before this bound: ``search_nodes`` on the reference case
+    answered 3 368 entries for **1 079 566** characters at a large `limit`,
+    and ``_serialisable`` reduced none of them -- past the endpoint's
+    window, which is the refusal the numeric cap exists for.
+    """
+    many = [_record(index) for index in range(3368)]
+
+    walked = _serialisable(many)
+
+    assert isinstance(walked, dict), 'a long list was not bounded'
+    assert walked['bounded'] is True
+    assert walked['count'] == 3368
+    assert 0 < walked['shown'] < 3368
+    assert len(walked['entries']) == walked['shown']
+    assert len(json.dumps(walked)) <= _CONTEXT_RESULT_CHARS
+
+
+def test_the_bound_keeps_the_head_and_says_how_to_reach_the_rest():
+    """A truncation the model can act on, not one it has to guess at.
+
+    The note has to say two things: that the list is long because the query
+    is broad, and that asking again with a larger `limit` answers the same
+    cut -- otherwise the model raises the limit, is cut again, and raises it
+    further.
+    """
+    walked = _serialisable([_record(index) for index in range(3368)])
+
+    assert walked['entries'][0] == _record(0), 'the head is not what stands'
+    said = walked['note'].lower()
+    assert 'narrow' in said, walked['note']
+    assert 'larger' in said, walked['note']
+    assert str(walked['count']) in walked['note'], walked['note']
+
+
+def test_one_entry_stands_however_fat_it_is():
+    """The budget never empties a result.
+
+    A list of a single enormous record is a result the model was asked for;
+    cutting it to nothing would answer "no entries" for a gesture that
+    matched one.
+    """
+    fat = ['x' * (_CONTEXT_RESULT_CHARS * 2)]
+
+    walked = _serialisable(fat)
+
+    assert isinstance(walked, list)
+    assert len(walked) == 1
+
+
+def test_a_nested_list_is_bounded_at_its_own_level():
+    """The bound follows the walk, so a result carrying a list of records
+    inside a mapping is cut where the records are, not at the top."""
+    walked = _serialisable({'summary': 'the page',
+                            'entries': [_record(i) for i in range(3368)]})
+
+    assert walked['summary'] == 'the page'
+    assert walked['entries']['bounded'] is True
+    assert walked['entries']['count'] == 3368
+
+
+def test_a_long_numeric_array_is_still_a_span_and_not_a_record_list():
+    """The two bounds are different answers, and the numeric one keeps its
+    own: a curve is read by its span and its ends, not by its head.
+
+    This is the guard on the branch the bound above replaced -- both answers
+    start from the same list, and only one of them is a shape of numbers.
+    """
+    walked = _serialisable([float(index) for index in range(5000)])
+
+    assert isinstance(walked, dict)
+    assert walked['bounded'] is True
+    assert walked['count'] == 5000
+    assert 'first' in walked and 'last' in walked
+    assert 'entries' not in walked

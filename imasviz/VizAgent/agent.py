@@ -331,6 +331,29 @@ from imasviz.VizAgent.agent_guards import (
 _CONTEXT_ARRAY_CAP = 512
 _CONTEXT_ARRAY_EDGES = 32
 
+# A list of *records* is the other thing a gesture can do to a context, and
+# it is the one no budget in this module reaches. The history fold cannot:
+# it never folds the turn it is in, so a result stands in the last turn
+# whole however large it is (``MAX_HISTORY_CHARS`` keeps the last turns
+# "exactly as they were, tool traffic and all"). The only place a result can
+# therefore be bounded is where it is made -- here.
+#
+# Measured on the reference case (WEST 54924 run 0, `equilibrium` occurrence
+# 0), one `search_nodes` entry weighs 213 characters, so the gesture's own
+# default `limit=200` puts **60 126** characters in the next turn -- most of
+# the 64 Ki the fold keeps for six turns, for one result -- and a `limit` the
+# caller sets large put **1 079 566**, past the endpoint's window: the same
+# HTTP 400 the numeric cap above exists for, reached through a list of dicts.
+# A quarter of the history budget, so that one result cannot take the window.
+_CONTEXT_RESULT_CHARS = 16 * 1024
+
+# What the bound itself costs: its keys, its two counts and the note that
+# says why the tail is not here. Reserved up front, so the budget is the
+# budget of the whole answer and not of its entries alone -- measured, the
+# wrapper of a 3 368-entry cut weighs 314 characters, and a bound that
+# counted only the entries answered 16 698 for a budget of 16 384.
+_CONTEXT_RESULT_WRAPPER_CHARS = 512
+
 
 def _isNumber(item):
     """A plain number, python or numpy scalar -- not a bool, which
@@ -341,8 +364,9 @@ def _isNumber(item):
 def _numericArray(value):
     """A flat list of numbers -- the shape a curve, a coordinate or a
     profile is. A list of dicts (a search, a quantities answer) is not
-    one: its elements are not numbers, so it is walked element by element
-    and never collapsed to a span."""
+    one: its elements are not numbers, so it is never collapsed to a span
+    -- it is walked entry by entry instead, and bounded by
+    ``_boundedList`` when the walk would cost more than the budget."""
     return (isinstance(value, list) and len(value) > _CONTEXT_ARRAY_CAP
             and all(_isNumber(item) for item in value))
 
@@ -372,11 +396,70 @@ def _boundedArray(value):
     return bounded
 
 
+def _weightOf(walked):
+    """How many characters one entry of a result would cost the model.
+
+    Measured the way the endpoint reads it -- the JSON the request carries --
+    and never at the price of raising here: an entry this walk cannot dump
+    is weighed by its text, so the bound is not the place a gesture that
+    answers something unserialisable starts failing.
+    """
+    try:
+        return len(json.dumps(walked, default=str))
+    except (TypeError, ValueError):
+        return len(str(walked))
+
+
+def _boundedList(value):
+    """A list of records on its way to the model: walked entry by entry
+    until the result would reach the budget, and said to be cut when it
+    stops early.
+
+    A list that fits goes through as the list it is -- the shape a gesture
+    answered is not changed for a result the budget has room for, which is
+    most of them.
+
+    Unlike ``_boundedArray`` this keeps the **head** only. A match list is
+    in tree order, so its last entries are as arbitrary as its middle, and
+    the ends of a curve are not the ends of a search: what the model is told
+    is the count, how many stand here, and that a list this long is a query
+    that matches most of the case -- advice it can act on, where a silent
+    truncation is one it cannot.
+    """
+    entries = []
+    budget = _CONTEXT_RESULT_CHARS - _CONTEXT_RESULT_WRAPPER_CHARS
+    spent = 2                                    # the brackets of the list
+    for item in value:
+        walked = _serialisable(item)
+        weight = _weightOf(walked) + 1
+        # One entry always stands, however fat: a result of a single record
+        # is not a result the budget may empty.
+        if entries and spent + weight > budget:
+            return {
+                'bounded': True,
+                'count': len(value),
+                'shown': len(entries),
+                'note': (
+                    '%d entries, the first %d shown. A match list this long '
+                    'is a query that matches most of the case, and the rest '
+                    'was cut to hold the context under budget. Narrow the '
+                    'ask -- a tighter query, or one ids_name -- to bring '
+                    'what you need to the head; asking again with a larger '
+                    'limit returns the same cut.'
+                    % (len(value), len(entries))),
+                'entries': entries,
+            }
+        spent += weight
+        entries.append(walked)
+    return entries
+
+
 def _serialisable(value):
     """A tool result on its way to the model: the bytes it carries become
-    a named confirmation, not a `json.JSONDecodeError` at the dumps, and a
-    long numeric array becomes its span and its ends, not its 50k values
-    (a context is not a data transfer).
+    a named confirmation, not a `json.JSONDecodeError` at the dumps, a
+    long numeric array becomes its span and its ends, and a long list of
+    records becomes its head with its count -- a context is not a data
+    transfer.
 
     `get_screenshot` answers the window's PNG, and the model is asked
     nothing from it -- what it needs is to know the capture happened and
@@ -392,7 +475,7 @@ def _serialisable(value):
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         if _numericArray(value):
             return _boundedArray(value)
-        return [_serialisable(item) for item in value]
+        return _boundedList(value)
     return value
 
 
