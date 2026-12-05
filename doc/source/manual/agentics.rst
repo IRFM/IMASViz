@@ -372,10 +372,13 @@ the same descriptions. The tools, in the order the faces group them:
        ``W_MHD`` -- each interval labelled for the phase it holds
        (``ramp_up``, ``flat_top``, ``disruption``,
        ``aux_heating:<signal>``, ...). ``figure_key`` puts a mark on the
-       start and the end of every reported plateau of the figure named -- a
-       mark and the text agree, the shot's first plateau included; ``name``
-       writes the page with the segments, the plateaus and the capture of the
-       figure.
+       start and the end of every reported plateau of the figure named, each
+       in the colour of the signal it came from -- a mark and the text
+       agree, the shot's first plateau included -- and ``signal`` limits the
+       marks to the one of the signals it names, so the current's curve
+       carries the current's plateaus and not the auxiliary's; ``name``
+       writes the page with the segments, the plateaus and the capture of
+       the figure.
    * - the screen
      - ``get_screenshot``
      - a window as it stands, in PNG -- the application, one figure, or the

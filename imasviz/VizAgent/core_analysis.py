@@ -14,6 +14,23 @@ Detect events on one curve, report the spectrum and cross-correlate two, the phy
 
 from imasviz.VizAgent.core import EVENT_MARKER_CAP, _REPORT_CSS
 
+# The pens the phase markers carry, one per signal: a marker only says
+# which signal made it if it wears its colour, so the current's plateaus
+# are one colour and the auxiliary's another. Teal is first, so a figure
+# cut on one signal wears the pen it did before the colours came in, and
+# the pens stay literal like the event mark's does -- the offscreen core
+# keeps no GUI palette.
+_PHASE_MARKER_PENS = ((42, 112, 122), (255, 122, 40), (176, 96, 208),
+                      (96, 184, 128), (224, 184, 56), (224, 96, 144))
+
+
+def _phasePen(index):
+    """The RGB a signal's markers carry, by its place in the cut's signals:
+    stable, so one signal wears one colour in the figure and in the report,
+    whichever of the cut's signals it is."""
+    return _PHASE_MARKER_PENS[index % len(_PHASE_MARKER_PENS)]
+
+
 class AnalysisOps:
     """The physics: events, spectra, cuts and campaigns, with their reports."""
 
@@ -131,26 +148,59 @@ class AnalysisOps:
                                                        block)
         return answer
 
-    def clear_event_marks(self, figure_key):
-        """The event marks off a curve figure, one the detect_events put there.
+    def clear_event_marks(self, figure_key, signal=None):
+        """The marks off a curve figure: the event marks detect_events put
+        there, or the phase markers find_plasma_phases did.
 
-        Safe to call when the figure holds no marks: it answers the number
-        it took off, which is zero in that case. A figure that is not in the
-        session is refused the way the rest of the window gestures refuse.
+        Without `signal` every mark on the figure goes. With it, only the
+        markers of the phase markers' signal the cut marked -- the current's,
+        and not the auxiliary's, when that is what was asked -- and the rest
+        stay. A signal the figure never marked is refused by name, and
+        leaving the signal out is the take-every mark off. Safe to call when
+        the figure holds no such marks: it answers the number it took off,
+        zero in that case. A figure that is not in the session is refused the
+        way the rest of the window gestures refuse.
         """
         record, frame = self._windowForKey(figure_key)
-        markers = list(getattr(frame, '_eventMarkers', None) or [])
         plot = getattr(frame, 'pgPlotWidget', None)
-        if plot is not None:
-            for line in markers:
-                try:
-                    plot.removeItem(line)
-                except Exception:
-                    pass
-        frame._eventMarkers = []
+        if signal is not None:
+            by_signal = getattr(frame, '_phaseMarkersBySignal', None)
+            if not isinstance(by_signal, dict) or str(signal) not in by_signal:
+                known = ', '.join(by_signal) if isinstance(by_signal, dict) \
+                    else 'none'
+                raise ValueError(
+                    'The figure holds no phase markers for the signal "%s": '
+                    'the signals it marked are %s -- name one of them, or '
+                    'leave the signal out to take every mark off.'
+                    % (signal, known))
+            markers = list(by_signal[str(signal)]['lines'])
+            if plot is not None:
+                for line in markers:
+                    try:
+                        plot.removeItem(line)
+                    except Exception:
+                        pass
+            del by_signal[str(signal)]
+            frame._eventMarkers = [
+                line for line in getattr(frame, '_eventMarkers', None) or []
+                if line not in markers]
+        else:
+            markers = list(getattr(frame, '_eventMarkers', None) or [])
+            if plot is not None:
+                for line in markers:
+                    try:
+                        plot.removeItem(line)
+                    except Exception:
+                        pass
+            frame._eventMarkers = []
+            by_signal = getattr(frame, '_phaseMarkersBySignal', None)
+            if isinstance(by_signal, dict):
+                by_signal.clear()
         self._logFor(record.cases,
-                     'clear_event_marks: %d mark(s) off %s.'
-                     % (len(markers), figure_key))
+                     'clear_event_marks: %d mark(s) off %s%s.'
+                     % (len(markers), figure_key,
+                        ' (the "%s" signal)' % signal
+                        if signal is not None else ''))
         return {'figure': figure_key, 'cleared': len(markers)}
 
     # ------------------------------------------------------------------ phases
@@ -187,19 +237,26 @@ class AnalysisOps:
                 % path)
         return list(x), list(y)
 
-    def _addPhaseMarkers(self, frame, figure_key, plateaus):
-        """The plateau boundaries on a curve figure: one vertical per edge.
+    def _addPhaseMarkers(self, frame, figure_key, signals, signal=None):
+        """The plateau boundaries on a curve figure, each worn by the signal
+        it came from.
 
-        A boundary is the start or the end of a reported plateau -- what the
-        answer says, so a mark and the text agree. It is read from the
-        plateaus and not from the merged segments, because the segment merge
-        swallows a sliver at the head of the shot into the first plateau and
-        would drop that plateau's start (the shot's first steady state is the
-        one a physicist most wants marked). A pyqtgraph InfiniteLine on the
-        abscissa the curve runs along, the way an event mark sits. The set is
-        held on the frame so clear_event_marks can take the marks off, and the
-        count is capped the way events are, a wall of lines being the report's
-        shape."""
+        `signals` is the cut's per-signal plateaus -- the list the pure layer
+        answers, `[{name, role, plateaus}]` -- so a boundary is drawn in its
+        signal's colour: the current's plateaus one pen, the auxiliary's
+        another, and a mark and the text agree, because the text groups the
+        plateaus by the same signal. A boundary is the start or the end of a
+        plateau, read from the plateaus and not the merged segments, because
+        the merge swallows the head sliver into the first plateau and would
+        drop its start (the shot's first steady state is the one a physicist
+        most wants marked). `signal` limits the marks to the one of `signals`
+        it names, so the current's curve carries the current's plateaus and
+        not the auxiliary's; a path it is not is refused by name. A pyqtgraph
+        InfiniteLine on the abscissa the curve runs along, the way an event
+        mark sits. The marks are held on the frame -- the flat set, and by
+        signal -- so clear_event_marks can take them off, one signal or all,
+        and the count is capped the way events are, a wall of lines being the
+        report's shape."""
         import pyqtgraph as pg
 
         plot = getattr(frame, 'pgPlotWidget', None)
@@ -208,32 +265,65 @@ class AnalysisOps:
                 'The window "%s" is not a curve figure: a boundary sits on '
                 'the axis a curve was drawn along, so name the figure a '
                 'curve was drawn in.' % figure_key)
-        edges = sorted({round(float(p['t0']), 9) for p in plateaus} |
-                       {round(float(p['t1']), 9) for p in plateaus})
-        if not edges:
-            return 0
-        if len(edges) > EVENT_MARKER_CAP:
+        if not isinstance(signals, (list, tuple)) or not signals:
             raise ValueError(
-                'The cut holds %d plateau boundary(ies): a figure carries at '
-                'most %d marks, and past that the lines are a wall -- the '
-                'report is the shape that many want.'
-                % (len(edges), EVENT_MARKER_CAP))
-        pen = pg.mkPen((42, 112, 122), width=2)
-        markers = []
-        for t in edges:
-            line = pg.InfiniteLine(pos=float(t), angle=90, pen=pen,
-                                   movable=False)
-            plot.addItem(line)
-            markers.append(line)
-        frame._eventMarkers = markers
-        return len(markers)
+                'The cut holds no signal to mark: the cut is built on the '
+                'signals it answers, and none of them was given.')
+        if signal is not None:
+            names = [s['name'] for s in signals]
+            if str(signal) not in names:
+                raise ValueError(
+                    'The signal "%s" is not one the cut is built on: its '
+                    'signals are %s -- name one of them, and only its '
+                    'plateaus are marked.' % (signal, ', '.join(names)))
+
+        # plan each signal to mark: its edges (the plateau starts and ends)
+        # and the pen it wears, stable by its place in the cut -- so a signal
+        # is one colour in the figure and in the report, filtered or not
+        plan = []
+        for index, sig in enumerate(signals):
+            name = sig['name']
+            if signal is not None and name != str(signal):
+                continue
+            edges = sorted({round(float(p['t0']), 9)
+                            for p in sig['plateaus']} |
+                           {round(float(p['t1']), 9)
+                            for p in sig['plateaus']})
+            if not edges:
+                continue
+            plan.append((name, sig.get('role'),
+                         _phasePen(index), edges))
+        total = sum(len(edges) for _, _, _, edges in plan)
+        if total > EVENT_MARKER_CAP:
+            raise ValueError(
+                'The cut holds %d plateau boundary(ies) on %d signal(s): a '
+                'figure carries at most %d marks, and past that the lines '
+                'are a wall -- the report is the shape that many want.'
+                % (total, len(plan), EVENT_MARKER_CAP))
+        if not plan:
+            return 0
+        by_signal = {}
+        drawn = []
+        for name, role, rgb, edges in plan:
+            pen = pg.mkPen(rgb, width=2)
+            lines = []
+            for t in edges:
+                line = pg.InfiniteLine(pos=float(t), angle=90, pen=pen,
+                                       movable=False)
+                plot.addItem(line)
+                lines.append(line)
+            drawn.extend(lines)
+            by_signal[name] = {'role': role, 'pen': rgb, 'lines': lines}
+        frame._eventMarkers = drawn
+        frame._phaseMarkersBySignal = by_signal
+        return len(drawn)
 
     def find_plasma_phases(self, uri, signals, disruption_time=None,
                            power_on=None, flat_top_fraction=0.8,
                            disruption_floor=0.2, step_fraction=0.25,
                            error_plateau=0.05, min_plateau=None,
                            dist_plateau=None, along=None, indices=None,
-                           figure_key=None, name=None):
+                           signal=None, figure_key=None, name=None):
         """Cut a shot into its physical phases, from the plateaus of its signals.
 
         `signals` is the explicit list of IMAS leaves the shot is cut on -- the
@@ -259,10 +349,16 @@ class AnalysisOps:
         When `figure_key` names a curve figure the plateau boundaries -- the
         start and the end of every reported plateau, the shot's first plateau
         included -- are marked on it (capped, clear_event_marks takes them
-        off); when `name` is given
-        the cut is also written as a self-contained HTML page in
+        off), each in the colour of the signal it came from, so the current's
+        plateaus are told apart from the auxiliary's on the same figure;
+        `signal` limits the marks to the one of `signals` it names, so the
+        current's curve carries the current's plateaus and not the
+        auxiliary's, and a path it is not is refused by name. When `name` is
+        given the cut is also written as a self-contained HTML page in
         `~/.imasviz/reports`. The answer is the `segments` in time order, the
-        per-signal `plateaus`, and the shot `window`.
+        per-signal `plateaus`, the shot `window`, and -- when a figure is
+        named -- the `markers` laid on it and the `marker_signals` they came
+        from.
         """
         from imasviz.VizAnalysis.phases import segment_phases
 
@@ -271,6 +367,11 @@ class AnalysisOps:
                 '`signals` is the explicit list of IMAS leaves the shot is '
                 'cut on -- the current, the auxiliary sources, W_MHD -- and '
                 'none was named.')
+        if signal is not None and figure_key is None:
+            raise ValueError(
+                'The signal "%s" limits the marks to one signal, and the '
+                'marks sit on a figure: name the figure with `figure_key`, '
+                'and the signal it is cut on among `signals`.' % signal)
         reads = []
         for path in signals:
             x, y = self._readPhaseSignal(uri, str(path), along, indices)
@@ -301,10 +402,15 @@ class AnalysisOps:
             # the marks are the reported plateaus' edges, not the merged
             # segments' -- the segment merge swallows the head sliver into the
             # first plateau and would drop that plateau's start, so the mark
-            # would not agree with the text
-            plateaus = [p for s in block['signals'] for p in s['plateaus']]
+            # would not agree with the text -- and each is drawn in the
+            # colour of the signal it came from, so the current's plateaus
+            # are told apart from the auxiliary's on the same figure
             answer['markers'] = self._addPhaseMarkers(frame, figure_key,
-                                                       plateaus)
+                                                       block['signals'],
+                                                       signal=signal)
+            marked = getattr(frame, '_phaseMarkersBySignal', None)
+            answer['marker_signals'] = \
+                list(marked) if isinstance(marked, dict) else []
         if name is not None:
             image = None
             if figure_key is not None:
