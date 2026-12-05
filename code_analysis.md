@@ -247,3 +247,69 @@ Soit 3 826 tok/s. C'est `_CONTEXT_RESULT_CHARS` (16 Ko, chantier R1) qui fixe ce
 plafond : avant R1, `search_nodes` à son `limit=200` posait 60 126 car. dans le
 tour suivant. R1 était donc un gain réel ; **sa borne est maintenant le poste
 dominant du coût par tour.**
+
+### 6.4 « Nommer le mot que l'appel a oublié » — clos, le refus le nomme déjà
+
+**Statut :** clos par la mesure, 2026-12-05. Aucune modification de code.
+
+Le chantier partait d'un recensement — « 6 mots sur 46 appels » — disant que le
+modèle produit des appels incomplets parce qu'on ne lui dit pas quel mot
+fournir, et proposant de le mettre dans les descriptions des outils. Deux
+obstacles indépendants, et le second est le décisif.
+
+**Le refus nomme déjà l'action et le mot, dans les deux familles.** Mesuré le
+2026-12-05 sur `tools.py` (aucune pile de modules nécessaire : le module
+n'importe que son voisin `tools_tables.py`).
+
+*Mot manquant* — `missingParameterRefusal` (`tools.py:1876`) porte les trois
+éléments : l'appel tel que le modèle peut le taper, le mot qui manque, et la
+spelling complète à répondre.
+
+```
+describe_ids   -> inspect_tree(action="ids") needs ids_name, and the call
+                   left it out: answer with inspect_tree(action="ids", uri,
+                   ids_name).
+list_quantities-> inspect_tree(action="quantities") needs ids_name, …
+load_ids       -> manage_idss(action="load") needs ids_name, …
+list_plugins   -> plugin(action="list") needs ids_name, …
+```
+
+Les quatre gestes qui portent `ids_name` répondent tous ainsi ; aucun ne dit
+« a required parameter is missing ».
+
+*Un mot qui appartient à une autre action du même groupe* — le refus va plus
+loin encore : `unknownParameterRefusal` (`tools.py:1659`) nomme ce que l'appel
+prend **et** quelles actions tiennent le mot égaré.
+
+```
+"ids_name" is not a parameter of the inspect_tree(action="node") call: it
+takes path, uri. … "ids_name" is a parameter of inspect_tree(action="search"),
+inspect_tree(action="ids"), inspect_tree(action="quantities"): ask one of
+those if that is the gesture you mean.
+```
+
+Il n'y a donc pas de trou à combler côté texte. Et c'est exactement le travail
+que **T7-bis a fait dans l'autre sens** : elle a *retiré* de ce genre de prose
+des descriptions (`OWN_WORD_CAP = 25`, `SHARED_WORD_CAP = 15`). Remettre le mot
+dans chaque description de la famille défait une passe mesurée pour invoquer un
+refus qui dit déjà son motif.
+
+**Le recensement 6/46 n'est pas reproductible.** Aucun corpus de refus sur
+disque, et la transcript tronque le texte au niveau de la source. Sans savoir
+sur quels 46 appels le chiffre porte, on ne peut pas savoir quels 6 mots il
+compte — donc pas de changement de texte adossé à une mesure. C'est ce qui a
+fermé le chantier, pas le coût.
+
+**Le coût, mesuré quand même, ne serait pas l'obstacle.** `ids_name` est porté
+par **3 offres sur 25** (`inspect_tree`, `manage_idss`, `plugin`), à 128 car.
+chacune soit **384 car./tour** — contre 16 offres pour `uri`. Sa note vient de
+`SHARED_NOTES`, une seule phrase de 12 mots sur un cap de 15 :
+`'the IDS the ask is about, by its root name (equilibrium, magnetics)'`. La
+place est déjà prise par la bonne phrase.
+
+**La portée honnête, si le sujet revient :** d'abord rendre le recensement
+reproductible — épingler dans un test les appels mal formés qu'un modèle
+produit réellement (depuis les transcripts du gateway), puis mesurer *sur ce
+corpus* quels mots manquent. Un chiffre sans corpus n'est pas exploitable. Et
+avant, réparer `test_176`, qui est rouge sur les caps de notes que ce chantier
+voudrait consommer : les paramètres de corrélation dépassent le cap de 25 mots.
