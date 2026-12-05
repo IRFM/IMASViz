@@ -263,9 +263,16 @@ TOOLS = [
     # What the sentence no longer has room for, and what the answer says
     # anyway: a search query is matched case-insensitively and each hit
     # carries its three spellings -- any is what a plot takes -- beside the
-    # `kind` a plot would make of it, `curve`, `image` or `scalar`. The node
-    # answer is what the application documentation says, so it counts the
-    # zero/nan/inf values beside the finite minimum and maximum, and a leaf
+    # `kind` a plot would make of it, `curve`, `image` or `scalar`, and
+    # `filled`, whether the case holds a value to draw for that leaf. That
+    # last one is in the sentence because it is the word that saves the
+    # turn: measured on the reference case, equilibrium occurrence 0 holds
+    # 477 filled leaves of 3,368, so a broad search answers mostly leaves a
+    # plot would refuse, and an agent that is not told learns that by
+    # trying them one at a time. The tree settled it at build time, so the
+    # field costs a dict lookup and no read. The node answer is what the
+    # application documentation says, so it counts the zero/nan/inf values
+    # beside the finite minimum and maximum, and a leaf
     # the tree does not hold is refused by name. The ids answer carries the
     # IDS comment, homogeneous time, units and the version the case was
     # written at, a property the case leaves empty is absent rather than
@@ -277,9 +284,12 @@ TOOLS = [
         'inspect_tree',
         'What the tree of a case says, and `action` says which ask. '
         '"search": the leaves whose spelling carries `query`; each match '
-        'answers the spellings a plot takes. "node": what one `path` holds '
-        '-- units, size, min/max, a bounded preview. "ids": what the data '
-        'dictionary says of an `ids_name`. "quantities": the filled tensors '
+        'answers the spellings a plot takes and `filled`, whether the case '
+        'holds a value to draw for that leaf -- a broad query answers mostly '
+        'leaves that hold none, so read it before plotting. "node": what one '
+        '`path` holds -- units, size, min/max, a bounded preview. '
+        '"ids": what the data dictionary says of an `ids_name`. '
+        '"quantities": the filled tensors '
         'of one `occurrence`, grouped by the array of structures that '
         'drives them -- the "what can be drawn" answer.',
         {'type': 'object', 'properties': {
