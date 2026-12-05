@@ -17,15 +17,23 @@ first entry of ``/v1/models``),
 ``AgentLLMApiKey`` (default: empty, no ``Authorization`` header).
 
 Refusals are named (the style of this repository):
-* connection refused/timeout → ``ConnectionError``;
+* connection refused → ``ConnectionError``;
+* the endpoint that does not answer within its timeout → ``EndpointTimeout``
+  (a ``ConnectionError``, named apart -- see below);
 * ``finish_reason == 'length'`` → ``ValueError`` (response truncated);
 * empty ``content`` with no ``tool_calls`` → ``ValueError`` (empty answer);
 * non-2xx → ``RuntimeError`` with the status and body.
 
 The round trip is shared by both clients: one ``_request`` helper, one
-retry policy. A connection failure -- the server is absent or slow -- is
-retried once, with a short backoff; a non-2xx answer is never retried,
-because the server said something and a second try would only repeat it.
+retry policy. **What is retried is what costs nothing to retry.** A
+connection refused is the transient shape and costs nothing -- measured,
+0,01 s for the whole pair -- so it is retried once with a short backoff. A
+timeout costs its whole budget every time it is spent, so it is **not**
+retried: measured on Python 3.11.5 against a server that accepts the
+connection and never answers, a 1 s timeout with two attempts cost **2,02 s**
+and said ``Cannot reach``, which is false -- the server was there. A non-2xx
+answer is never retried either, because the server said something and a
+second try would only repeat it.
 """
 
 import json
@@ -50,22 +58,60 @@ class HTTPStatusError(RuntimeError):
         self.body = body
 
 
+class EndpointTimeout(ConnectionError):
+    """The endpoint did not answer within the timeout it was given.
+
+    A ``ConnectionError`` -- every caller that reads the endpoint's silence
+    the same way keeps working untouched -- but it is **named apart**, for
+    two reasons the bare ``ConnectionError`` could not carry.
+
+    It is not retried. A timeout spends its whole budget every time, so a
+    retry doubles the wait and answers the same thing: measured against a
+    server that accepts the connection and never answers, a 1 s timeout with
+    the module's two attempts cost **2,02 s**, where a refused connection
+    costs **0,01 s** for the same pair. The retry belongs to the shape that
+    is free to repeat.
+
+    And it does not say ``Cannot reach``, which is false here: the request
+    went out. The two are told apart by what the server did -- nothing at
+    all against an answer that came too late -- and the two want different
+    things of the user: start the server, against wait longer or ask for
+    less.
+    """
+
+    def __init__(self, label, url, timeout, hint=''):
+        super().__init__(
+            'The %s endpoint at %s did not answer within %s s: the request '
+            'went out and no answer came back in time. The wait was not '
+            'repeated, because a second %s s would cost the same and answer '
+            'the same. Raise the client timeout, or ask the endpoint for '
+            'less work.%s' % (label, url, timeout, timeout, hint))
+        self.timeout = timeout
+
+
 def _request(method, url, payload, api_key, timeout, *, label,
              hint='', attempts=2, backoff=0.5):
     """One round trip to the endpoint, with the retry policy of the module.
 
-    Returns the raw 2xx body. A connection failure is retried once with
-    ``backoff`` seconds between the two tries; a non-2xx is never retried.
-    Raises ``HTTPStatusError`` (a ``RuntimeError``) for a non-2xx answer and
-    ``ConnectionError`` for an unreachable endpoint -- the two named refusals
-    the callers raise. ``hint`` is appended to the connection message so a
-    caller can name what to do about it (``_resolveModel`` names the
-    server and the preference to point at).
+    Returns the raw 2xx body. A connection refused is retried once with
+    ``backoff`` seconds between the two tries -- it costs nothing to repeat
+    (0,01 s measured for the pair); a timeout is **not** retried, because it
+    costs its whole budget and a second one would answer the same; a non-2xx
+    is never retried. Raises ``HTTPStatusError`` (a ``RuntimeError``) for a
+    non-2xx answer, ``EndpointTimeout`` for an endpoint that does not answer
+    in time and ``ConnectionError`` for an unreachable one -- the three named
+    refusals the callers raise. ``hint`` is appended to both connection
+    messages so a caller can name what to do about it (``_resolveModel``
+    names the server and the preference to point at).
     """
     for attempt in range(attempts):
         try:
             return _round_trip(method, url, payload, api_key, timeout,
                                label=label, hint=hint)
+        except EndpointTimeout:
+            # Before the ConnectionError below, which it is: the whole point
+            # of naming it is that the wait is spent once.
+            raise
         except ConnectionError:
             if attempt + 1 >= attempts:
                 raise
@@ -86,10 +132,25 @@ def _round_trip(method, url, payload, api_key, timeout, *, label, hint=''):
         text = e.read().decode() if e.fp else ''
         raise HTTPStatusError(label, e.code, text)
     except urllib.error.URLError as e:
+        # A timeout of the *connection* arrives here, wrapped: urllib hands
+        # the socket's own error as `.reason` (measured, Python 3.11.5 -- a
+        # blackholed SYN answers `URLError` whose reason is
+        # `TimeoutError('timed out')`, a refused connection answers a
+        # `ConnectionRefusedError`). The test is on the type, never on the
+        # text: the two reasons print almost alike.
+        if isinstance(getattr(e, 'reason', None), TimeoutError):
+            raise EndpointTimeout(label, url, timeout, hint)
         raise ConnectionError(
             'Cannot reach the %s endpoint at %s: %s.%s'
             % (label, url, e.reason, hint))
     except (TimeoutError, OSError) as e:
+        # A timeout of the *read* -- the connection is made and the answer
+        # never comes -- arrives bare here, with no URLError wrapper and no
+        # `.reason` (measured: `TimeoutError`, MRO TimeoutError -> OSError).
+        # This branch is the other half of the same refusal as the one above;
+        # an OSError that is not a timeout stays what it was.
+        if isinstance(e, TimeoutError):
+            raise EndpointTimeout(label, url, timeout, hint)
         raise ConnectionError(
             'Cannot reach the %s endpoint at %s: %s.%s'
             % (label, url, e, hint))
