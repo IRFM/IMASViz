@@ -357,7 +357,14 @@ the same descriptions. The tools, in the order the faces group them:
        the signals the tree holds for each occurrence -- the ones the
        tree carries as available (the same test its own colouring
        applies), a 0-D scalar held by the dynamic array among them
-       (``global_quantities.ip`` on the reference case). A scope asked
+       (``global_quantities.ip`` on the reference case). Under each
+       quantity, and beside each listed signal, what the data dictionary
+       says it is: its documentation, its units, and -- only where the
+       dictionary names one -- its lifecycle status (``obsolescent``,
+       ``alpha``), the same three words the *Node Documentation* panel
+       shows when the tree is clicked. A dictionary that says nothing
+       about a quantity leaves nothing printed: a blank is not the page
+       claiming the quantity is undocumented. A scope asked
        without the subject it needs (a ``figure_key`` for ``plot``, a
        ``uri`` for the two others) is refused by naming what the call is
        missing.

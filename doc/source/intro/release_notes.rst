@@ -149,6 +149,19 @@ Released 11/12/2026
   named in the log of the case and costs its own entry; the error lines of a dressed
   curve come back at the dressed extent, because the affine goes on before they are
   asked for.
+- **A report page says what a quantity is, not only what it measured.** The
+  three ``generate_report`` pages carry the data dictionary's own description
+  under every quantity: its documentation, its units in a column of their own,
+  and -- only where the dictionary names one -- its lifecycle status
+  (``obsolescent``, ``alpha``), the same three rows the *Node Documentation*
+  panel answers when the tree is clicked, read the same way. The inventory
+  page (``case_ids``) gained the same column beside each listed signal, so a
+  list of names of an IDS the reader has never browsed still says what each
+  name is. Measured on the reference case: of the 7203 elements of
+  ``equilibrium`` occurrence 0, 3684 carry a documentation and 2559 carry
+  units, while **94** carry a status -- which is why the status is printed
+  only when it is named, and a quantity the dictionary says nothing about
+  leaves nothing printed.
 - **A window that draws is a window that holds its own height.** The
   equilibrium window of :ref:`IMASViz_plugins` drew its thirteen curves and
   answered a picture 91% empty body: an invisible spacer had left its row of

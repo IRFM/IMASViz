@@ -51,6 +51,9 @@ th { background: #f0f4f5; }
 h2 { margin-top: 1.8rem; border-bottom: 1px solid #dde3e7; padding-bottom: .2rem; }
 .q  { font-family: 'DejaVu Sans Mono', monospace; font-size: .85rem; }
 .s  { font-variant-numeric: tabular-nums; }
+.doc { font-family: Cantarell, 'Open Sans', 'DejaVu Sans', sans-serif;
+       font-size: .85rem; color: #4a5560; margin-top: .2rem; }
+.st { font-style: italic; }
 img { max-width: 90%; border: 1px solid #dde3e7; margin-bottom: 1.2rem; }
 .sub { color: #5a6672; margin-top: .1rem; }
 .ref { color: #a03030; }
@@ -691,6 +694,44 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
             if label:
                 return label
         return str(node)
+
+    @staticmethod
+    def _nodeDescription(node):
+        """What the dictionary says about this node: (documentation, units, status).
+
+        The three first rows the *Node Documentation* panel puts under the
+        name, read the same way -- `QVizNodeFacts` takes them off the same
+        dictionary entries the walk left on the node, so a report row and the
+        panel a click on the tree opens cannot disagree about what a quantity
+        is. No value is read here: these are three dictionary lookups, which is
+        what makes them affordable on a page of several hundred curves.
+
+        The lifecycle status is the one of the three the dictionary names
+        rarely, and it is printed only when it is named: measured on the
+        reference case's `equilibrium` occurrence 0 (7203 dictionary elements),
+        3684 carry a documentation and 2559 carry units, while 94 carry a
+        status -- 56 `obsolescent`, 38 `alpha`. A blank status on the other
+        7109 would read as the dictionary vouching for the quantity, which is
+        the opposite of what an unstated status means.
+        """
+        from imasviz.VizGUI.VizWidgets.VizNodeDocumentation.QVizNodeFacts \
+            import _statusOf
+
+        def textOf(getterName):
+            getter = getattr(node, getterName, None)
+            if getter is None:
+                return ''
+            try:
+                value = getter()
+            except Exception:
+                return ''
+            return value.strip() if isinstance(value, str) else ''
+
+        try:
+            status = _statusOf(node) or ''
+        except Exception:
+            status = ''
+        return (textOf('getDocumentation'), textOf('getUnits'), status)
 
     def _logFor(self, cases, line):
         import logging

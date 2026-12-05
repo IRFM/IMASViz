@@ -421,11 +421,13 @@ class WindowOps:
         """A window of curves as a self-contained HTML report.
 
         The image of the window, and one row per trace it drew: the
-        quantity, the number of samples, the finite minimum and maximum,
-        and the counts of the entries that are not numbers. The file
-        lands in `~/.imasviz/reports/` under the guard the
-        configurations have, and a window that draws no curve it could
-        stat is refused by name.
+        quantity, what the dictionary says it is (its documentation, its
+        units, and its lifecycle status when the dictionary names one --
+        the same three rows the *Node Documentation* panel answers), the
+        number of samples, the finite minimum and maximum, and the counts
+        of the entries that are not numbers. The file lands in
+        `~/.imasviz/reports/` under the guard the configurations have, and
+        a window that draws no curve it could stat is refused by name.
         """
         record, frame = self._windowForKey(figure_key)
         rows = []
@@ -436,7 +438,8 @@ class WindowOps:
                 if stats['n'] == 0:
                     refused += 1
                     continue
-                rows.append(((self._nodeLabel(node), rank, source), stats))
+                rows.append((self._nodeLabel(node), stats,
+                             self._nodeDescription(node)))
         if not rows:
             raise ValueError(
                 'The window "%s" (%s) holds %d trace(s), none of which '
@@ -463,12 +466,14 @@ class WindowOps:
 
         One row per curve the loaded tree holds -- a non-empty,
         multi-dimensional number (the arrays whose leaves read): with the
-        statistics of each, in tree order. A 0-D scalar is a single point
-        -- the domain of `describe_node` -- and an empty array has no
-        sample to stat, so neither is a curve here. The curves are as many
-        as the loads are: an IDS not yet loaded is not a curve, so the
-        report says how many curves it answered, and `list_idss` names
-        what the case still holds.
+        statistics of each and what the dictionary says the quantity is
+        (its documentation, its units, and its lifecycle status when the
+        dictionary names one), in tree order. A 0-D scalar is a single
+        point -- the domain of `describe_node` -- and an empty array has
+        no sample to stat, so neither is a curve here. The curves are as
+        many as the loads are: an IDS not yet loaded is not a curve, so
+        the report says how many curves it answered, and `list_idss`
+        names what the case still holds.
         """
         view = self._viewForUri(uri)
         import numpy as np
@@ -499,7 +504,8 @@ class WindowOps:
             stats = self.curveStats((array, array))
             if stats['n'] == 0:
                 continue
-            rows.append(((self._nodeLabel(node),), stats))
+            rows.append((self._nodeLabel(node), stats,
+                         self._nodeDescription(node)))
         if not rows:
             raise ValueError(
                 'The tree of %s holds no curve: load the IDSs it holds '
@@ -543,7 +549,9 @@ class WindowOps:
           is in the section and what is not blue is named out; a 0-D
           scalar held by the dynamic array (``global_quantities.ip`` on
           the reference case) is a signal the draw runs along the case's
-          clock, and it is listed with the scalar type the tree reads it.
+          clock, and it is listed with the scalar type the tree reads it,
+          beside what the dictionary says it is -- its documentation, its
+          units, and its lifecycle status when the dictionary names one.
 
         A case that holds no data at all is refused by name, the way
         ``case_report`` refuses a loaded tree with no curve: a page whose
@@ -708,6 +716,11 @@ class WindowOps:
         and the arrays-only reads of a report miss it) -- and it is
         listed with the scalar type it has, rather than dropped as if the
         case did not hold it.
+
+        Each entry also carries what the dictionary says the quantity is --
+        its documentation, its units and its lifecycle status when the
+        dictionary names one -- read the same way the two statistical
+        reports read it, so the three pages describe a leaf the same words.
         """
         found = []
         for node in view.signalsList:
@@ -723,11 +736,14 @@ class WindowOps:
                     continue
             except Exception:
                 continue
+            documentation, units, status = self._nodeDescription(node)
             found.append({
                 'data_name': node.getDataName()
                 or node.getPath() or node.getName() or str(node),
                 'data_type': node.getDataType() or '',
-                'units': node.getUnits() or '',
+                'units': units,
+                'documentation': documentation,
+                'status': status,
             })
         return found
 
@@ -795,14 +811,16 @@ class WindowOps:
                 parts.append('<table>')
                 parts.append(
                     '<tr><th>signal</th><th>data type</th><th>units</th>'
-                    '</tr>')
+                    '<th>documentation</th></tr>')
                 for signal in section['signals']:
                     parts.append(
                         '<tr><td class="q">%s</td><td>%s</td><td>%s</td>'
-                        '</tr>' % (
+                        '<td>%s</td></tr>' % (
                             html.escape(signal['data_name']),
                             html.escape(signal['data_type']),
-                            html.escape(signal['units'])))
+                            html.escape(signal['units']),
+                            self._descriptionHtml(signal['documentation'],
+                                                 signal['status'])))
                 parts.append('</table>')
         parts.append('</body></html>')
         try:
@@ -812,9 +830,38 @@ class WindowOps:
             raise ValueError('The report could not be written to %s: %s'
                              % (path, error))
 
+    @staticmethod
+    def _descriptionHtml(documentation, status):
+        """The two words the dictionary says about a quantity, as HTML.
+
+        The documentation as it is spelled in the data dictionary, and --
+        only when the dictionary names one -- the lifecycle status in
+        italics, because ``obsolescent`` and ``alpha`` are a note about the
+        name, not a measurement. Nothing is said when the dictionary says
+        nothing: an empty return is not a claim that a quantity is
+        undocumented, and the caller prints neither the wrapper nor a dash.
+        """
+        import html
+
+        words = []
+        if documentation:
+            words.append(html.escape(documentation))
+        if status:
+            words.append('<span class="st">%s</span>' % html.escape(status))
+        return ' '.join(words)
+
     def _writeReport(self, path, title, sub, image, rows):
         """The self-contained page the report is: one table, its own
-        little style, the image when there is one, and nothing to fetch."""
+        little style, the image when there is one, and nothing to fetch.
+
+        A row is ``(quantity, stats, (documentation, units, status))``, and
+        the quantity cell carries what the dictionary says about the
+        quantity under its path -- the wording ``_descriptionHtml`` owns,
+        the same wording the ``case_ids_report`` signal table puts in a
+        column of its own. It sits under the path here rather than in a
+        column because the sentence is long and a column of it would push
+        the eleven numbers the reader came for off the page.
+        """
         import base64
         import html
         import time
@@ -835,17 +882,22 @@ class WindowOps:
                     html.escape(title),
                     base64.b64encode(image).decode('ascii')))
         parts.append('<table>')
-        parts.append('<tr><th>quantity</th><th>n</th><th>x&nbsp;min</th>'
+        parts.append('<tr><th>quantity</th><th>units</th><th>n</th>'
+                     '<th>x&nbsp;min</th>'
                      '<th>x&nbsp;max</th><th>min</th><th>max</th><th>mean</th>'
                      '<th>std</th><th>nan</th><th>inf</th></tr>')
-        for label, stats in rows:
-            quantity = label[0]
+        for quantity, stats, description in rows:
+            documentation, units, status = description
+            words = self._descriptionHtml(documentation, status)
+            note = '<div class="doc">%s</div>' % words if words else ''
             parts.append(
-                '<tr><td class="q">%s</td><td class="s">%s</td><td class="s">%s</td>'
+                '<tr><td class="q">%s%s</td><td class="s">%s</td>'
+                '<td class="s">%s</td><td class="s">%s</td>'
                 '<td class="s">%s</td><td class="s">%s</td><td class="s">%s</td>'
                 '<td class="s">%s</td><td class="s">%s</td><td class="s">%s</td>'
                 '<td class="s">%s</td></tr>' % (
-                    html.escape(quantity),
+                    html.escape(quantity), note,
+                    html.escape(units),
                     stats['n'],
                     self._num(stats['x0']), self._num(stats['x1']),
                     self._num(stats['min']), self._num(stats['max']),

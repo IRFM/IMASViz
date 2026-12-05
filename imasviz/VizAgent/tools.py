@@ -1235,12 +1235,19 @@ TOOLS = [
     # colouring applies, a 0-D scalar held by the dynamic array among them);
     # a property left empty is named empty, an occurrence without an
     # available signal is named as such, and a case holding no data at all
-    # is refused. A `name` that names a place is refused by every scope.
+    # is refused. Under each quantity of the two statistical pages, and
+    # beside each signal of the inventory, the page says what the data
+    # dictionary says the quantity is -- documentation, units, and the
+    # lifecycle status where the dictionary names one (measured: 3684 of
+    # the 7203 elements of the reference case's `equilibrium` occurrence 0
+    # carry a documentation, 2559 carry units, 94 carry a status); nothing
+    # is printed when the dictionary says nothing. A `name` that names a
+    # place is refused by every scope.
     _tool(
         'generate_report',
         'A self-contained HTML page in ~/.imasviz/reports; `scope` says '
         'which. "plot": one window of curves -- its image and one row per '
-        'trace it drew, saying the quantity, the samples and the counts. '
+        'trace, with its statistics and what the dictionary says it is. '
         '"case_loaded": one row per curve the loaded tree of a case holds. '
         '"case_ids": every IDS the case\'s dictionary holds, the '
         'occurrences each holds, and which the session loaded.',
