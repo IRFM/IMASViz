@@ -436,3 +436,106 @@ produit réellement (depuis les transcripts du gateway), puis mesurer *sur ce
 corpus* quels mots manquent. Un chiffre sans corpus n'est pas exploitable. Et
 avant, réparer `test_176`, qui est rouge sur les caps de notes que ce chantier
 voudrait consommer : les paramètres de corrélation dépassent le cap de 25 mots.
+
+### 6.6 « Le recensement des refus » — clos, le corpus existe et est épinglé
+
+**Statut :** clos, 2026-12-05. Trois fichiers de test ajoutés —
+`tests/support/refusalCensus.py` (le classifieur),
+`tests/fixtures/refusal_census_2026_11.json` (le corpus épinglé) et
+`tests/test_208_refusal_census.py` (le recensement et ses boutes) — et **aucun
+changement runtime**. C'est la suite directe de la « portée honnête » que §6.4
+nommait : rendre le recensement reproductible avant tout changement de texte.
+
+**Le corpus existe — la prémisse de §6.4 était fausse.** §6.4 avait clos sur
+« aucun corpus de refus sur disque ». Il y en a un : les **262 sessions viz_web
+de novembre 2026** (`~/.imasviz/web/shots/NNN_<date>/`), chacune avec son
+`transcript.txt` portant tous les refus que la boucle a émis — les refus de
+geste (`← geste: REFUSAL — raison`, le membre auquel l'appel s'est résolu) et
+les refus de boucle ou de garde (`REFUSAL: raison`, sans geste). §6.6 les parse,
+les classe, les sanitise — l'URI du cas et les chemins AFS, y compris la forme
+malformée sans le slash initial que le modèle réécrit, deviennent `<uri>` ; les
+chemins IMAS, les clés de figure, les noms d'axes et de paramètres, qui sont le
+vocabulaire même du recensement, restent — et les épingle dans
+`tests/fixtures/refusal_census_2026_11.json`. Le classifieur est du pur Python
+(regex et collections, ni imasviz ni Qt), et `test_208` refuse qu'un refus du
+corpus tombe en `other` : chaque forme que le modèle a réellement produite en
+novembre 2026 est nommée. La condition que §6.4 posait (« réparer `test_176` »)
+est déjà satisfaite — `3232551d` l'a réparée.
+
+**Le recensement, mesuré sur les 262 sessions** — 98 refus : 64 de geste, 34 de
+garde. Par geste :
+
+| geste | refus |
+| --- | --- |
+| `plot_one` | **35** |
+| *(garde/loop)* | 34 |
+| `open_case` | 8 |
+| `focus_window` | 8 |
+| `list_quantities` | 4 |
+| `show_window` | 4 |
+| `describe_node` | 2 |
+| `load_ids` | 2 |
+| `plot_slice` | 1 |
+
+Par catégorie :
+
+| catégorie | refus |
+| --- | --- |
+| `unfounded-list` | **33** |
+| `no-slider-for-index` | 11 |
+| `wrong-figure-key` | 11 |
+| `not-a-leaf` | 10 |
+| `case-not-found` | 8 |
+| `indices-misuse` | 6 |
+| `contradictory-parameters` | 6 |
+| `no-tree` | 4 |
+| `not-open` | 3 |
+| `wrong-axis` | 3 |
+| `max-tokens`, `invented-parameter`, `nothing-to-plot` | 1 chacun |
+
+**La table croisée geste × catégorie dit plus que les deux totaux.**
+
+* **`plot_one` porte 35 refus sur 64 (55 % des refus de geste)**, et toutes les
+  catégories où il tombe sont des erreurs d'adressage : `no-slider-for-index`
+  11 (la figure n'a pas de curseur pour l'index demandé), `not-a-leaf` 7 (un
+  chemin inventé), `indices-misuse` 6 (un membre de famille mis dans `indices`
+  au lieu de son chemin), `contradictory-parameters` 6 (`along_time`/`along`/
+  `indices` demandés avec `time`), `wrong-axis` 3, plus `invented-parameter` 1
+  et `nothing-to-plot` 1.
+* **Les 34 refus de garde sont presque tous `unfounded-list` (33)** : le modèle
+  récitait une liste de noms sans avoir appelé d'outil. Le garde fait son
+  travail — il attrape la fabrication — mais c'est la plus grande catégorie du
+  recensement.
+* **`open_case` : 8 refus, tous `case-not-found`**, et la forme récurrente est
+  l'URI mal formée, le slash initial manquant.
+* **`wrong-figure-key` : 11** (7 `focus_window` + 4 `show_window`) ;
+  **`not-a-leaf` : 10** (7 `plot_one` + 2 `describe_node` + 1 `plot_slice`).
+
+**La lecture d'ensemble.** Le mécanisme de refus fonctionne (§6.4 a clos le
+texte) : il attrape chaque erreur et la nomme. Le recensement ne dit pas qu'il
+faut changer le texte — il dit **où** le modèle se trompe. Et les deux plus
+grands amas pointent vers la même cause : `plot_one` (55 % des refus de geste,
+des erreurs d'adressage) et `unfounded-list` (97 % des gardes, des listes
+récitées de mémoire). Le modèle se trompe quand il adresse **de mémoire** au
+lieu que depuis une liste ancrée. C'est ce que visera le prochain chantier —
+pas un mot de plus dans une description, mais une liste ancrée de plus rendue au
+modèle. Le recensement est la mesure, pas la réparation : il rend reproductible
+ce que §6.4 appelait « un chiffre sans corpus n'est pas exploitable », et le
+corpus est maintenant épinglé, donc mesurable hors du home d'un utilisateur et
+hors du réseau.
+
+**Candidats de la même passe, non ouverts.** La passe d'analyse de décembre 2026
+— après la clôture de §6.4 — a nommé trois candidats, §6.5, §6.6 et §6.7 ; seul
+§6.6 est ouvert ici, d'où le saut de numérotation : §6.5 et §6.7 n'ont pas
+encore de section.
+
+* **§6.5 — `open_case` devrait rendre la liste ancrée.** `open_case`
+  (`core_cases.py:20`) répond `ids: sorted(view.IDSRoots)`, les racines
+  *déclarées* (vides comprises), alors que `list_case_idss` (action `filled`)
+  donne la liste ancrée via `QVizCaseOccurrences`. Un tracé simple coûte donc
+  deux aller-retours avant le chargement, et la liste déclarée est précisément
+  celle autour de laquelle le modèle invente. C'est le candidat que ce
+  recensement vise le plus directement (`unfounded-list` 33, plus les erreurs
+  d'adressage de `plot_one`).
+* **§6.7 — audit de latence des outils.** Le coût par tour est la queue ajoutée,
+  pas le préfixe (§6.3) ; et `load(slices="all")` vaut 26 s mesurées.
