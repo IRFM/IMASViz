@@ -110,6 +110,14 @@ class CaseOps:
         whole dynamic array -- the names of the manual's entry, not a number,
         and an index the case does not hold is refused by the load with its
         reason, which is what comes back here.
+
+        The load REPLACES the occurrence's presentation: an `all` over a
+        `first` retires the `first` view instead of leaving it on the tree
+        beside it, because the slice choice is part of a view's identity and
+        nothing else would have taken the old one down. The figures that drew
+        the retired view keep their nodes -- they are kept alive in the view's
+        `discardedViews` -- and the selection is re-pointed onto the view that
+        stays.
         """
         view = self._viewForUri(uri)
         if slices not in _SLICERS:
@@ -129,6 +137,12 @@ class CaseOps:
                         'signals': len(view.signalsList)}
         QVizLoadOccurrence(view, ids_name, occurrence,
                            sliceSelection=slicer, asynch=False).execute()
+        # This load REPLACES the occurrence's presentation, so its earlier views
+        # go. Only once the new view is on the tree: the walk logs what it met
+        # and returns without raising, so a refused load leaves the occurrence
+        # exactly as it was and there is nothing to retire.
+        if view.viewKeyFor(ids_name, occurrence, slicer) in view.occurrenceViews:
+            view.retireOtherViewsOf(ids_name, occurrence, slicer.viewLabel())
         return {'loaded': [ids_name, occurrence],
                 'already': False,
                 'signals': len(view.signalsList)}

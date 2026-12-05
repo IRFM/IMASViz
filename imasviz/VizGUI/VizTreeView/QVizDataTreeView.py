@@ -384,6 +384,52 @@ class QVizDataTreeView(QTreeWidget):
                    ', '.join(lost[:5])
                    + (' and %d more' % (len(lost) - 5) if len(lost) > 5 else '')))
 
+    def retireOtherViewsOf(self, idsName, occurrence, keepViewLabel):
+        """Retire every view of one occurrence except the one `keepViewLabel` heads.
+
+        The slice choice is part of a view's identity (`viewKeyFor`), so a load
+        that shows an occurrence another way leaves the occurrence's earlier
+        views on the tree beside the new one -- nothing took the old one down.
+        Two views of one occurrence side by side are a documented feature
+        (*Add a new view*), so this is not the tree's default; it is what a load
+        that REPLACES an occurrence's presentation asks for, and the agent's
+        `load_ids` is the one that asks. Without it an `all` load over a `first`
+        left the first slice standing twice and answered a signal count no tree
+        shows (168 160 against the 164 792 a fresh `all` gives).
+
+        Each retired root goes to `discardedViews`, kept alive for whatever
+        still holds one of its nodes -- a figure's trace reads its node again on
+        every slider move, and a node Qt has deleted answers "Internal C++
+        object already deleted" -- and out of the records this view answers
+        from, and the selection is re-pointed onto the view that stays by the
+        same `dataKey` a redraw uses.
+        """
+        retired = []
+        stale = set()
+        for key in list(self.occurrenceViews):
+            if key[0] != idsName or key[1] != int(occurrence):
+                continue
+            if key[2] == keepViewLabel:
+                continue
+            node = self.occurrenceViews.pop(key)
+            parent = node.parent()
+            if parent is not None:
+                parent.removeChild(node)
+            self.discardedViews.append(node)
+            stale |= self._nodesOf(node)
+            retired.append(key[2])
+        if not stale:
+            return retired
+        self.signalsList = [signal for signal in self.signalsList
+                            if signal not in stale]
+        self._moveSelectionOnto(stale)
+        logging.getLogger(self.uri).info(
+            'Occurrence %d of the %s IDS keeps one view now: %s retired to '
+            'make room, %d of their nodes kept readable for the figures that '
+            'drew them.'
+            % (occurrence, idsName, ', '.join(retired), len(stale)))
+        return retired
+
     def isLoadInFlight(self, idsName, occurrence):
         """Whether this view is already building this occurrence."""
         return (idsName, occurrence) in self.loadsInProgress

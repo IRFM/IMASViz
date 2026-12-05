@@ -88,7 +88,7 @@ compte du §1.*
 
 ### 6.1 Un chargement `all` par-dessus un `first` ajoute la branche au lieu de la remplacer
 
-**Statut :** ouvert, en attente de go-ahead — aucune portée retenue.
+**Statut :** closé — portée (a), 2026-12-05.
 
 `manage_idss(action="load", slices="all")` sur une occurrence **déjà** sur
 l'arbre par un chargement « first » ne remplace pas la branche : elle
@@ -138,6 +138,37 @@ chargement par défaut, puis « en fait prends tous les slices ».
 - **(b)** laisser le code tel quel et dire dans la réponse que les slices sont
   **cumulés**, plutôt que de réciter 168 160 ;
 - **(c)** épingler le défaut par un test rouge nommé, sans toucher au code.
+
+**Retenu : la portée (a), posée côté agent.** Le retrait de l'ancienne vue est
+demandé par `load_ids` (`core_cases.py`), pas par `QVizLoadOccurrence` ni par
+`showOccurrenceView` : deux vues d'une occurrence côte à côte sont la
+fonctionnalité documentée *Add a new view*, et `test_46` épingle ce
+comportement brut. Le chemin partagé — et donc cette fonctionnalité — n'est pas
+touché ; seul le geste agent, qui demande **une** présentation de l'occurrence,
+remplace. C'est aussi ce qui évitait l'écueil « orpheliner les nœuds d'une
+figure déjà tracée » : les figures restent sur leur branche retirée, qui les
+garde lisibles.
+
+Le mécanisme est `QVizDataTreeView.retireOtherViewsOf(idsName, occurrence,
+keepViewLabel)` : il retire toutes les vues de l'occurrence sauf celle que le
+chargement pose ; chaque racine retirée va à `discardedViews` (lue par ce qui
+en tient un nœud — un nœud que Qt a supprimé répond « Internal C++ object
+already deleted »), ses signaux quittent `signalsList`, et la sélection est
+re-pointée sur la vue qui reste par le même `dataKey` qu'une redessin. Le
+retrait ne court que si le chargement a bien posé sa vue : la marche loggue ce
+qu'elle a rencontré et revient sans lever, donc un chargement refusé laisse
+l'occurrence exactement où elle était.
+
+**Mesuré après le fix** (même cas, WEST 54924 run 0, `equilibrium` 0) : après
+`'first'` puis `'all'`, la réponse donne **164 792** signaux (et non 168 160),
+l'occurrence ne garde **qu'une** vue — la « all » —, la racine « first »
+retirée demeure lisible dans `discardedViews`, et une quantité sélectionnée
+depuis la branche retirée est re-pointée : toujours sélectionnée, plus le nœud
+retiré. `tests/test_206_an_all_load_over_a_first_replaces_the_view.py` épingle
+ces quatre choses par le geste agent ; mis à nu — les deux fichiers source
+remis d'origine — il échoue sur `168160 != 164792`, pour la bonne raison. Le
+voisinage reste vert par code de sortie : test_46 (brut), test_203, test_205
+et test_100.
 
 ### 6.2 Le repli d'historique réécrit la tête de la conversation
 
