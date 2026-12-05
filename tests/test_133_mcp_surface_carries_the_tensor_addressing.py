@@ -82,17 +82,31 @@ def test_the_slice_read_is_one_mode_of_the_one_drawing():
     And the slice read's own address -- the instant, the occurrence, and
     how the instant is settled between two slices -- is declared beside
     them, because a mode the schema cannot answer is a mode that runs on a
-    default nobody chose."""
-    assert list(actionsOf('plot')) == ['single', 'slice', 'selection',
-                                       'table', 'stacked'], \
-        'the drawing no longer answers the five asks: %s' \
+    default nobody chose.
+
+    The count moved from five to six, and the drift is worth naming
+    because it is what a guard that spells a list by hand costs.
+    `12ce1a07` (2026-11-28) added the `slices` mode on the field ask
+    « trace j_tor over psi at t=100, 400 and 700 s on one figure », and it
+    followed the table everywhere except here: test_185 was re-pointed at
+    the new mode, test_187 was written for it, the manual and the prose
+    followed -- and this assertion went on answering five. So the family
+    has carried six modes for however many commits that is, behind a test
+    that was red the whole time and read as though the mode were the
+    defect. The list is now the six the table spells, `plot_slices` is in
+    the "not offered under its own name" half, and `times` -- the slices
+    mode's own address, beside the `time` of the singular -- is asked of
+    the schema for the reason the docstring gives."""
+    assert list(actionsOf('plot')) == ['single', 'slice', 'slices',
+                                       'selection', 'table', 'stacked'], \
+        'the drawing no longer answers the six asks: %s' \
         % list(actionsOf('plot'))
     properties = SCHEMAS['plot']['properties']
-    for param in ('time', 'occurrence', 'interpolation'):
+    for param in ('time', 'times', 'occurrence', 'interpolation'):
         assert param in properties, \
             'the slice read is offered without %s' % param
-    for merged in ('plot_one', 'plot_slice', 'plot_selection', 'plot_table',
-                   'plot_stacked'):
+    for merged in ('plot_one', 'plot_slice', 'plot_slices',
+                   'plot_selection', 'plot_table', 'plot_stacked'):
         assert merged not in SCHEMAS, \
             '%s is offered under its own name again: the drawing is one ' \
-            'ask with five modes, on every face' % merged
+            'ask with six modes, on every face' % merged
