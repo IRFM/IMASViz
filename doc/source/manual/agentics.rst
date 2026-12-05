@@ -379,7 +379,9 @@ the same descriptions. The tools, in the order the faces group them:
        comment, an empty one, and the page has no block at all. A ``comment``
        beside an ask that writes no page is refused, the same word naming a
        field of an IDS header (``ids_properties.comment``) that the case
-       owns.
+       owns. The same three pages are asked from the screen with no prompt at
+       all: :ref:`reports` names the three lines that write them and the
+       window that reads that folder.
    * - the export
      - ``export_to_ids``
      - the opened IDSs of a case into the target case, under the data

@@ -580,6 +580,28 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
             'No window holds the key "%s" any more -- list_windows names '
             'what is open.' % key)
 
+    def figureKeyOf(self, frame):
+        """The key a window of this session answers to, asked from the frame.
+
+        The inverse of `_windowForKey`, and needed because the two faces of a
+        report ask from opposite ends: a prompt names a key and reaches the
+        frame, a click happens **on** the frame and has to name itself. The key
+        is what the page is titled by and what the *Windows* menu line points
+        at, so a gesture that skipped the lookup would write a page the user
+        cannot match to the window they clicked.
+
+        Refused for a frame the session does not hold: a window that is not in
+        the bookkeeping has no key, no case and no *Windows* menu line, and a
+        report naming a window nobody can reach is a page about a window that
+        is not there.
+        """
+        for record in self.api.openWindows():
+            if record.figureKey is not None and record.frame() is frame:
+                return record.figureKey
+        raise ValueError(
+            'That window is not one of this session\'s windows, so it has no '
+            'key to report under -- the *Windows* menu names what is open.')
+
     @staticmethod
     def curveStats(xy):
         """The statistics of one curve, as the report says them.
@@ -727,14 +749,8 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
         import os
         import time
 
-        home = os.environ.get('HOME')
-        if not home:
-            raise ValueError(
-                'No HOME in the environment: the reports folder under '
-                'it cannot be named.')
-        folder = os.path.join(home, '.imasviz', 'reports')
-        if not os.path.isdir(folder):
-            os.makedirs(folder)
+        from imasviz.VizAgent.report_document import reportFolder
+        folder = reportFolder()
         typed = (name or '').strip()
         if typed.endswith('.html'):
             typed = typed[:-5]

@@ -189,6 +189,33 @@ Released 11/12/2026
   the same words reach a page asked from the agent's window, from the MCP
   service, from ``viz_cli``, from the page or from the gateway -- and they are
   grounded on the same read the page prints.
+- **A report is asked from the screen, and not only from a prompt.** Until now a
+  page existed only on the faces that take a prompt, so a user who drew every
+  curve of a case and never typed a word to a model never learned that the same
+  session can put them on a page. Three lines ask the three ``generate_report``
+  gestures directly: :guilabel:`Report this window...` on the right click of a
+  window of curves, beside :guilabel:`Configure Plot`;
+  :menuselection:`Report --> Report the loaded tree...` and
+  :menuselection:`Report --> Report the IDSs of this case...` on the menu bar of
+  the case view -- on *that* bar, because with several cases open the view is the
+  only thing that answers which case "this" is; and :menuselection:`File -->
+  Reports...`, the pages that already exist, one line each and the newest first,
+  not hung at all while the folder is empty. A box asks a name and the words
+  about the readings, both optional. What comes back is the page a prompt would
+  write, from the same builder: measured on the reference case, the ``<table>``
+  of the page written by a click and the one written by a call on the same window
+  are the same bytes. The folder gets a window of its own -- the list on the
+  left, the page read on the right -- registered under a new ``Reports`` kind, so
+  the :ref:`Windows menu <other_GUI_features>` reaches it and a second ask brings
+  it back instead of opening a second list of one folder. Qt's rich-text engine
+  keeps the table, the embedded picture, the monospace of a path and the bold of
+  the words, and drops the grid of the table (a cell's ``border`` answers **0**
+  where the page asks ``1px solid``), the tint of the comment block and the
+  ``rem`` sizes -- so that window carries :guilabel:`Open outside`, and the
+  manual says which of the two is the page. The comment block's label is neutral
+  now, "what was said about these readings -- not a measurement": the same box is
+  filled by a hand at a menu as by a prompt, and a label naming the assistant
+  would put a person's sentence in another mouth.
 - **A window that draws is a window that holds its own height.** The
   equilibrium window of :ref:`IMASViz_plugins` drew its thirteen curves and
   answered a picture 91% empty body: an invisible spacer had left its row of

@@ -107,7 +107,7 @@ def test_the_words_go_under_the_title_and_above_every_table(tmp_path):
     assert body.index('<h1>') < body.index('class="sub"') \
         < body.index('class="cmt"') < body.index('<table>'), \
         'the words are not between the title and the tables'
-    assert ('<p class="lbl">what the assistant said about these readings'
+    assert ('<p class="lbl">what was said about these readings'
             ' — not a measurement</p>' in body), 'the block says nothing'
     assert 'the current holds flat from 2 s on' in body
 
@@ -120,8 +120,15 @@ def test_the_block_says_it_was_said_and_not_measured(tmp_path):
     borrows the authority of the numbers -- and the grounding rule every
     report is built on ("only what a read answered this run") stops being
     true of the page as a whole.
+
+    The label says who did *not* answer for the words, not who did: the same
+    box is now filled by a hand at a menu line as by a prompt, so naming the
+    assistant would attribute to the model words a person typed.
     """
     assert 'not a measurement' in report.COMMENT_LABEL
+    assert 'assistant' not in report.COMMENT_LABEL.lower() and \
+        'agent' not in report.COMMENT_LABEL.lower(), \
+        'the label puts the words in a mouth that did not speak them'
     text = _page(tmp_path, 'label', _document('a plausible looking number'))
     body = _body(text)
     assert 'class="lbl"' in body

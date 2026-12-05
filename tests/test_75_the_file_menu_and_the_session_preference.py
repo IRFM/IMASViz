@@ -57,6 +57,7 @@ from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizFileMenu import \
     QVizFileMenu
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMainMenuController \
     import QVizMainMenuController
+from imasviz.VizGUI.VizReport.QVizReportGestures import REPORTS
 from imasviz.VizUtils.QVizGlobalOperations import QVizGlobalOperations
 from imasviz.VizUtils.QVizGlobalValues import QVizPreferences
 from imasviz.Viz_API import Viz_API
@@ -254,12 +255,17 @@ def test_a_window_that_holds_no_session_yet_offers_no_load_menu(qapp):
     The two plugin lines are on the menu whatever the session holds: a plugin is
     not part of a case, and the folder it lives in is reached with no case open.
     The agent line is the same: one window for the session, reached with no case.
+
+    And no *Reports…* line: ``privateHome`` points ``$HOME`` at an empty tree, so
+    the reports folder holds no page, and an empty folder is nothing to offer. The
+    line and the pages it carries are pinned in ``test_206``.
     """
     window, fileMenu = aFileMenu(aRealController())
 
     assert labels(fileMenu.menu) == \
         [NEW_SESSION, SAVE, NEW_PLUGIN, MANAGE_PLUGINS, AGENT, QUIT]
     assert subMenuOf(fileMenu.menu, LOAD) is None
+    assert subMenuOf(fileMenu.menu, REPORTS) is None
 
 
 @pytest.mark.ui

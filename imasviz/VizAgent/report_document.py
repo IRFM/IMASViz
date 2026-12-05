@@ -100,7 +100,35 @@ img { max-width: 90%; border: 1px solid #dde3e7; margin-bottom: 1.2rem; }
 # The label of the caller's own words. It is not decoration: a sentence on a
 # report page sits next to a table of numbers read off a case, and unless the
 # page says which of the two was measured, the prose reads as one.
-COMMENT_LABEL = "what the assistant said about these readings — not a measurement"
+#
+# It names no writer, and that is deliberate: those words reach the box from
+# the agent -- the answer that says what the readings show -- and from the
+# application, where the same box is filled by the hand that asked for the
+# report. A label claiming the assistant wrote what a user typed would be the
+# page lying about the one block that is not a measurement.
+COMMENT_LABEL = "what was said about these readings — not a measurement"
+
+
+def reportFolder():
+    """The folder every report of the application is written to and read from.
+
+    One function names it, because two readers must agree on it: the gesture
+    that writes a page, and the window that lists what is on disk. A folder
+    computed twice is a browser showing an empty list beside a folder full of
+    pages -- and the guard against a missing ``HOME`` is then the same one,
+    said the same way.
+    """
+    import os
+
+    home = os.environ.get('HOME')
+    if not home:
+        raise ValueError(
+            'No HOME in the environment: the reports folder under '
+            'it cannot be named.')
+    folder = os.path.join(home, '.imasviz', 'reports')
+    if not os.path.isdir(folder):
+        os.makedirs(folder)
+    return folder
 
 
 def shown(value):
