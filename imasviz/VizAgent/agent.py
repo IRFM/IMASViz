@@ -115,8 +115,21 @@ _PUBLISH_WORDS = (
 # a big tool result, so bytes are not the unit -- with a byte budget on
 # top of it: an ask that folds away old turns still keeps its own last
 # turns exactly as they were, tool traffic and all.
-MAX_HISTORY_TURNS = 6
-MAX_HISTORY_CHARS = 64 * 1024
+#
+# The window is wide on purpose. A fold rewrites the head of the
+# conversation -- the summary line carries a count that grows at every
+# fold, and it is the first message of the history -- so the model server's
+# prefix cache misses on everything that follows, and the next ask pays a
+# cold prefill of the whole history (~5 s measured at 27 000 tokens, where
+# a renvoi of the same history costs 0,19 s). Generation holds ~45-52 tok/s
+# up to ~200 000 tokens of context on the local endpoint (measured
+# 2026-12-05, dropping to ~32 tok/s at 400 000), so the guard sits where a
+# fold never fires inside the useful life of a session: 128 turns, and
+# 256 KiB -- ~108 000 tokens at the measured ~2,4 caractères/token, half
+# the good region, with room to spare. The old window (6 turns, 64 KiB)
+# folded from the 7th ask of a session; tests/test_207 pins the change.
+MAX_HISTORY_TURNS = 128
+MAX_HISTORY_CHARS = 256 * 1024
 _SUMMARY_MARK = '[Earlier turns:'
 _SUMMARY_DIGEST_RE = re.compile(r'(\d+) turns? folded')
 

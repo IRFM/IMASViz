@@ -172,7 +172,7 @@ et test_100.
 
 ### 6.2 Le repli d'historique réécrit la tête de la conversation
 
-**Statut :** ouvert, en attente de go-ahead — aucune portée retenue.
+**Statut :** closé — portée (a), 2026-12-05.
 **Mesuré le 2026-12-05** sur le point d'entrée de cette machine
 (llama-server, `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`, `n_ctx` 1 048 576,
 4 slots), requêtes de 8 tokens de génération pour que le temps mesuré soit du
@@ -225,6 +225,51 @@ honnêtes sont donc :
   `viz_gateway` (une session par utilisateur, 4 slots ici) la mise en cache du
   préfixe peut ne pas tenir du tout — auquel cas le préfixe de 10 187 tokens
   des outils se paie à chaque ask, et le repli n'est plus le poste principal.
+
+**Retenu : la portée (a), mesurée d'abord comme elle l'exige.** La mesure que
+(a) demandait — le temps de génération sur une histoire plus large, parce que
+27 201 tokens à 0,19 s ne dit pas ce que 200 000 dira — a été prise sur le
+même point d'entrée (llama-server, `cache_prompt=false` pour que le temps mesuré
+soit du préfill à froid et non un renvoi, 32 tokens de génération) :
+
+| contexte visé | prompt_n | prompt tok/s | génération tok/s |
+| --- | --- | --- | --- |
+| 27 000 | 26 965 | 4 994 | 44,8 |
+| 100 000 | 99 590 | 5 454 | 52,2 |
+| 200 000 | 198 990 | 4 684 | 51,3 |
+| 400 000 | 397 790 | 4 192 | **32,4** |
+
+La génération tient **~45–52 tok/s jusqu'à ~200 000 tokens** de contexte, puis
+tombe à ~32 tok/s à 400 000 ; le préfill à froid reste ~4 200–5 450 tok/s —
+donc un repli à 200 000 coûterait ~40 s de retraitement, à 400 000 ~95 s. Un
+repli est un préfill à froid (il réécrit la tête, la queue est fraîche) : c'est
+lui qu'il faut ne pas déclencher, et la région bonne va jusqu'à ~200 000
+tokens.
+
+**Les valeurs retenues — choisies avec l'user : `MAX_HISTORY_TURNS = 128`,
+`MAX_HISTORY_CHARS = 256 * 1024`** (`imasviz/VizAgent/agent.py`, commentaire de
+la garde à l'appui). 256 KiB ≈ 108 000 tokens au ratio mesuré ci-dessus
+(2,4 caractères/token) — la moitié de la région bonne, avec de la marge — et
+128 tours couvrent la vie utile d'une session sans qu'aucun repli ne se
+déclenche. **Les deux constantes montent ensemble** : le compte de tours est le
+*déclencheur* du repli, le budget d'octets ne s'applique *que* quand le repli a
+lieu — élargir l'un sans l'autre ne borne rien dans l'autre régime.
+
+**Ce que la portée (a) ne règle pas**, pour être honnête : un repli qui se
+déclenche quand même — session au-delà de 128 asks, ou trafic d'outils assez
+lourd pour dépasser 256 KiB — coûte toujours son préfill à froid ; et la
+portée (c), la contention du cache **par slot** sous `viz_gateway`, n'est pas
+mesurée ici et reste ouverte.
+
+**Épinglé** par `tests/test_207_a_long_session_no_longer_folds.py` : 100 tours
+— seize fois l'ancienne fenêtre — reviennent tels quels, et les deux constantes
+stand aux valeurs mesurées (les ramener est une décision, pas une dérive). Le
+test mord : contre la garde d'origine il échoue des deux chefs — l'histoire de
+100 tours replie dès son 7ᵉ tour, et `assert 6 == 128`. Le voisinage reste vert
+par code de sortie : `test_185` épingle le mécanisme de repli **symboliquement**
+(`_history(MAX_HISTORY_TURNS + 3)`…), il suit donc les nouvelles valeurs sans
+modification — son test lourd (128 tours à 20 Ko, le budget d'octets qui mord)
+coûte 0,22 s —, **18 passed, exit 0** pour les deux fichiers.
 
 ### 6.3 Le payload fixe des outils — clos, il n'y a rien à retirer
 
