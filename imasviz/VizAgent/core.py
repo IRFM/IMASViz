@@ -31,7 +31,15 @@ the module-stack test suite drives without the MCP SDK installed.
 
 FIRST = 'first'
 ALL = 'all'
-_SLICERS = {FIRST: 'FIRST_SLICE', ALL: 'ALL_SLICE'}
+# The word a call spells, and the attribute of `VizTimeSlices` that stands for
+# it. The two are not the same vocabulary -- the call says "all", the module
+# holds `ALL_SLICES`, plural -- and a name this table gets wrong is an
+# `AttributeError` raised where the load belongs: measured, `manage_idss(
+# action="load", slices="all")` died on `module ... has no attribute
+# 'ALL_SLICE'` before `QVizLoadOccurrence` was ever built. `test_203` asks
+# every word of this table of the module that answers it, so a rename cannot
+# leave one behind again.
+_SLICERS = {FIRST: 'FIRST_SLICE', ALL: 'ALL_SLICES'}
 
 # A curve figure carries at most this many event marks: past it, a mark per
 # event is a wall, and the report is the shape that many events want.
