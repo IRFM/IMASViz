@@ -80,6 +80,7 @@ depends on what a frame draws. The real frames and the real case are driven
 through the same menu by ``test_48`` (figures) and ``test_50`` (case views).
 """
 
+import logging
 import weakref
 
 import pytest
@@ -528,6 +529,52 @@ def test_the_all_line_closes_every_window_of_its_kind_only(session, qapp):
     assert session.api.GetFiguresKeys(FigureTypes.CURVEPLOTTYPE) == []
     assert session.api.GetFiguresKeys(FigureTypes.TABLEPLOTTYPE) == [TABLE]
     assert len(session.api.DTVframeList) == 1
+
+
+def test_an_all_line_one_case_refuses_still_closes_the_rest_of_its_kind(
+        session, qapp, caplog, monkeypatch):
+    """*Delete → All* wears the isolation ``closeAll`` wears (``test_145``).
+
+    A case whose bookkeeping answers an error in the middle of its close --
+    measured here as its ``forget_case`` raising, the way a closing entry
+    answers it -- must cost itself and nothing else: the refusal is named in
+    the log of the run, and the second case view is still closed for good.
+    Measured before the isolation: the *All* line raised out of the first
+    case and left the second one on the screen -- the same field report
+    ``test_145`` pins on *New session*, on the menu's own gesture.
+    """
+    first = session.caseView('west 54924 run 0')
+    second = session.caseView('west 35799 run 0')
+    firstSource = first.dataTreeView.dataSource
+    secondSource = second.dataTreeView.dataSource
+    monkeypatch.setattr(
+        firstSource, 'forget_case',
+        lambda: (_ for _ in ()).throw(
+            ValueError('entry already closed: the case cannot be let go')))
+    session.redrawn()
+
+    # The two case views are one kind: one All line closes both of them.
+    alls = [a for a in session.subMenu(DELETE).actions() if a.text() == ALL]
+    assert len(alls) == 1
+
+    with caplog.at_level(logging.WARNING):
+        try:
+            alls[0].trigger()
+        except Exception as error:
+            pytest.fail('the All line aborted on one case and left the run '
+                        'half-closed: %s: %s' % (type(error).__name__, error))
+    session.released(qapp)
+
+    # The refusal is where the user reads it...
+    assert 'could not be closed' in caplog.text, caplog.text
+    # ...and the gesture was not aborted by it: the second case went too.
+    assert session.api.DTVframeList == [] and session.api.DTVlist == []
+    assert firstSource.forgotten == 0, \
+        'the refusing case answered its error before letting go'
+    assert secondSource.forgotten == 1
+    # Both windows are off the screen: the refusing one was hidden before its
+    # bookkeeping answered the error, the second by its own close.
+    assert [w for w in session.area.subWindowList() if w.isVisible()] == []
 
 
 def test_deleting_a_case_view_lets_go_of_the_case_it_was_showing(session, qapp):

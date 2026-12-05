@@ -295,14 +295,36 @@ class QVizWindowMenu:
                 self.showHide(record)
 
     def closeOne(self, record):
-        """Close one window for good: out of the screen, the bookkeeping, the session."""
+        """Close one window for good: out of the screen, the bookkeeping, the session.
+
+        A refusal costs itself and nothing else -- the isolation
+        ``Viz_API.closeAll`` and the case gestures wear: the window that
+        refuses is named in the log of the run, and the group gesture
+        (:meth:`closeKind`) still takes care of the rest of its list. The
+        slot a *Delete* line hangs on has no traceback of its own to answer
+        one, so the reason is named where the user reads it.
+        """
         api, frame = record.api(), record.frame()
         if api is None or frame is None:
             return False
-        return api.closeWindow(frame)
+        try:
+            return api.closeWindow(frame)
+        except Exception as error:
+            where = ' of case "%s"' % record.cases[0] if record.cases else ''
+            logging.getLogger('logPanel').warning(
+                'The window "%s"%s could not be closed: %s. The other '
+                'windows of the gesture were still taken care of.'
+                % (record.label, where, error))
+            return False
 
     def closeKind(self, kindLabel):
-        """Close every window of one kind -- what the old ``All`` line did."""
+        """Close every window of one kind -- what the old ``All`` line did.
+
+        One window that refuses costs itself and nothing else
+        (:meth:`closeOne` names it in the log and goes on): the rest of the
+        kind is still closed, the way ``Viz_API.closeAll`` and the case
+        gestures already are.
+        """
         for record in self.windows():
             if record.kindLabel == kindLabel:
                 self.closeOne(record)
