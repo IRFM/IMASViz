@@ -739,13 +739,14 @@ runs, driven offscreen.
        --llm-url http://127.0.0.1:8080/v1 \
        --llm-model qwen3.8:27b \
        [--llm-key KEY] \
-       [--max-turns 8] \
+       [--max-turns 12] \
        [--shots ./agent_shots] \
        [--extra-shots app,case-views]
 
 The run exits **0** when the loop answered, **1** when it refused -- the
 refusal is a line on the standard error, named. The defaults are the
-preferences' (endpoint, model), the turn limit is 8, the directory is
+preferences' (endpoint, model), the turn limit is 12 -- the number every
+other face of the loop declares, the one-shot included -- the directory is
 ``./agent_shots``, and ``--extra-shots`` adds captures of the interface
 itself (the application, the case views) beside the run's figures. The
 transcript of the run is on disk where the shots are: the loop's words, and

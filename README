@@ -245,7 +245,7 @@ transcript and on the line that follows it):
     python -m mcp_server --agent "Ouvre le cas …, trace le champ" \
         --llm-url http://127.0.0.1:8080/v1 \
         [--llm-model NAME] [--llm-key KEY] \
-        [--max-turns 8] [--shots ./agent_shots] [--extra-shots app,case-views]
+        [--max-turns 12] [--shots ./agent_shots] [--extra-shots app,case-views]
 
 Each figure the run left open is saved as `<figure key>.png` (the `:` of a
 key spelled `_`) beside its `transcript.txt`; `--extra-shots` names the

@@ -36,7 +36,7 @@ drew is saved as PNGs (see `mcp_server/agent_mode.py`):
     python -m mcp_server --agent "Ouvre le cas …, trace …" \
         --llm-url http://127.0.0.1:8080/v1 \
         [--llm-model NAME] [--llm-key KEY] \
-        [--max-turns 8] [--shots ./agent_shots]
+        [--max-turns 12] [--shots ./agent_shots]
 
 It runs offscreen, exits 0 when the loop answered and 1 when it refused,
 and serving the MCP service does not happen on that path.
@@ -84,9 +84,15 @@ def parseArguments(argv=None):
     parser.add_argument('--llm-key', dest='llm_key', default=None,
                         help='API key for the endpoint (sent only when '
                              'non-empty)')
+    # 12, like every other face of the loop -- not 8. Eight is exactly the
+    # size of the 2026-11-07 run that delivered its report and was still
+    # stopped for want of a turn to write the answer in (test_118), and this
+    # was the one path the guard did not reach: the scripted runs and the
+    # field repros go through `python -m mcp_server --agent`, so they were
+    # the ones paying for it.
     parser.add_argument('--max-turns', dest='max_turns', type=int,
-                        default=8,
-                        help='the agent loop\'s turn limit (default: 8)')
+                        default=12,
+                        help='the agent loop\'s turn limit (default: 12)')
     parser.add_argument('--shots', default='agent_shots',
                         help='directory the agent\'s PNGs and its '
                              'transcript are saved in (default: '
