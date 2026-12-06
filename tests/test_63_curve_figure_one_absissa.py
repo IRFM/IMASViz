@@ -373,19 +373,28 @@ def test_the_gate_asks_the_figure_and_not_a_spelling(qtbot):
     assert api.figureDrawsSameCurveAxis('Plot2', _scalarInTime())
 
 
-def test_the_curve_frame_carries_no_axis_spelling_any_more(qtbot):
-    """The string the read used to fall back on is gone with the reading.
+def test_the_curve_frame_answers_the_spelling_from_its_identity(qtbot):
+    """The curve frame stores the identity and spells it when the interface asks.
 
-    The table and the stacked window still answer `plotAxis`: their menu entries
-    are documented as *New (default axis)* and *New ('TIME' axis)*, and one
-    abscissa is chosen for a whole selection there. A curve figure answers an
-    identity instead, so a second vocabulary for the same question cannot come
-    back.
+    The table, the stacked, the image and the panel windows all answer
+    `getPlotAxis`; the read's `isPlotToPerformAlongTimeAxis` fallback, the
+    session save and the configuration save all call that same getter, so the
+    curve frame keeps it too. What it stores is the **identity** (`abscissa`),
+    and it derives the spelling from that one answer -- there is no independent
+    `plotAxis` string behind it, and no setter that could set a spelling apart
+    from the identity.
     """
+    from imasviz.VizDataAccess.QVizCurveAbscissa import TIME
+
     frame = keep(QVizCurvePlot(title='Figure:1'))
+    # The identity is what the frame carries; no stored spelling, no setter.
     assert not hasattr(frame, 'plotAxis')
-    assert not hasattr(frame, 'getPlotAxis')
     assert not hasattr(frame, 'setPlotAxis')
+    # An unsettled figure spells the read's fallback word; once it has settled
+    # on an abscissa it spells that abscissa -- always off the same identity.
+    assert frame.getPlotAxis() == 'DEFAULT'
+    frame.abscissa = TIME
+    assert frame.getPlotAxis() == 'TIME'
 
 
 def test_the_answer_is_asked_once_and_not_reimplemented():
