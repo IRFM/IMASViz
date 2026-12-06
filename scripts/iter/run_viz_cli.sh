@@ -23,7 +23,7 @@ cd "$repo"
 # --- 3. environment (production) --------------------------------------------
 export VIZ_HOME="$repo"
 export UDA_DISABLED=1
-export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-local}"
+export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-3.0.0}"
 export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"
 
 # --- 4. the client — arguments pass straight through -------------------------

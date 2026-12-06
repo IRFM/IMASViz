@@ -672,10 +672,11 @@ class QVizGlobalValues:
             os.path.dirname(os.path.abspath(__file__))))
 
     # What the window titles carry. Settled from the environment when it is
-    # named there, and 'local' otherwise: the titles used to read 'Undefined
-    # (please report to admin)' on a fresh clone, for a variable nothing else
-    # reads, and a clone of the repository is a legitimate way to run this.
-    IMAS_VIZ_VERSION = os.environ.get('IMAS_VIZ_VERSION', 'local')
+    # named there, and the released version otherwise: the titles used to read
+    # 'Undefined (please report to admin)' on a fresh clone, for a variable
+    # nothing else reads, and a clone of the repository is a legitimate way to
+    # run this.
+    IMAS_VIZ_VERSION = os.environ.get('IMAS_VIZ_VERSION', '3.0.0')
 
     indices = {'1': 'i', '2': 'j', '3': 'k', '4': 'l', '5': 'q', '6': 'r', '7': 't'}
     max_indices = {'1': 'N', '2': 'M', '3': 'K', '4': 'L', '5': 'Q', '6': 'R', '7': 'T'}

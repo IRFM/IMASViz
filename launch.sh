@@ -27,8 +27,9 @@ cd "$repo"
 export VIZ_HOME="${VIZ_HOME:-$repo}"
 # UDA is off unless the caller asks for it; it is read by the HLI, not here.
 export UDA_DISABLED="${UDA_DISABLED:-1}"
-# The window title carries this; a clone of the repository is 'local'.
-export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-local}"
+# The window title carries this; a clone of the repository runs the released
+# version, 3.0.0.
+export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-3.0.0}"
 # The app appends VIZ_HOME to sys.path itself; do not replace the PYTHONPATH
 # the modules export, it would drop the PySide6/IMAS paths.
 export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"

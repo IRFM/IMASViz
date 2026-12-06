@@ -27,7 +27,7 @@ cd "$repo"
 # --- 3. environment (production) ------------------------------------------
 export VIZ_HOME="$repo"
 export UDA_DISABLED=1
-export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-local}"
+export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-3.0.0}"
 # Not forced: viz_cli appends VIZ_HOME itself; replacing the modules'
 # PYTHONPATH would drop the PySide6/IMAS paths.
 export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"

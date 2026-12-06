@@ -129,7 +129,7 @@ class GUIFrame(QTabWidget):
         self.addTab(self.casePanel, "Shot")
         self.uriPanel.refresh(self.userName.text())
 
-        title = "IMAS_VIZ (version " + str(QVizGlobalValues.IMAS_VIZ_VERSION) + ")"
+        title = "IMASViz " + str(QVizGlobalValues.IMAS_VIZ_VERSION)
         self.setWindowTitle(title)
 
         if UserInputs.inputs is not None and len(UserInputs.inputs) == 9:
@@ -462,8 +462,8 @@ class QVizMainWindow(QMainWindow):
     def __init__(self):
         super(QVizMainWindow, self).__init__()
 
-        # Set title
-        title = "IMASVIZ (version " + str(QVizGlobalValues.IMAS_VIZ_VERSION) + ")"
+        # Set title — the release version, as settled by IMAS_VIZ_VERSION.
+        title = "IMASViz " + str(QVizGlobalValues.IMAS_VIZ_VERSION)
         self.setWindowTitle(title)
         # Set name of this main window as the root
         self.setObjectName("IMASViz root window")

@@ -11,6 +11,32 @@ CEA and LECAD authorize the use of the METIS software under the CeCILL-C open so
 The terms and conditions of the CeCILL-C license are deemed to be accepted upon downloading the software and/or exercising any of the rights granted under the CeCILL-C license.
 
 
+## Getting started
+
+The quickest way to start the application from the sources:
+
+1. Clone the repository and enter it:
+
+       git clone https://github.com/IRFM/IMASViz.git
+       cd IMASViz
+
+2. Load the python/IMAS module stack of your node (see
+   [Setting the environment](#setting-the-environment) below for the exact
+   lines; on a node with environment modules the site launchers below already
+   do it for you).
+
+3. Start the GUI — it needs an X display:
+
+       ./scripts/run_imasviz.sh      # gateway (EFGW): loads the stack, then the app
+       ./launch.sh                   # any node where the stack is already on the path
+
+The main window title carries the release: **IMASViz 3.0.0** (settled by the
+`IMAS_VIZ_VERSION` environment variable, overridable). The full procedure —
+requirements, modules per site, UDA, the terminal client and the web
+interface — is in the sections below, starting at
+[Installing and launching IMASViz from sources](#installing-and-launching-imasviz-from-sources).
+
+
 ## IMASViz 3.0.0 — what is new
 
 This release turns IMASViz from a plotter into a session you can drive:
@@ -123,8 +149,9 @@ Please refers to the documentation for the required prerequisites for accessing 
 ### Running IMASViz from sources
 
 The launcher at the repository root finds the repository, settles the common
-environment (VIZ_HOME, UDA off, the title's version), and starts the GUI. A
-graphical display (X) is needed to show the window:
+environment (VIZ_HOME, UDA off, the version the window title carries —
+3.0.0 by default), and starts the GUI: the main window reads
+**IMASViz 3.0.0**. A graphical display (X) is needed to show the window:
 
     ./launch.sh
 
@@ -467,7 +494,9 @@ re-verified on every run), then loads the IMAS core with `module load IMAS`.
 
 For the run, the common environment — `VIZ_HOME`, `UDA_DISABLED=1`,
 `IMAS_VIZ_VERSION` — is settled by `launch.sh` (the `run_viz_cli.sh` wrappers
-set the same three themselves). Each is overridable from the environment.
+set the same three themselves). Each is overridable from the environment;
+`IMAS_VIZ_VERSION` defaults to the release, `3.0.0`, which is what the main
+window title reads.
 Nothing replaces the modules' `PYTHONPATH`; the code appends `VIZ_HOME` to
 `sys.path` itself, and settles `VIZ_HOME` from its own position when it is not
 exported. `run_viz_cli.sh` hands any argument straight to `viz_cli`, so it is
