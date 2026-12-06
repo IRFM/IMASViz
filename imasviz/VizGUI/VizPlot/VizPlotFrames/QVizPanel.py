@@ -43,7 +43,6 @@ from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
-from imasviz.VizUtils import QVizGlobalValues
 
 
 class QVizPanelScrollArea(QScrollArea):
@@ -79,6 +78,15 @@ class QVizPanel(QWidget):
         # The words the panel holds instead of a curve, when the read refused
         # the quantity: read by whoever wants to say which panel refused what.
         self.refusalText = None
+        # What the title and the curve names are spelled from, left by `plot`:
+        # (the axes spec, the positions the read draws). None while nothing is
+        # drawn, and for a panel built from raw values, which has no axes model
+        # to spell and no control to follow.
+        self._plan = None
+        # [(the legend entry of that curve, its row suffix)] in draw order -- so
+        # the words can be rewritten where pyqtgraph put them, under the curve
+        # they name, instead of adding a second set.
+        self._legendEntries = []
         # {curve: QVizCurveTransform} -- what each curve of this panel was read
         # with, and the (factor, offset) a hand laid on those values. A panel is
         # a source of traces like a curve figure is: its own controls re-read it
@@ -129,6 +137,11 @@ class QVizPanel(QWidget):
         access = self.accessFor(treeNode)
         axesSpec, timeAxis, alongTime, plotted = access.plan(treeNode, self,
                                                              as_function_of_time)
+        # What the words on this panel are spelled from, kept for `refresh`: the
+        # axes the read pins are the axes whose index the label has to spell, and
+        # once the user moves one of the panel's own controls, that is where the
+        # read takes it -- not from the tree.
+        self._plan = (axesSpec, plotted)
 
         from imasviz.VizDataAccess.QVizAxesSpec import QVizAxis
         has_leaf_time_axis = any(
@@ -148,8 +161,7 @@ class QVizPanel(QWidget):
                 raise ValueError('"%s" has %d axes to draw: a panel holds a '
                                  'curve, and a picture needs a window of its '
                                  'own.'
-                                 % (self._frame.dataPathOf(treeNode),
-                                    len(plotted)))
+                                 % (self.displayedPath(), len(plotted)))
 
         self.abscissa = self.abscissaOf(axesSpec, alongTime)
 
@@ -168,20 +180,23 @@ class QVizPanel(QWidget):
         else:
             x, y = result
         if x.size == 0 or y.size == 0:
-            raise ValueError('Nothing to plot for "' +
-                             self._frame.dataPathOf(treeNode) +
+            raise ValueError('Nothing to plot for "' + self.displayedPath() +
                              '": no values along the plotted axis.')
 
         self.pgPlotWidget.clear()
         self._curves = []
         self._transforms = {}
-        # The legend tells which element of which array the panel holds. The
-        # AOS index is spelled into the path (elementLabel, on the same reading
-        # as the curve figure uses), and for a time-based AOS the value at that
-        # element is appended too: two panels of one array drawn side by side
-        # carry the same array name, and once there is no slider to say where,
-        # the index is the only answer.
-        label = self._curveLabel(treeNode, axesSpec, plotted)
+        self._legendEntries = []
+        # The panel says which element of which array it holds, in its title and
+        # in the name of each curve. The AOS index is spelled into the path
+        # (`elementLabel`, the same reading the curve figure uses), and for a
+        # time-based AOS the value at that element is appended to the curve name
+        # too: two panels of one array drawn side by side carry the same array
+        # name, and once there is no slider to say where, the index is the only
+        # answer. The title carries the path alone, because the words after it
+        # belong to the curves it names.
+        self.pgPlotWidget.setTitle(self._pathLabel())
+        label = self._curveLabel()
         # The axis the rows walk, named: a two-axis leaf (a band over time)
         # draws one curve per element of the non-time axis, and the legend of
         # each has to say which element -- naming the axis rather than a bare
@@ -195,13 +210,14 @@ class QVizPanel(QWidget):
                 suffix = ' (%s=%d)' % (rowAxis, index)
             else:
                 suffix = '[%d]' % index
+            name = label + suffix
             curve = self.pgPlotWidget.plot(x[0], y[index],
                                            pen=penFor(index),
-                                           name=label + suffix)
+                                           name=name)
             self._curves.append(curve)
+            self._legendEntries.append((self._legendEntryFor(name), suffix))
             self._transforms[curve] = QVizCurveTransform(x[0], y[index])
 
-        self.pgPlotWidget.setTitle(self._frame.dataPathOf(treeNode))
         self.setAxisLabels(treeNode, axesSpec, alongTime)
         self.sliceControls.setSlices(access.slicesFor(treeNode, plotWidget=self,
                                                       as_function_of_time=as_function_of_time))
@@ -240,6 +256,14 @@ class QVizPanel(QWidget):
         carries, as they do in a curve figure: a panel whose controls moved is
         another element of its quantity, not a reason to draw it at the raw
         scale a hand left.
+
+        The words move with the numbers. The read takes its indices from these
+        controls, so a title and a legend written once -- at the element the tree
+        stood on -- name an element the panel no longer holds. Measured on the
+        reference case: a panel of `magnetics.flux_loop[3].flux.data` moved to
+        element 7 kept drawing element 7 under a title saying `[i]` and a legend
+        saying `[3]`, and a panel of `time_slice[0]` moved to slice 42 kept the
+        `(t = 32.1337 s)` of slice 0.
         """
         if not getattr(self, '_curves', None) or getattr(self, 'treeNode', None) is None:
             return
@@ -253,6 +277,23 @@ class QVizPanel(QWidget):
             else:
                 record.read([], [])
             record.drawInto(curve)
+        self.sayWhereItStands()
+
+    def sayWhereItStands(self):
+        """Spell the title and each curve name from where the controls stand now.
+
+        One reading for both, and the same `elementLabel` the curve figure uses:
+        the panel names the element it holds, and never the one it was opened on.
+        A panel drawn from raw values (`plotRaw`) has no plan to spell and no
+        control to follow, so it says nothing here.
+        """
+        if self._plan is None:
+            return
+        self.pgPlotWidget.setTitle(self._pathLabel())
+        label = self._curveLabel()
+        for text, suffix in self._legendEntries:
+            if text is not None:
+                text.setText(label + suffix)
 
     def curveCount(self):
         return len(getattr(self, '_curves', []))
@@ -260,49 +301,86 @@ class QVizPanel(QWidget):
     def curves(self):
         return list(getattr(self, '_curves', []))
 
-    def _curveLabel(self, treeNode, axesSpec, plotted):
-        """The legend label for a panel's curve: the AOS index, and the time
-        at that index when the AOS is time-based.
+    def _pinnedAxes(self):
+        """The axes this panel fixes rather than draws -- the ones its words spell.
 
-        A panel holds one element of its quantity, fixed by the tree the user
-        is standing on. Two panels of one array therefore carry the same name
-        if the label only names the array, and once there is no slider to say
-        where (a panel is a quantity with fixed controls, not a curve a slider
-        moves), the index is the only answer. `elementLabel` spells it into
-        the path on the same reading the curve figure uses; for a time-based
-        AOS the value at that element is appended too, so two panels of one
-        array three slices apart are not read as the same comparison.
+        Straight off the read's plan, so the label cannot name an axis the curve
+        already runs along: substituting the array a curve sweeps would label a
+        whole time base with one index.
         """
-        pinned = [axis for position, axis in enumerate(axesSpec.axes)
-                  if position not in plotted]
-        slices = {}
-        for axis in pinned:
-            if axis.origin == QVizAxis.AOS:
-                letter = QVizGlobalValues.indices.get(str(axis.level))
-                if letter is not None:
-                    index = treeNode.parameters_values.get(letter)
-                    if index is not None:
-                        slices[axis.key()] = int(index)
-        label = elementLabel(treeNode, pinned, slices)
-        for axis in pinned:
+        axesSpec, plotted = self._plan
+        return [axis for position, axis in enumerate(axesSpec.axes)
+                if position not in plotted]
+
+    def displayedPath(self):
+        """How this panel names its quantity, index and all.
+
+        The title's own words, for whoever has to name the panel without drawing
+        it: the refusal a read left in its place, and the two refusals raised
+        below. Before there is a plan there is nothing to tell an array the curve
+        sweeps from one the panel pins, so the path goes as the tree spells it.
+        """
+        if self._plan is None:
+            return self._frame.dataPathOf(self.treeNode)
+        return self._pathLabel()
+
+    def _pathLabel(self):
+        """The path of this panel, with the index of every array it pins spelled in.
+
+        The parametrized path names an array with its loop letter
+        (`flux_loop[i]`), which says the curve came from *some* element and not
+        which. `elementLabel` is the curve figure's reading of that, and the
+        indices come from this panel's controls -- falling back on the tree when
+        an array has no control, which is what the read itself does.
+        """
+        return elementLabel(self.treeNode, self._pinnedAxes(),
+                            self.sliceControls.indices())
+
+    def _curveLabel(self):
+        """The legend of one curve: that path, and the time at a time-based array.
+
+        Two panels of one array three slices apart carry the same path once the
+        index is spelled, and the panel's band says the slice number, not when it
+        was taken; the value at that element is what makes them two comparisons
+        rather than one drawn twice.
+        """
+        label = self._pathLabel()
+        for axis in self._pinnedAxes():
             if axis.origin == QVizAxis.AOS and axis.is_time:
-                value = self._timeValue(treeNode, axesSpec, axis)
+                value = self._timeValue(axis)
                 if value is not None:
                     label += ' (t = %g %s)' % (value, axis.units or 's')
                     break
         return label
 
-    def _timeValue(self, treeNode, axesSpec, axis):
-        """The time (in seconds) at the index-th element of a time-based AOS,
-        or None when it cannot be read."""
-        letter = QVizGlobalValues.indices.get(str(axis.level))
-        if letter is None:
+    def _legendEntryFor(self, name):
+        """The legend entry pyqtgraph just made for that curve, or None.
+
+        Kept so the words can follow the controls later. `Legend.item(curve)`
+        answers None for the item a `plot()` call hands back -- the entry is
+        registered under the curve built inside it -- so the entry is taken where
+        it is put: last in the legend, matched on the text asked for so that a
+        curve which drew no label is not credited with the previous curve's.
+        """
+        legend = self.pgPlotWidget.getPlotItem().legend
+        if legend is None or not legend.items:
             return None
-        index = treeNode.parameters_values.get(letter)
+        _, text = legend.items[-1]
+        return text if text.text == name else None
+
+    def _indexFor(self, axis):
+        """Where this panel reads that array: its own control, else the tree."""
+        chosen = self.sliceControls.indices().get(axis.key())
+        return int(chosen) if chosen is not None else axis.index
+
+    def _timeValue(self, axis):
+        """The time (in seconds) at the element this panel holds, or None when it cannot be read."""
+        index = self._indexFor(axis)
         if index is None:
             return None
         try:
-            timeBase = QVizTensorExtractor(treeNode.getIDSRef()).timeBase(axesSpec)
+            timeBase = QVizTensorExtractor(self.treeNode.getIDSRef()).timeBase(
+                self._plan[0])
             if timeBase is not None and len(timeBase) > int(index):
                 return float(timeBase[int(index)])
         except Exception:

@@ -448,15 +448,18 @@ def test_the_display_x_axis_checkbox_labels_every_panel(view):
 @pytest.mark.ui
 def test_each_panel_keeps_its_own_title_and_quantity_label(view):
     # Measured on the old window: the first plot was titled with the figure key
-    # and the second with nothing.
+    # and the second with nothing. The index of the array the panel pins is in
+    # the words too, on the reading the curve of that panel already carried: this
+    # stub stands on time_slice element TREE_TIME, drawn along rho_tor, so the
+    # title says which element it holds.
     select(view, _vector(), _sameAxis())
 
     entry(view).onPlotToStackedPlotView(all_DTV=False, plotAxis='DEFAULT')
 
     frame = stacks(view)[0]
     titles = [panel.plotItem().titleLabel.text for panel in frame.panels()]
-    assert titles == ['foo.time_slice[itime].vector',
-                      'foo.time_slice[itime].rho_other']
+    assert titles == ['foo.time_slice[%d].vector' % TREE_TIME,
+                      'foo.time_slice[%d].rho_other' % TREE_TIME]
     assert [axisLabel(panel.plotItem(), 'left')
             for panel in frame.panels()] == ['vector[K]', 'rho_other[T]']
 

@@ -152,9 +152,10 @@ class QVizTablePlot(QWidget):
         a page is a window of panels, and taking the panel of the quantity
         that raised used to leave the user one window short with the
         exception only in the log. The name under the words is the one the
-        window itself would label the panel with, so a refusal under
-        `time_slice/i/point.r` is not mistaken for the same name in another
-        array of structures.
+        window itself would label the panel with -- the panel's own
+        `displayedPath`, index spelled -- so a refusal under
+        `equilibrium.time_slice[3].profiles_1d.pressure` is not mistaken for the
+        same name in another array of structures.
         """
         panel = QVizPanel(self)
         drawn = 0
@@ -164,7 +165,7 @@ class QVizTablePlot(QWidget):
             # The read of this quantity raised; the page keeps its cell, with
             # the reason holding it -- not a hole in the grid and a hole in
             # the count the user is keeping.
-            panel.showRefusal(self.dataPathOf(treeNode), str(e))
+            panel.showRefusal(panel.displayedPath(), str(e))
             if self.dataTreeView is not None:
                 logging.getLogger(self.dataTreeView.uri).error(str(e))
         self._panels.append(panel)

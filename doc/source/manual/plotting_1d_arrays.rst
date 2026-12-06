@@ -814,6 +814,20 @@ one abscissa label for the whole window. Every panel carries a named control for
 each axis its reading had to fix: the control says which element of that axis the
 panel answers for, and moving it re-reads that panel alone.
 
+Those words spell the **element**, in the title over the panel and in the name of
+the curve under it: a panel taken from the fourth element of **flux_loop** is
+titled **magnetics.flux_loop[3].flux.data**, never **flux_loop[i]**. A page of
+panels is read by those words -- two panels of one array carry the same array
+name, and the index is the only thing saying which element each holds (see
+:ref:`element_or_tensor`). For an element of a time-based array, the curve name
+adds when it was taken: ``...profiles_1d.pressure (t = 32.1337 s)`` -- the panel's
+row says the slice number, never its instant. And the words move with the
+control: re-read the panel on another element and its title and its legend are
+rewritten, so a page never names an element it no longer holds. The one array
+that keeps its letter is the one the curve itself runs along -- drawn along
+**time**, a curve *is* every element of **time_slice**, and a single index would
+mislabel all of them.
+
 Creating New View
 ^^^^^^^^^^^^^^^^^
 

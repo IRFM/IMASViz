@@ -1112,6 +1112,31 @@ artifacts of this codebase, and several are load-bearing:
   `test_90` pins the width, `test_51` the 50/37/13 page, `test_85` the whole-page
   refusal and the paging, and `test_88` the window-per-IDS, the width combo and the
   selection of the profiles list.
+- **A panel says which element it holds, in its title as in its legend** — and it
+  says it from its own controls, not from the tree. The user's report: « dans les
+  plots de type table plot, les legendes n'indiquent pas les valeurs d'indice des
+  AOS dans les chemins IMAS. Par exemple, on lit `magnetics.flux_loop[i].flux.data`
+  mais 'i' n'est pas remplacee par sa valeur ». Measured on the reference case, the
+  *curve* inside the panel had spelled the index since `be6a38fd`, while the title
+  over it — the only words a Table Plot panel gives, and what a page of 50 panels is
+  read by — came from `QVizTablePlot.dataPathOf`, i.e. the parametrized path, so it
+  kept the loop letter (`[i]`, and `[itime]` for a dynamic AOS) forever. The same
+  reading gave the second half: the band under a panel moves the element the read
+  takes, and nothing moved the words with it — dragged from slice 0 to slice 42, a
+  panel drew slice 42 under a legend still saying `(t = 32.1337 s)`, the instant of
+  slice 0. `QVizPanel` keeps the read's plan now (`self._plan`: the axes spec and the
+  positions it draws) and spells its words through `elementLabel` on **the axes the
+  panel pins**, taking the indices from `sliceControls.indices()` and falling back on
+  `axis.index`; `refresh()` ends with `sayWhereItStands()`, which rewrites the title
+  and each legend entry (`legend.items[-1][1]` — `Legend.item(curve)` answers `None`
+  for the item `plot()` hands back). One rule, two halves: substituting the array the
+  curve *sweeps* would label a whole time base with one index, so a `TIME`-axis table
+  legitimately keeps `[itime]`. The refusal a read leaves in a panel is named by the
+  same words (`panel.displayedPath()`), not by the parametrized path. Pinned by
+  `tests/test_208_a_panel_says_which_element_it_holds.py` (four ids: the ask, two
+  elements of one array, the control moving the words, and the swept array keeping
+  its letter); `test_37`'s stacked expectation moved with it, since it had frozen the
+  defective spelling.
 - **A widget a layout does not hold keeps the geometry Qt gave it at birth.** The
   equilibrium flux-surface window (`QVizEquilibriumFigure`, key `EquiSurfaces:N`) drew
   thirteen curves and answered a picture **91% empty body**: `addWidget(pgPlotWidget)`
