@@ -524,18 +524,25 @@ ce que §6.4 appelait « un chiffre sans corpus n'est pas exploitable », et le
 corpus est maintenant épinglé, donc mesurable hors du home d'un utilisateur et
 hors du réseau.
 
-**Candidats de la même passe, non ouverts.** La passe d'analyse de décembre 2026
-— après la clôture de §6.4 — a nommé trois candidats, §6.5, §6.6 et §6.7 ; seul
-§6.6 est ouvert ici, d'où le saut de numérotation : §6.5 et §6.7 n'ont pas
-encore de section.
+**Candidats de la même passe.** La passe d'analyse de décembre 2026 — après la
+clôture de §6.4 — a nommé trois candidats, §6.5, §6.6 et §6.7. §6.6 est la
+section ci-dessus ; §6.5 est clos depuis le 2026-12-06 (bullet ci-dessous) ;
+§6.7 n'a pas encore de section.
 
-* **§6.5 — `open_case` devrait rendre la liste ancrée.** `open_case`
-  (`core_cases.py:20`) répond `ids: sorted(view.IDSRoots)`, les racines
-  *déclarées* (vides comprises), alors que `list_case_idss` (action `filled`)
-  donne la liste ancrée via `QVizCaseOccurrences`. Un tracé simple coûte donc
-  deux aller-retours avant le chargement, et la liste déclarée est précisément
-  celle autour de laquelle le modèle invente. C'est le candidat que ce
-  recensement vise le plus directement (`unfounded-list` 33, plus les erreurs
-  d'adressage de `plot_one`).
+* **§6.5 — `open_case` devrait rendre la liste ancrée. CLOSÉ (2026-12-06).**
+  `open_case` répondait `ids: sorted(view.IDSRoots)`, les racines *déclarées*
+  (vides comprises), alors que `list_case_idss` (action `filled`) donne la
+  liste ancrée via `QVizCaseOccurrences` : un tracé simple coûtait donc deux
+  aller-retours avant le chargement, et la liste déclarée était précisément
+  celle autour de laquelle le modèle invente — le candidat que ce recensement
+  vise le plus directement (`unfounded-list` 33, plus les erreurs d'adressage
+  de `plot_one`). **Fait** : `open_case` répond maintenant la liste ancrée —
+  les IDS que le cas tient, lus via le même `QVizCaseOccurrences`
+  (→ `DBEntry.list_all_occurrences`), les racines déclarées vides étant
+  laissées dehors. Le champ `ids` gardait sa forme (liste de noms) : drop-in,
+  aucun schéma ni prose à changer, la déclaration restant `list_idss`.
+  **Vérifié** : `test_100` ancre que `ids` est la liste ancrée *et*
+  strictement plus courte que la déclaration ; `test_101` over-the-wire et les
+  gardes `test_174`–`178` passent.
 * **§6.7 — audit de latence des outils.** Le coût par tour est la queue ajoutée,
   pas le préfixe (§6.3) ; et `load(slices="all")` vaut 26 s mesurées.

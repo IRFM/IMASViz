@@ -107,6 +107,15 @@ def test_opening_the_case_registers_its_idss_and_asks_the_case(core):
               for entry in session.list_idss(CASE_URI)}
     assert listed[IDS_NAME] == EQUILIBRIUM_OCCURRENCES
 
+    # open answers the grounded list, not the declaration: the IDS the
+    # case holds -- the same list `list_case_idss` answers -- and not the
+    # empty declared roots `list_idss` still carries. The reference case
+    # declares far more roots than it fills, so the two differ.
+    grounded = [entry['name'] for entry in session.list_case_idss(CASE_URI)]
+    assert sorted(answer['ids']) == grounded
+    assert set(answer['ids']) < set(listed), \
+        'the grounded list should be strictly shorter than the declaration'
+
     cases = session.list_cases()
     assert len(cases) == 1
     assert cases[0]['loaded'] == {}
