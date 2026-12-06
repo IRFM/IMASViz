@@ -814,3 +814,60 @@ Nouveaux livrables : `tests/test_212_empty_node_pruning_on_a_real_case.py`
 (3 tests — le défaut élagage, l'ossature construit tout, la préférence vaut 0)
 et la rubrique `Show_empty_nodes` du manuel (`user_preferences.rst` : la puce,
 la ligne d'exemple, le compte 24 → 25, et la section mesurée ci-dessus).
+
+### 6.10 La machinerie par nœud — fetch-once dans la famille is*
+
+**Statut :** clos — mesuré 2026-12-06 (post-élagage), implémenté 2026-12-06.
+Levant (ii) de §6.8 (« la machinerie par nœud »), périmètre tranché par
+l'utilisateur : « is* fetch-once seul ». La phase 2 (récursion parents de
+`updateStyle`) et le reste des postes chauds restent désignés, non engagés.
+
+**La question.** §6.8 avait mesuré `getDataType` en tête du self-time
+(**21 744 970** appels pour un chargement, 11 %), mais sur un arbre non
+élagué. §6.9 a élagué 85,5 % des nœuds — est-ce que la machinerie par nœud
+coûte encore ? La sonde `loadAllProfiler` relancée sur l'état post-élagage :
+**oui**. `getDataType` est **encore appelé 21 744 970 fois** — le même
+compte exact — et `updateStyle` reste à **53 % du cumulé** (14,95 s sur
+28,25 s). Le mur plan est passé de 22,5 s à **12,1 s** (l'élagage aide ≈2×,
+moins que le 3,8× projeté : la passe de lecture walk le dictionnaire entier
+quel que soit le nombre de nœuds survivants).
+
+**La cause, lue dans `QVizTreeNode`.** La famille is* compare
+`getDataType()` — un `dict.get` bon marché — à chaque terme d'une chaîne
+`or` : `is0D` **7 fois**, `is1D` **7**, `is2D` **6**, et `is0DAndNumeric` /
+`is1DAndNumeric` **8** (les leurs plus la chaîne de leur dimension). `updateStyle`
+et le walk les déclenchent ~1,5 M de fois chacun — d'où les 21,7 M d'appels,
+inchangés par l'élagage parce que le facteur décisif n'est pas le nombre de
+nœuds mais le nombre de *tests de dimension par nœud*.
+
+**Le fix.** Chaque test récupère `data_type` **une fois** et teste
+l'appartenance à un `frozenset` de niveau module (`_ZERO_DIM_TYPES`,
+`_ONE_DIM_TYPES`, `_TWO_DIM_TYPES`, dérivés numériques). Réponse identique
+aux mêmes noms — `is0D` nomme `cpx_type` mais pas `str_type`, les variantes
+numériques retirent le rang chaîne de leur dimension ; `is2DOrLarger` et
+`is*AndDynamic` appellent les méthodes corrigées et n'ajoutent aucun appel.
+
+**Ce que la mesure montre** (même sonde, même geste, **23 817 signaux
+inchangés** — le fix ne touche pas l'arbre, seulement sa vitesse) :
+
+| signal | pré-fix | post-fix |
+| --- | --- | --- |
+| appels `getDataType` | 21 744 970 (11,0 % self) | **3 790 923** (2,9 %) — **−82,6 %** |
+| `updateStyle` cumulé | 14,95 s | **8,84 s** (−41 %) |
+| total profilé (cProfile) | 28,25 s | 21,35 s (−24 %) |
+| mur plan (sans profiler) | 12,1 s | **9,99 s** (−17 %) |
+
+**Ce qui reste désigné, non engagé.** Le fix fait émerger les postes
+suivants : `read_data` (IMAS, 12,65 % — la couleur par feuille de §6.9/§6.8),
+la **récursion parents** de `updateStyle` (`while parent: parent.updateStyle()`
+— O(n×profondeur), 782 388 appels pour 23 817 feuilles, ~33 par feuille),
+`isIDSRoot` à **2 243 634** appels, `setForeground` à 1 414 120, et le nœud
+jetable `extra_attributes = QVizTreeNode()` que `buildNamedDataElement`
+construit par élément. Aucun n'est mesuré à fond ici ; la convention «
+mesurer d'abord » s'applique avant d'engager l'un d'eux.
+
+Livrable épinglé : `tests/test_213_dimension_tests_fetch_data_type_once.py`
+(10 tests — chaque test de dimension répond True pour exactement les noms que
+sa chaîne `or` nommait, False pour les autres, sur les 24 noms du balayage
+(23 noms du dictionnaire plus le nœud construit sans `data_type`) ; et chacun
+ne fait **qu'un** appel `getDataType`).

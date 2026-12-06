@@ -93,6 +93,22 @@ def resolveIDSPath(path, idsName, idsInstance):
     return value
 
 
+# is0D/is1D/is2D are called ~1.5M times per load and each used to call
+# getDataType() once per comparison (6-8 times) -- 21.7M calls, 11% of self
+# time. Fetching once and testing membership is the same answer, one call.
+_ZERO_DIM_TYPES = frozenset((
+    'FLT_0D', 'INT_0D', 'STR_0D',
+    'flt_type', 'int_type', 'CPX_0D', 'cpx_type'))
+_ONE_DIM_TYPES = frozenset((
+    'FLT_1D', 'INT_1D', 'STR_1D',
+    'flt_1d_type', 'int_1d_type', 'CPX_1D', 'cplx_1d_type'))
+_TWO_DIM_TYPES = frozenset((
+    'FLT_2D', 'INT_2D',
+    'flt_2d_type', 'int_2d_type', 'CPX_2D', 'cplx_2d_type'))
+_ZERO_DIM_NUMERIC = _ZERO_DIM_TYPES - frozenset(('STR_0D',))
+_ONE_DIM_NUMERIC = _ONE_DIM_TYPES - frozenset(('STR_1D',))
+
+
 class QVizTreeNode(QTreeWidgetItem):
 
     def __init__(self, *args, **kwargs):
@@ -515,28 +531,22 @@ class QVizTreeNode(QTreeWidgetItem):
         return self.getDataType() == 'struct_array'
 
     def is0D(self):
-        return self.getDataType() == 'FLT_0D' or self.getDataType() == 'INT_0D' or self.getDataType() == 'STR_0D' or \
-               self.getDataType() == 'flt_type' or self.getDataType() == 'int_type' or \
-               self.getDataType() == 'CPX_0D' or self.getDataType() == 'cpx_type'
+        return self.getDataType() in _ZERO_DIM_TYPES
 
     def is1D(self):
-        return self.getDataType() == 'FLT_1D' or self.getDataType() == 'INT_1D' or self.getDataType() == 'STR_1D' or \
-               self.getDataType() == 'flt_1d_type' or self.getDataType() == 'int_1d_type' or \
-               self.getDataType() == 'CPX_1D' or self.getDataType() == 'cplx_1d_type'
+        return self.getDataType() in _ONE_DIM_TYPES
 
     def is2D(self):
-        return self.getDataType() == 'FLT_2D' or self.getDataType() == 'INT_2D' or \
-               self.getDataType() == 'flt_2d_type' or self.getDataType() == 'int_2d_type' or \
-               self.getDataType() == 'CPX_2D' or self.getDataType() == 'cplx_2d_type'
+        return self.getDataType() in _TWO_DIM_TYPES
 
     def is0DString(self):
         return self.getDataType() == 'STR_0D'
 
     def is0DAndNumeric(self):
-        return self.is0D() and self.getDataType() != 'STR_0D'
+        return self.getDataType() in _ZERO_DIM_NUMERIC
 
     def is1DAndNumeric(self):
-        return self.is1D() and self.getDataType() != 'STR_1D'
+        return self.getDataType() in _ONE_DIM_NUMERIC
 
     def is0DAndDynamic(self):
         return self.is0D() and self.isDynamicData()
