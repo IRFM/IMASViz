@@ -145,8 +145,9 @@ def main(argv=None):
             'the environment refused the session before any window: the line '
             'above names the variable it lacks. On this node the profile '
             'exports AL_VERSION, not IMAS_VERSION, so `module load '
-            'IMAS-Python/2.3.0-…` before `python3 -m viz_web`, or start '
-            'without VIZ_PRODUCTION=1.')
+            'IMAS-Python/2.3.0-…` before `python3 -m viz_web`. '
+            'VIZ_HOME, if named, points at the repository root; the '
+            'application settles it from its own position otherwise.')
 
     from mcp_server.run import buildApplication
     app, window = buildApplication(

@@ -9,7 +9,6 @@
 # ****************************************************
 
 import os
-import sys
 import logging
 from PySide6 import QtGui
 
@@ -648,9 +647,20 @@ class QVizPreferences:
 
 class QVizGlobalValues:
 
-    IMAS_VIZ_VERSION = ''
-    if "IMAS_VIZ_VERSION" in os.environ:
-        IMAS_VIZ_VERSION = os.environ["IMAS_VIZ_VERSION"]
+    # VIZ_HOME points at the repository (or installation) root -- the folder
+    # that holds the imasviz package beside the resources/ and config/ trees.
+    # It used to be mandatory from the environment; now it is derived from
+    # this file's own location so a fresh clone runs with no export. An
+    # exported VIZ_HOME always wins.
+    if not os.environ.get("VIZ_HOME"):
+        os.environ["VIZ_HOME"] = os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))
+
+    # What the window titles carry. Settled from the environment when it is
+    # named there, and 'local' otherwise: the titles used to read 'Undefined
+    # (please report to admin)' on a fresh clone, for a variable nothing else
+    # reads, and a clone of the repository is a legitimate way to run this.
+    IMAS_VIZ_VERSION = os.environ.get('IMAS_VIZ_VERSION', 'local')
 
     indices = {'1': 'i', '2': 'j', '3': 'k', '4': 'l', '5': 'q', '6': 'r', '7': 't'}
     max_indices = {'1': 'N', '2': 'M', '3': 'K', '4': 'L', '5': 'Q', '6': 'R', '7': 'T'}
@@ -666,55 +676,26 @@ class QVizGlobalValues:
 
     ExternalSources = (MAST, WEST, TCV, JET, AUG)
 
-    if "VIZ_PRODUCTION" not in os.environ:
-        print ("VIZ_PRODUCTION environment variable not defined")
-        os.environ["VIZ_PRODUCTION"] = "0"
-
-    TESTING = not bool(int(os.environ["VIZ_PRODUCTION"]))
-    if TESTING:
-        IMAS_VIZ_VERSION = 'DEVEL'
-        TESTING_VIZ_HOME = None
-        os.environ["WEST"] = '1'
-        if "VIZ_HOME" in os.environ:
-            TESTING_VIZ_HOME = os.environ["VIZ_HOME"]
-        else:
-            os.environ["VIZ_HOME"] = os.environ["HOME"] + "/viz"
-
-        if os.getenv("DATABASE_NAME") is None:
-            os.environ["DATABASE_NAME"] = os.uname()[1]
-
-        if TESTING_VIZ_HOME is None:
-            if os.environ["HOSTNAME"] == 'r000u11l06':
-                TESTING_VIZ_HOME = os.environ["HOME"] + '/workspace_python/viz'
-            elif os.environ['HOSTNAME'] == 'spica.intra.cea.fr' or \
-                        os.environ['HOSTNAME'] == 'sirrah' \
-                    or os.environ['HOSTNAME'] == 'gemma.intra.cea.fr':
-                TESTING_VIZ_HOME = os.environ["HOME"] + '/viz'
-            else:
-                print ("Environment variable TESTING_VIZ_HOME not defined. Check the QVizGlobalValues.py file. Exiting.")
-                sys.exit(-1)
-
-        os.environ["UDA_DISABLED"] = "1"
-        TESTING_USER = os.environ["USER"]
-        # IMAS_VERSION is the version of the *data dictionary*, and IMAS-Python
-        # reads it itself (imas.dd_zip). It used to be filled here from
-        # AL_VERSION when unset, which is what made opening a pulse die: AL_VERSION
-        # is 5.7.1 on this stack, an Access Layer number that is not a data
-        # dictionary at all -- the distribution bundles 35 of them, 3.22.0 to
-        # 4.1.1. Nothing invents that number any more.
-        TESTING_IMAS_VERSION = os.environ.get("IMAS_VERSION", '')
-        if TESTING_IMAS_VERSION == '':
-            print ("IMAS_VERSION environment variable not defined. Load the IMAS module or export IMAS_VERSION. Exiting.")
-            sys.exit(-1)
-
-        print("TESTING_VIZ_HOME:" + TESTING_VIZ_HOME)
-        print("TESTING_IMAS_VERSION:" + TESTING_IMAS_VERSION)
-
-    else:
-        print ("VIZ_HOME:" + os.environ["VIZ_HOME"])
-        if IMAS_VIZ_VERSION == '':
-            print("IMAS_VIZ_VERSION not defined in environment. Please report to admin!")
-            IMAS_VIZ_VERSION = 'Undefined (please report to admin)'
+    # The `VIZ_PRODUCTION` variable and the `TESTING` branch it selected are
+    # gone. The branch was a testing environment from before this
+    # application: the four CEA hostnames it knew (`r000u11l06`,
+    # `spica.intra.cea.fr`, `sirrah`, `gemma.intra.cea.fr`) hardcoded, it
+    # forced `WEST=1` and `UDA_DISABLED=1`, and it stopped the process with
+    # `sys.exit(-1)` on any shell that did not export `IMAS_VERSION`. Every
+    # entry point that has ever run this -- the test harness, the Makefile,
+    # every launcher script, the manual -- set the variable to 1, so the
+    # value 0 bought an exit, never a different application. A clone of the
+    # repository runs the production path, and the variable itself is no
+    # longer read anywhere in the package.
+    #
+    # What the branch used to get wrong is kept as a rule: `IMAS_VERSION` is
+    # the version of the *data dictionary*, and IMAS-Python reads it itself
+    # (`imas.dd_zip`). It was once filled here from `AL_VERSION` when unset,
+    # which is what made opening a pulse die -- `AL_VERSION` is 5.7.1 on
+    # this stack, an Access Layer number that is not a data dictionary at
+    # all, while the distribution bundles 35 of them, 3.22.0 to 4.1.1.
+    # Nothing invents that number any more, and its absence is a warning
+    # (`QVizGlobalOperations.checkEnvSettings`), not a stop.
 
 class GlobalIDs:
     """The one Qt event type the application posts to itself.

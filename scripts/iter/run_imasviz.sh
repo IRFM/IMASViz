@@ -4,25 +4,17 @@
 # CeCILL-C open source license — CEA (France) and LECAD / University of
 # Ljubljana (Slovenia). See License.txt at the repository root.
 #
-# `module` is a shell function — never piped.
+# Loads the ITER HPC module stack, then delegates to the single launcher at
+# the repository root. `module` is a shell function — it is never piped.
 set -euo pipefail
 
-# --- 1. modules (ITER HPC stack) -------------------------------------------
+# --- modules (ITER HPC stack) ----------------------------------------------
 module load IMAS-Core
 module load IMAS-Python
 module load PyQtGraph
 module load matplotlib
 
-# --- 2. locate the repository -----------------------------------------------
+# --- delegate ----------------------------------------------------------------
+# The script lives in <repo>/scripts/iter; the launcher is <repo>/launch.sh.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cd "$repo"
-
-# --- 3. environment (production) --------------------------------------------
-export VIZ_HOME="$repo"
-export VIZ_PRODUCTION=1
-export UDA_DISABLED=1
-export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-local}"
-export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"
-
-# --- 4. the visible window ---------------------------------------------------
-exec python "$VIZ_HOME/imasviz/VizGUI/QtVIZ_GUI.py"
+exec bash "$repo/launch.sh" "$@"

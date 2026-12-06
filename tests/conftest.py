@@ -56,7 +56,6 @@ RANK3_CASE_URI = os.environ.get(
 RANK3_CASE_DATA_DICTIONARY_VERSION = os.environ.get(
     'IMASVIZ_TEST_RANK3_DD_VERSION', '3.35.0')
 
-os.environ['VIZ_PRODUCTION'] = '1'
 os.environ['VIZ_HOME'] = REPO_ROOT
 os.environ['IMAS_VIZ_VERSION'] = os.environ.get('IMAS_VIZ_VERSION', 'test-suite')
 os.environ['UDA_DISABLED'] = '1'

@@ -29,7 +29,6 @@ widget : c'est un proxy HTTP et un superviseur de processus.
    ```bash
    module load IMAS-Python/2.3.0-…        # la pile que le user utilise
    export VIZ_HOME=$PWD
-   export VIZ_PRODUCTION=1
    python3 -m viz_gateway --port 8760 --max-users 20 --idle-timeout 1800
    ```
 

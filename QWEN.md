@@ -85,13 +85,13 @@ print warnings and take fallback paths.
 
 | Variable | Meaning |
 | --- | --- |
-| `VIZ_HOME` | Repo root. Put on `sys.path`; used to locate `config`, `resources/VizIcons`, plugin `.ui` dirs. |
-| `VIZ_PRODUCTION` | `1` = production (installed modules). `0`/unset ⇒ `QVizGlobalValues.TESTING = True` (dev/testing mode). |
+| `VIZ_HOME` | Repo root. Put on `sys.path`; used to locate `config`, `resources/VizIcons`, plugin `.ui` dirs. **Settled from the package's own position when not exported** (`QVizGlobalValues`, and the `QtVIZ_GUI.py` bootstrap); an exported value wins. |
+| ~~`VIZ_PRODUCTION`~~ | **No longer read.** It selected a `TESTING` branch that stopped the process on an unknown hostname; every entry point set it to 1, so it bought an exit. Removed with the branch — a clone of the repository runs the production path. |
 | `IMAS_VERSION` | The version of the **data dictionary**, not of the Access Layer. IMAS-Python reads this variable itself (`imas.dd_zip.dd_etree`), so nothing in `imasviz` needs it; it must be a version the distribution bundles — measured: 35 of them, `3.22.0` through `4.1.1`. The IMAS-Python module exports `AL_VERSION` (5.7.1) and **not** `IMAS_VERSION`; `QVizGlobalValues` used to copy the former into the latter when only the first was set, which is what made opening a pulse die (see the T28 row of `LEGACY_REPLACEMENT.md`). That copy is gone from both branches, and `IMAS_MAJOR_VERSION` with it: nothing reads either. **And the check answers the absence as a named warning now, not a `sys.exit()`**: `checkEnvSettings` used to refuse the production launch on an empty `IMAS_VERSION` (a `sys.exit()` with no argument — exit code **0**, so a silent death), while node profiles export `AL_VERSION` only and no shell file the repo hands out defines this one, and the read path answers the absence all along (a case without its dictionary in the URI opens at the newest bundled one, `4.1.1`): `tests/test_00_configuration.py` pins the warning in a child process, since the old refusal would have ended the whole run and answered 0. |
-| `UDA_DISABLED` | `1` disables UDA. Forced to `1` in TESTING mode. |
+| `UDA_DISABLED` | `1` disables UDA. Read by the HLI, not by imasviz; `launch.sh` defaults it to 1 (overridable). |
 | `AL_VERSION` | Exported by the IMAS-Python module (**5.7.1** here). **Nothing in `imasviz/` reads it any more**: since T29 no statement asks which Access Layer major version is loaded, so there is no Access Layer 4 branch left to feed — no entry built from six positional numbers, no `legacy_attributes`, no URI box disabled at start-up. Do not "restore" one. It is an Access Layer number, never a data dictionary version — see `IMAS_VERSION` above, and the T28 row for what confusing the two cost. |
-| `IMAS_VIZ_VERSION` | Displayed in window titles; warns if undefined. |
-| `HOSTNAME`, `HOME`, `USER`, `WEST`, `DATABASE_NAME` | Used in testing-mode path resolution. |
+| `IMAS_VIZ_VERSION` | Displayed in window titles; defaults to `local` when unset. |
+| `HOME`, `USER` | Operating-system variables; `$HOME/.imasviz` holds the runtime state. `HOSTNAME`, `WEST`, `DATABASE_NAME` were used by the removed `TESTING` branch; nothing reads them now. |
 
 Runtime state lives under **`$HOME/.imasviz/`**, not in the repo:
 `preferences` and `*.pcfg` plot-configuration files
@@ -102,12 +102,13 @@ The former `VizGeneratedCode/` folder is gone: the data dictionary is walked at 
 ## Build / run / test commands
 
 Always from the repo root with `VIZ_HOME` exported (`cd` into the checkout, not into a `viz`
-directory — the README's `cd viz` predates the `imasviz/` rename):
+directory — the README's `cd viz` predates the `imasviz/` rename). Nothing has to
+be exported: `VIZ_HOME` is self-located and `launch.sh` settles the rest. On a
+node with modules, load the stack first (see README), then:
 
 ```bash
-export VIZ_PRODUCTION=1
-export VIZ_HOME=$PWD
-export UDA_DISABLED=1          # optional: no remote UDA servers
+./launch.sh                     # the GUI
+./scripts/run_imasviz.sh        # loads the node's stack, delegates to launch.sh
 ```
 
 | Command | Effect |
@@ -797,8 +798,8 @@ to ~18 min is what this suite costs on this node right now. Wall time belongs to
 (AFS, other tenants), not to the tree: quote it with its date, and never explain it
 without measuring.
 
-`tests/conftest.py` sets the whole environment (`VIZ_HOME`, `VIZ_PRODUCTION`,
-`IMAS_VERSION`, `QT_QPA_PLATFORM=offscreen`, …) at conftest
+`tests/conftest.py` sets the whole environment (`VIZ_HOME`, `IMAS_VERSION`,
+`UDA_DISABLED`, `QT_QPA_PLATFORM=offscreen`, …) at conftest
 import time, **before** any test imports `imasviz` — which is mandatory, because
 `QVizGlobalValues` and `QVizGlobalOperations.checkEnvSettings()` can `sys.exit()`.
 Markers: `ui`, `dd`, `case`; `timeout = 180` caps every test. There is **no xfail left
@@ -1360,8 +1361,9 @@ and the foss variants no longer load here — see *Project overview*):
 - In this PySide6 build `Slot`, `Signal`, `QThread` and `exec_()` **do** exist, while
   `QVariant` and `pyqtProperty` do **not**. `QWidget`/`QGridLayout`/`QMainWindow` are in
   `QtWidgets`; `QIntValidator` is in `QtGui`.
-- With `VIZ_PRODUCTION=1 VIZ_HOME=$PWD IMAS_VIZ_VERSION=… UDA_DISABLED=1` exported, the whole
-  launch chain imports headless: `QtVIZ_GUI` builds its `QApplication` inside `main()`
+- With no `VIZ_HOME`, `VIZ_PRODUCTION`, or `IMAS_VERSION` exported, the whole
+  launch chain imports headless and settles `VIZ_HOME` from its own position:
+  `QtVIZ_GUI` builds its `QApplication` inside `main()`
   (`if __name__ == '__main__'`), so importing the module constructs nothing and needs no
   `-platform` argv. A plain run stops only at `qt.qpa.plugin: Could not load the Qt platform
   plugin "xcb"`, i.e. no X display.

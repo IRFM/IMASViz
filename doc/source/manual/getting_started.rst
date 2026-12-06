@@ -275,19 +275,11 @@ To obtain the IMASViz code source the next two steps are required:
 Setting the environment
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-To set the environment, go to :file:`viz` directory and set :guilabel:`VIZ_HOME`
-and :guilabel:`VIZ_PRODUCTION` environment variables by running the next
-commands in the terminal:
-
-.. code-block:: console
-
-   cd viz
-   # bash
-   export VIZ_PRODUCTION=0
-   export VIZ_HOME=$PWD
-   # csh
-   setenv VIZ_PRODUCTION 0
-   setenv VIZ_HOME $PWD
+The only part of the setup that depends on the site is the Python/IMAS module
+stack (IMAS-Core, IMAS-Python, PySide6, pyqtgraph, matplotlib); load it from
+the node's environment modules. The environment variables the application used
+to require are no longer required: it locates the repository from its own
+position, and the launcher settles the rest.
 
 Then proceed with the next instructions.
 
@@ -317,11 +309,27 @@ Load next module:
 Running IMASViz
 ~~~~~~~~~~~~~~~
 
-To run IMASViz, run the next commands in terminal:
+From the repository root, the single launcher finds the repository, settles
+the common environment, and starts the GUI:
 
 .. code-block:: console
 
-   python3 $VIZ_HOME/imasviz/VizGUI/QtVIZ_GUI.py
+   ./launch.sh
+
+On a node with environment modules, the site script loads the stack and
+delegates to the same launcher:
+
+.. code-block:: console
+
+   ./scripts/run_imasviz.sh           # gateway
+   ./scripts/iter/run_imasviz.sh      # ITER HPC
+   ./scripts/west/run_imasviz.sh      # WEST
+
+Or, if the stack is already on the path, drive the entry point directly:
+
+.. code-block:: console
+
+   python3 imasviz/VizGUI/QtVIZ_GUI.py
 
 The main GUI window of IMAS_VIZ should display, as shown in the figure below:
 
