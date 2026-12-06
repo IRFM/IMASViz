@@ -23,6 +23,10 @@ class QVizDataTreeViewBuilder:
         self.signalsList = []
         self.ids_root_node = None
         self.showOnlyTensorsRankGe1 = showOnlyTensorsRankGe1
+        # The filled set the skeleton policy leaves the unread leaves plain
+        # against, ``None`` when the tree is built whole and read whole (the
+        # default, or an oracle that cannot be asked). See prepareEmptyNodes.
+        self.skeletonFilled = None
 
     def getSignalsList(self):
         return self.signalsList
@@ -168,7 +172,8 @@ class QVizDataTreeViewBuilder:
                 viewerNode = QVizTreeNode(parentNode, [itemNodeName], itemDataDict, extra_attributes)
 
         viewerNode.idsRef = ids_root_occ.idsRef
-        viewerNode.updateStyle()
+        if not self._skipReadFor(dataElement):
+            viewerNode.updateStyle()
         # Adding coordinate and documentation nodes
         self.addQtNodes(itemDataDict, viewerNode)
         viewerNode.dataTreeView = dataTreeView
@@ -384,11 +389,23 @@ class QVizDataTreeViewBuilder:
         """
         path = leaf.getParametrizedDataPath()
         if path:
-            if '.' in path:
-                path = path.split('.', 1)[1]
-        else:
-            path = leaf.getPath() or ''
-        return self.INDEXED.sub('', path.replace('.', '/'))
+            return self._familyKey(path)
+        return self.INDEXED.sub('', (leaf.getPath() or '').replace('.', '/'))
+
+    @staticmethod
+    def _familyKey(path):
+        """The family spelling ``list_filled_paths`` answers at, for one leaf.
+
+        The IDS root -- the segment before the first dot -- and every array
+        index, the walk's ``[i]`` letters or a concrete ``(N)``, are taken out,
+        so a leaf reads the same whether it is met once per element of an array
+        of structures or once for the family. The tensor filter's leaf matching
+        (``_tensorKeyOf``) and the empty-nodes pruning (``_familyKeyOfElement``)
+        both read a leaf through this, so the two cannot drift apart.
+        """
+        if path and '.' in path:
+            path = path.split('.', 1)[1]
+        return QVizDataTreeViewBuilder.INDEXED.sub('', path.replace('.', '/'))
 
     def _filledPaths(self, dataTreeView, idsName, occurrence):
         """The paths this occurrence holds data at, or None when unknowable.
@@ -408,6 +425,83 @@ class QVizDataTreeViewBuilder:
                 "the tensors shown are those the dictionary declares."
                 % (idsName, occurrence, type(error).__name__))
             return None
+
+    def prepareEmptyNodes(self, idsName, occurrence, idsData, dataTreeView):
+        """Act on the shadow tree before the view builds it, by what the case
+        holds data at.
+
+        The default (``Show_empty_nodes`` 0) prunes: the walk mirrors the data
+        dictionary and meets every leaf it declares, filled or not, and building
+        them all is the wall a load-all spends mostly on, so a leaf whose family
+        the filled-paths oracle does not name is taken out of the shadow tree --
+        and the folders left without a child are taken out too -- before the view
+        ever builds the node. The skeleton (``Show_empty_nodes`` 1) builds every
+        node but leaves the unread ones plain, the read being skipped in
+        ``build_nodes``. An oracle that cannot be asked -- an occurrence the case
+        does not hold at all, a source that is not the IMAS one -- answers no
+        opinion, and the tree is built as the dictionary alone declares it,
+        exactly as before this policy existed.
+        """
+        policy, filled = self._emptyNodesPolicy(idsName, occurrence,
+                                                dataTreeView)
+        if policy == 'prune':
+            self._pruneShadowTree(idsData, filled)
+        elif policy == 'skeleton':
+            self.skeletonFilled = filled
+
+    def _emptyNodesPolicy(self, idsName, occurrence, dataTreeView):
+        """Which of the two the preference asks, and the filled set to run it on:
+        ``(policy, filled)``, the policy ``None`` when there is no opinion -- the
+        oracle refusing, which leaves the tree to the dictionary alone.
+        """
+        policy = 'skeleton' if QVizPreferences.Show_empty_nodes == 1 else 'prune'
+        filled = self._filledPaths(dataTreeView, idsName, occurrence)
+        if filled is None:
+            return None, None
+        return policy, filled
+
+    def _pruneShadowTree(self, root, filled):
+        """Take the empty families out of the shadow tree the walk produced.
+
+        The removal reaches up the tree a level at a time: a leaf whose family is
+        not filled is taken out, a folder left without a child is taken out, and
+        so an array of structures whose every element is empty leaves no node
+        behind for the view to build.
+        """
+        self._pruneChildren(root, filled)
+
+    def _pruneChildren(self, element, filled):
+        for child in list(element):
+            if child.get('parametrizedPath') is not None:
+                # A leaf. Its own <name> child is kept or removed with it; it is
+                # no folder to walk into, and only leaves carry the attribute.
+                if self._familyKeyOfElement(child) not in filled:
+                    element.remove(child)
+            else:
+                self._pruneChildren(child, filled)
+                if len(child) == 0:
+                    element.remove(child)
+
+    def _familyKeyOfElement(self, element):
+        """The family key of one shadow-tree leaf: its ``getParametrizedDataPath``
+        spelling -- the parametrized path the walk wrote on it, plus its name --
+        read through ``_familyKey``, the one ``_tensorKeyOf`` answers for the
+        built node, so pruning and the tensor filter match a leaf alike.
+        """
+        path = (element.get('parametrizedPath') or '') + '.' + \
+               (element.get('name') or '')
+        return self._familyKey(path)
+
+    def _skipReadFor(self, dataElement):
+        """True for a leaf the skeleton leaves plain: the case holds no data at
+        its family, so reading it would cost the whole read to answer that it is
+        empty. Folders are styled as they are -- only leaves are read.
+        """
+        if self.skeletonFilled is None:
+            return False
+        if dataElement.get('parametrizedPath') is None:
+            return False
+        return self._familyKeyOfElement(dataElement) not in self.skeletonFilled
 
     def _flattenToNonEmptyTensors(self, root, filled):
         """One node per non-empty tensor, hanging off the occurrence itself.

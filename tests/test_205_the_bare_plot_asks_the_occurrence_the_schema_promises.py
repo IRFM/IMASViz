@@ -45,6 +45,7 @@ import pytest
 
 from imasviz.VizAgent.core import McpGuiCore
 from imasviz.VizAgent.tools import actionsOf, resolveCall
+from imasviz.VizUtils import QVizPreferences
 
 from conftest import CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip
 
@@ -66,12 +67,23 @@ def core(qapp, tmp_path_factory):
     That order is the point of this file: under the old `None` default the
     first node of the tree carrying a spelling was occurrence 2's, so the
     bare call reached it.
+
+    The skeleton tree, ``Show_empty_nodes`` 1 (chantier 6.9). The leaf only
+    occurrence 2 holds is one the case declares but holds no data at, so the
+    pruned default -- a load builds the families the case is filled at --
+    drops it and this file is left nothing to ask about; the question below
+    is the occurrence filter of the bare plot, which pruning does not touch,
+    and the skeleton builds every declared leaf so the precondition stands
+    as it did before the policy. The read the skeleton skips is one the
+    refusal never reaches.
     """
     if case_uri_or_skip() is None:
         pytest.skip('reference case not reachable: %s' % CASE_URI)
     home = tmp_path_factory.mktemp('bareOccurrenceHome')
     patch = pytest.MonkeyPatch()
     patch.setenv('HOME', str(home))
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
     session = McpGuiCore()
     session.open_case(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
     session.load_ids(CASE_URI, IDS_NAME, 2)
@@ -79,6 +91,7 @@ def core(qapp, tmp_path_factory):
     try:
         yield session
     finally:
+        QVizPreferences.Show_empty_nodes = previous
         patch.undo()
 
 

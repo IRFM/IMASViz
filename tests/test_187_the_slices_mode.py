@@ -29,12 +29,17 @@ the whole thing once:
   leaf), not the clock and not a normalized rho_tor.
 
 All pinned on the reference case (WEST 54924 run 0, `equilibrium`
-occurrence 0), where the filled `profiles_1d.pressure` leaf draws.
+occurrence 0), where the filled `profiles_1d.pressure` leaf draws. The
+empty-leaf aggregate refusal is pinned on the skeleton tree
+(`Show_empty_nodes` 1): the pruning of chantier 6.9 -- the default --
+removes the empty `profiles_1d` leaves that refusal is about.
 """
 
 import pytest
 
 from mcp_server.core import McpGuiCore
+
+from imasviz.VizUtils import QVizPreferences
 
 from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI,
                       case_uri_or_skip)
@@ -52,6 +57,13 @@ def core(qapp, tmp_path_factory):
     HOME is patched for the module, and every figure this file drew is
     closed before the session goes, so a shown-and-open frame does not
     outlive it.
+
+    The load asks for the **skeleton** tree (``Show_empty_nodes`` 1, set
+    after the session is built -- `Viz_API` reads the preferences at
+    construction, and `build()` only touches what a preferences file
+    names): the pruning of chantier 6.9, the default, removes every empty
+    leaf of `profiles_1d`, and the empty-leaf aggregate refusal below is
+    pinned on a leaf that shape holds.
     """
     if case_uri_or_skip() is None:
         pytest.skip('reference case not reachable: %s' % CASE_URI)
@@ -59,11 +71,14 @@ def core(qapp, tmp_path_factory):
     patch = pytest.MonkeyPatch()
     patch.setenv('HOME', str(home))
     session = McpGuiCore()
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
     session.open_case(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
     session.load_ids(CASE_URI, IDS_NAME, 0)
     try:
         yield session
     finally:
+        QVizPreferences.Show_empty_nodes = previous
         for key in list(getattr(session.api, 'figureframes', None) or {}):
             try:
                 session.close_window(key)

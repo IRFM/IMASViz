@@ -12,11 +12,12 @@ The slice choice is part of a view's identity (`QVizDataTreeView.viewKeyFor`),
 so a load that shows an occurrence another way used to leave the occurrence's
 earlier view on the tree beside the new one -- nothing took the old one down.
 Measured on the reference case (WEST 54924 run 0, `equilibrium` occurrence 0,
-49 `time_slice`): a plain load keeps slice 0 (**3 368** signals), an `all` load
-keeps all 49 (**164 792**). Loading `all` over `first` left both up, so the
-first slice stood twice and the tree answered 3 368 + 164 792 = **168 160**
-signals -- a count no tree shows, 3 368 of them duplicates of the first slice,
-and every later *Plot* and family walk over `signalsList` paid for them.
+49 `time_slice`): a plain load keeps slice 0 (**489** signals), an `all` load
+keeps all 49 (**23 817**) -- the pruned counts of chantier 6.9, the default.
+Loading `all` over `first` left both up, so the first slice stood twice and the
+tree answered 489 + 23 817 = **24 306** signals -- a count no tree shows, 489
+of them duplicates of the first slice, and every later *Plot* and family walk
+over `signalsList` paid for them.
 
 The agent's `load_ids` now retires the occurrence's earlier views when it puts a
 new one up (`QVizDataTreeView.retireOtherViewsOf`): the retired root goes to
@@ -34,8 +35,8 @@ agent asking for ONE presentation of the occurrence.
 
 What is pinned, through the agent gesture and on the real case:
 
-* the signal count after the `all` load is the fresh-`all` figure, 164 792, not
-  the stacked 168 160 the defect gave;
+* the signal count after the `all` load is the fresh-`all` figure, 23 817, not
+  the stacked 24 306 the defect gave;
 * the occurrence keeps exactly one view, and it is the `all` one;
 * the retired root is kept alive in `discardedViews` and its nodes stay
   readable -- a leaf of the retired slice still answers its path;
@@ -56,10 +57,11 @@ OCC = 0
 FIRST_LABEL = FIRST_SLICE.viewLabel()   # 'displaying first time slice'
 ALL_LABEL = ALL_SLICES.viewLabel()      # 'displaying all time slices'
 #: What a plain load of occurrence 0 keeps, and what a fresh `all` keeps --
-#: the numbers `test_46` measures on this same case. The defect stacked them.
-ONE_SLICE_SIGNALS = 3368
-ALL_SLICES_SIGNALS = 164792
-STACKED_SIGNALS = ONE_SLICE_SIGNALS + ALL_SLICES_SIGNALS   # 168 160
+#: the pruned numbers `test_46` measures on this same case (chantier 6.9, the
+#: default; 3368 and 164792 before it). The defect stacked them.
+ONE_SLICE_SIGNALS = 489
+ALL_SLICES_SIGNALS = 23817
+STACKED_SIGNALS = ONE_SLICE_SIGNALS + ALL_SLICES_SIGNALS   # 24 306
 
 pytestmark = [pytest.mark.case, pytest.mark.ui]
 

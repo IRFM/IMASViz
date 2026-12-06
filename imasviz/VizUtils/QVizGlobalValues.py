@@ -164,6 +164,17 @@ class QVizPreferences:
     # and the next run asks nothing. The *File* menu saves whenever asked.
     Auto_save_session = 0
     Show_only_tensors_rank_ge_1 = 0
+    # What the shot view does with the nodes the case holds no data at. The
+    # walk mirrors the data dictionary, so it meets every leaf it declares,
+    # filled or not, and building them all is the wall a load-all spends mostly
+    # on. 0 (the default) prunes: the filled-paths oracle (``list_filled_paths``)
+    # answers which families hold data, and a leaf whose family the oracle does
+    # not name is left out of the tree before it is built. 1 builds every node
+    # but leaves the unread ones plain, the read that would only answer they are
+    # empty being skipped. An oracle that cannot be asked -- an occurrence the
+    # case does not hold, a source that is not the IMAS one -- answers no
+    # opinion, and the tree is built as the dictionary alone declares it.
+    Show_empty_nodes = 0
     # Which of the two themes the application is dressed with -- see
     # ``VizGUI/VizGuiCustomization/QVizStyle.py``, which holds both palettes and
     # is what refuses a name it does not wear. Light is the default: the tool is
@@ -431,6 +442,7 @@ class QVizPreferences:
             userPreferencesFile = os.environ['HOME'] + '/.imasviz/preferences'
             option23 = "Disabled_bricks="
             option24 = "SharedPromptsDir="
+            option25 = "Show_empty_nodes="
             if os.path.exists(userPreferencesFile):
                 with open(userPreferencesFile) as f:
                     for line in f:
@@ -523,6 +535,9 @@ class QVizPreferences:
                                 QVizPreferences.SharedPromptsDir = \
                                     QVizPreferences.stripComment(
                                         line[len(option24):])
+                            elif line.startswith(option25):
+                                QVizPreferences.Show_empty_nodes = \
+                                    int(line[len(option25):])
                         except ValueError as bad:
                             logging.warning('Ignoring %s in %s: %s',
                                             line.split('=', 1)[0],

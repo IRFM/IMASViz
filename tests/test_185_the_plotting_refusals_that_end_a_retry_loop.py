@@ -40,12 +40,18 @@ ask into a cascade of raw Python errors and then a table it invented.
 
 All pinned on the reference case (WEST 54924 run 0, `equilibrium`
 occurrence 0), where `profiles_1d` holds both filled and empty direct
-leaves -- so the empty-leaf half does not depend on a specific shot.
+leaves -- so the empty-leaf half does not depend on a specific shot, nor
+on the pruning of chantier 6.9: that pruning -- the default -- removes
+the empty `profiles_1d` leaves these refusals are about, so the fixture
+loads the skeleton tree (`Show_empty_nodes` 1), the shape the case held
+before the pruning and the one these refusals were written against.
 """
 
 import pytest
 
 from mcp_server.core import McpGuiCore
+
+from imasviz.VizUtils import QVizPreferences
 
 from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI,
                       case_uri_or_skip)
@@ -63,6 +69,12 @@ def core(qapp, tmp_path_factory):
 
     HOME is patched for the module, and every figure this file drew is closed
     before the session goes, so a shown-and-open frame does not outlive it.
+
+    The load asks for the **skeleton** tree (``Show_empty_nodes`` 1, set after
+    the session is built -- `Viz_API` reads the preferences at construction,
+    and `build()` only touches what a preferences file names): the pruning of
+    chantier 6.9, the default, removes every empty leaf of `profiles_1d`, and
+    the two empty-leaf refusals below are pinned on leaves that shape holds.
     """
     if case_uri_or_skip() is None:
         pytest.skip('reference case not reachable: %s' % CASE_URI)
@@ -70,11 +82,14 @@ def core(qapp, tmp_path_factory):
     patch = pytest.MonkeyPatch()
     patch.setenv('HOME', str(home))
     session = McpGuiCore()
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
     session.open_case(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
     session.load_ids(CASE_URI, IDS_NAME, 0)
     try:
         yield session
     finally:
+        QVizPreferences.Show_empty_nodes = previous
         for key in list(getattr(session.api, 'figureframes', None) or {}):
             try:
                 session.close_window(key)

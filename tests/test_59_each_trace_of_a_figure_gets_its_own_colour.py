@@ -101,6 +101,14 @@ def session(qapp):
     `qapp` is not decoration: this fixture builds a `QMainWindow`, and a Qt
     widget built before the `QApplication` exists aborts the process where it
     stands.
+
+    The tree is built as the skeleton (`Show_empty_nodes` 1): `NO_VALUE` below
+    is a leaf the dictionary declares and the case holds no value at, and the
+    pruning that is the default since 6.9 takes such leaves out of the tree --
+    the refusal this module pins would then never be reached, the node not
+    being there to select. The skeleton keeps every leaf the dictionary
+    declares, plain where the case holds no data at it, which is the tree this
+    file was written against.
     """
     uri = case_uri_or_skip()
     if uri is None:
@@ -110,18 +118,23 @@ def session(qapp):
     from imasviz.Viz_API import Viz_API
 
     api = Viz_API()
-    source = QVizDataSourceFactory().create(uri)
-    source.dd_version = CASE_DATA_DICTIONARY_VERSION
-    frame = api.CreateDataTree(source)
-    view = frame.dataTreeView
-    # The view and its api are what holds the loaded occurrence alive.
-    ownership.keep(api)
-    ownership.keep(view)
-    ownership.keep(frame)
-    QVizLoadOccurrence(dataTreeView=view, idsName=IDS_NAME,
-                       occurrence=OCCURRENCE, asynch=False).execute()
-    return {'view': view, 'api': api,
-            'nodes': {node.getPath(): node for node in view.signalsList}}
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
+    try:
+        source = QVizDataSourceFactory().create(uri)
+        source.dd_version = CASE_DATA_DICTIONARY_VERSION
+        frame = api.CreateDataTree(source)
+        view = frame.dataTreeView
+        # The view and its api are what holds the loaded occurrence alive.
+        ownership.keep(api)
+        ownership.keep(view)
+        ownership.keep(frame)
+        QVizLoadOccurrence(dataTreeView=view, idsName=IDS_NAME,
+                           occurrence=OCCURRENCE, asynch=False).execute()
+        return {'view': view, 'api': api,
+                'nodes': {node.getPath(): node for node in view.signalsList}}
+    finally:
+        QVizPreferences.Show_empty_nodes = previous
 
 
 def rgbOf(curve):

@@ -57,6 +57,7 @@ from imasviz.VizPlugins.viz_Profiles.viz_profiles.QVizProfileOffer import \
     OWN_AXIS, PAGE
 from imasviz.VizPlugins.viz_Profiles.viz_profiles.QVizProfilePanel import \
     QVizProfilePanel
+from imasviz.VizUtils import QVizPreferences
 
 from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip)
 from support import ownership
@@ -120,7 +121,21 @@ def session(qapp):
     made.api = api
     made.view = view
     ownership.keep(made)
-    return made
+    # The skeleton tree (Show_empty_nodes 1): the groups and tabs this file
+    # pins -- the 111-quantity constraints group of occurrence 2, the wall page
+    # of 22 empty quantities, the coordinate_system tab and its 18 left-out
+    # rows, the magnetics bpol_probe read 4 along time and 10 along its own
+    # axis -- are leaves the case holds no data at, and the pruning that is the
+    # default since 6.9 takes them out of the tree, taking the tests' premises
+    # with them (measured: occurrence 2 answers 2 tabs and 5 quantities once
+    # pruned). This file pins how the panel pages and refuses a tree, so it asks
+    # for the whole one; the pruning itself is pinned by test_212.
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
+    try:
+        yield made
+    finally:
+        QVizPreferences.Show_empty_nodes = previous
 
 
 def panelFor(session, idsName, occurrence):

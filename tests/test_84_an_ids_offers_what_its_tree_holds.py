@@ -35,18 +35,21 @@ pinned here on stubs so the shape is refused whatever the case holds:
   tests below run it over 250 quantities, a shape no test ever reached.
 
 What the reference case answers, measured with the GGD walk off and the rank
-filter off, and pinned below: `equilibrium` occurrence 0 gives **10 groups in
-0,04 s** over **191 quantities** (3 368 plottable leaves answering 727 quantities,
-**536** of them error fields left out); `magnetics` occurrence 0 -- an IDS the
-plugin never named -- gives **4 groups** (`flux_loop` 7, `bpol_probe` 10, `method`
-2, no array 2) and answers **no time group at all**, because this case writes that
+filter off, and pinned below: `equilibrium` occurrence 0 gives **8 groups in
+0,01 s** over **106 quantities** (489 plottable leaves answering 110 quantities,
+**4** of them error fields left out -- the pruned counts of chantier 6.9; 10
+groups, 191 quantities and 536 error fields before it); `magnetics` occurrence 0
+-- an IDS the plugin never named -- gives **4 groups** (`flux_loop` 1,
+`bpol_probe` 1, `method` 1, no array 1 -- one filled quantity each) and answers
+**no time group at all**, because this case writes that
 IDS with `homogeneous_time = 1`: its clock is a coordinate of each quantity, not
 the index of a dynamic array, so there is no slice to move.
 
 The unit of those counts is a **quantity**, not a tree node, and that is a third
 thing this file refuses. The tree keeps one node per element of a *static* array of
-structures: the `magnetics.bpol_probe` of this case is 130 probes holding 10
-quantities, so the walk meets 1 300 leaves. A panel per leaf would draw the same
+structures: the `magnetics.bpol_probe` of this case is 130 probes holding 1
+quantity since the pruning of chantier 6.9 (10 quantities, 1 300 leaves, before
+it), so the walk meets 130 leaves. A panel per leaf would draw the same
 curve 130 times, one per probe, while the rule of a plot entry is that it draws an
 *element* pinned to the index its node carries -- so the index is a control (the
 panel's, in the next step) and the group answers `elementsOf` to say how far that
@@ -77,31 +80,38 @@ pytestmark = [pytest.mark.case, pytest.mark.dd, pytest.mark.ui]
 IDS = 'equilibrium'
 
 # What the case answers for equilibrium occurrence 0: (title, a time base moves
-# it, how many quantities). Measured; the seven the hand-written lists spelled are
-# in it, plus the two separatrices those lists left out.
+# it, how many quantities). Measured after the empty-node pruning of chantier
+# 6.9 (the default): the seven the hand-written lists spelled are in it, plus
+# the separatrix those lists left out that this case fills.
+# `boundary_secondary_separatrix` and `coordinate_system` answer nothing this
+# case holds, so the pruned tree keeps no leaf of them and they are no groups;
+# before the pruning the list held ten groups and 191 quantities.
 EQUILIBRIUM_GROUPS = [
     ('no array of structures', False, 3),
-    ('time_slice/boundary', True, 27),
-    ('time_slice/boundary_separatrix', True, 28),
-    ('time_slice/boundary_secondary_separatrix', True, 4),
-    ('time_slice/constraints', True, 30),
-    ('time_slice/global_quantities', True, 26),
-    ('time_slice/profiles_1d', True, 50),
-    ('time_slice/coordinate_system', True, 21),
+    ('time_slice/boundary', True, 20),
+    ('time_slice/boundary_separatrix', True, 19),
+    ('time_slice/constraints', True, 6),
+    ('time_slice/global_quantities', True, 19),
+    ('time_slice/profiles_1d', True, 37),
     ('time_slice/convergence', True, 1),
     ('time_slice', True, 1),
 ]
 EQUILIBRIUM_KEPT = sum(count for _t, _time, count in EQUILIBRIUM_GROUPS)
-# 3 368 plottable leaves answer 727 quantities, and 536 of them are error fields.
-EQUILIBRIUM_ERRORS = 536
-EQUILIBRIUM_WITH_ERRORS = 727
+# 489 plottable leaves answer 110 quantities, and 4 of them are error fields
+# (3 368 leaves answering 727 quantities, 536 of them error fields, before the
+# pruning).
+EQUILIBRIUM_ERRORS = 4
+EQUILIBRIUM_WITH_ERRORS = 110
 
-# magnetics, which no list in the plugin ever named.
-MAGNETICS_GROUPS = [('flux_loop', False, 7), ('bpol_probe', False, 10),
-                    ('method', False, 2), ('no array of structures', False, 2)]
+# magnetics, which no list in the plugin ever named. One filled quantity per
+# group after the pruning of chantier 6.9 (7, 10, 2 and 2 before it).
+MAGNETICS_GROUPS = [('flux_loop', False, 1), ('bpol_probe', False, 1),
+                    ('method', False, 1), ('no array of structures', False, 1)]
 # How many elements of its array the tree holds for one quantity of these groups.
 MAGNETICS_ELEMENTS = {'flux_loop': 17, 'bpol_probe': 130}
-CONSTRAINTS_ELEMENTS = [1, 17, 110]
+# The constraints quantities the case fills stand at elements 17 and 110; the
+# element-1 family it used to hold answers nothing, so the pruning removed it.
+CONSTRAINTS_ELEMENTS = [17, 110]
 
 
 # --------------------------------------------------------------------------
@@ -547,7 +557,8 @@ def test_the_pages_of_a_real_group_hold_its_quantities_once(case):
 
 
 def test_the_walk_costs_nothing_beside_the_load_it_reads(case):
-    # Measured 0,04 s for the 191 quantities of equilibrium, against 0,6 s for
+    # Measured 0,01 s for the 106 quantities of equilibrium (0,04 s for the 191
+    # before the pruning), against 0,6 s for
     # the load that put them in the tree. The bound is here so a later reading
     # that re-walks the dictionary instead of the tree is refused.
     for key, cost in case.costs.items():

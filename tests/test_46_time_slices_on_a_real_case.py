@@ -16,19 +16,23 @@ only* (the default) -- and states that the reference *equilibrium* holds 49
 ``tests/test_42_load_an_occurrence.py`` pins the plumbing of that choice against
 a fake source that records the call; what no test says is **how much tree each
 choice really builds**, which only a real walk can answer. Every number below was
-measured on this machine before it was written (WEST 54924 run 0, data dictionary
-pinned at 3.35.0, harness dictionary 4.0.0), each from a shot view of its own so
-the count is a cold start and not an accumulation:
+measured on this machine (WEST 54924 run 0, data dictionary pinned at 3.35.0,
+harness dictionary 4.0.0), each from a shot view of its own so the count is a
+cold start and not an accumulation. The counts are after the empty-node pruning
+of chantier 6.9 -- the default, `Show_empty_nodes` in the preferences: the tree
+is built from the leaves whose family the case holds data at -- and the
+pre-pruning figures are given beside them where they differ:
 
-* a plain load keeps slice 0: **3 368** signals, and the occurrence node reads
-  ``occurrence 0 [displaying first time slice]``;
+* a plain load keeps slice 0: **489** signals (3 368 before the pruning), and
+  the occurrence node reads ``occurrence 0 [displaying first time slice]``;
 * the case answers 49 for its widest dynamic array, and its two dynamic arrays
   are ``time_slice`` (49) and ``grids_ggd`` (1) -- the manual's sentence, read off
   the case;
-* one over ten keeps 5 of the 49 slices: **16 820** signals;
-* all slices keeps all 49: **164 792** signals, and **26 s** of walking -- the
-  slowest thing in this suite by a wide margin, written down rather than hidden;
-* ``atIndex(48)`` is kept (3 368 signals, slice 48) and ``atIndex(49)`` is not.
+* one over ten keeps 5 of the 49 slices: **2 433** signals (16 820 before it);
+* all slices keeps all 49: **23 817** signals (164 792 before the pruning), and
+  **12 s** of walking -- still the slowest thing in this suite by a wide margin,
+  written down rather than hidden;
+* ``atIndex(48)`` is kept (489 signals, slice 48) and ``atIndex(49)`` is not.
 
 Three measured facts decided how the refusals are asserted, and the first probe
 got all three wrong:
@@ -49,11 +53,10 @@ got all three wrong:
 
 The last fact is not a promise but a measurement of a defect: a second view whose
 slices overlap the first **duplicates** them. Loading slice 0 and then one over
-ten gives 3 368 + 16 820 = **20 188** signals for five distinct slices, and the
-paths spelling ``time_slice(0)`` are there twice. Loading all slices on top of
-that gives 184 980. That is pinned as what happens today, not as what should
-happen; the same arithmetic on non-overlapping slices (slice 0, then slice 1) is
-what the manual's "Add a new view" gesture is for.
+ten gives 489 + 2 433 = **2 922** signals for five distinct slices, and the
+paths spelling ``time_slice(0)`` are there twice. That is pinned as what happens
+today, not as what should happen; the same arithmetic on non-overlapping slices
+(slice 0, then slice 1) is what the manual's "Add a new view" gesture is for.
 """
 
 import pytest
@@ -73,10 +76,12 @@ from conftest import CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip
 
 IDS_NAME = 'equilibrium'
 OCCURRENCE = 0
-ONE_SLICE = 3368
+# Pruned counts (chantier 6.9, the default): the dictionary declares 3368 for
+# one slice and 164792 for all of them; the tree keeps only the filled families.
+ONE_SLICE = 489
 ONE_IN_TEN_SLICES = [0, 10, 20, 30, 40]
-ONE_IN_TEN_SIGNALS = 16820
-ALL_SLICES_SIGNALS = 164792
+ONE_IN_TEN_SIGNALS = 2433
+ALL_SLICES_SIGNALS = 23817
 TIME_SLICES = 49
 GRIDS_GGD = 1
 
@@ -256,7 +261,7 @@ def test_the_narrower_array_only_refuses_when_the_walk_meets_it(api, monkeypatch
 
 
 # --------------------------------------------------------------------------
-# The widest view: measured at 26 s of walking, 164 792 signals
+# The widest view: 23 817 signals after the pruning, still ~12 s of walking
 # --------------------------------------------------------------------------
 
 def test_all_time_slices_keeps_every_slice_of_the_occurrence(api):

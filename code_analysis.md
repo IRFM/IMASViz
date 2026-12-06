@@ -664,14 +664,13 @@ chargement asynchrone du geste (le mur reste, la session ne bloque plus —
 l'option (b) de §6.7, non touchée). Aucune n'est engagée : l'audit désigne, le
 chantier décide.
 
-### 6.9 Les nœuds vides — mesuré, aucune modification de code
+### 6.9 Les nœuds vides — mesuré, puis élagage implémenté
 
-**Statut :** clos par la mesure, 2026-12-06. Aucune modification de code.
-Levant (i) de §6.8 (« ne pas construire les nœuds vides »), ouvert sur feu vert
-explicite et borné d'abord à la mesure : l'utilisateur a tranché l'élagage
-granularité-famille par défaut et « garder l'ossature » en préférence
-utilisateur, mais le livrable de ce chantier est la mesure — l'implémentation
-reste un chantier à part.
+**Statut :** clos — mesure 2026-12-06, implémentation 2026-12-06 (portée
+tranchée par l'utilisateur : « Tous les chargements »). Levant (i) de §6.8
+(« ne pas construire les nœuds vides »), ouvert sur feu vert explicite : la
+mesure d'abord (ci-dessous), puis l'implémentation — élagage par défaut,
+ossature en préférence utilisateur — sur cette mesure.
 
 **La question que §6.8 laissait ouverte.** §6.8 a mesuré que `load_ids_all`
 construit **164 792** nœuds dont **141 243 vides (86 %)**, et que le backend
@@ -725,3 +724,93 @@ mesure, avec les effets de bord que le plan a listés : la réponse de
 `load_ids` passerait de 164 792 au compte rempli, les épingles `test_46` et
 `test_206` se mettraient à jour, et les nœuds vides deviendraient inadressables.
 L'audit désigne, le chantier décide.
+
+**Implémentation — closée 2026-12-06, portée « Tous les chargements ».**
+La préférence s'appelle `Show_empty_nodes` (le nom que la mesure proposait,
+`Show_empty_ids_nodes`, n'a pas été retenu) : 0 par défaut — élagage —, 1 pour
+l'ossature, lu comme les vingt-quatre autres lignes du fichier
+`$HOME/.imasviz/preferences`. La seam est une passe préalable sur l'arbre
+d'ombre, `QVizDataTreeViewBuilder.prepareEmptyNodes`, appelée par
+`QVizDataTreeView.update_view` avant que la vue ne construise un seul nœud :
+
+* **la clé famille** passe par `_familyKey`, la normalisation que le filtre
+  « tensors » (`_tensorKeyOf`) lit déjà — racine IDS ôtée, indices `[i]`/`(N)`
+  ôtés —, si bien que l'élagage et le filtre filtrent la feuille de la même
+  façon et ne peuvent pas dériver ;
+* **l'oracle** est `DBEntry.list_filled_paths(idsName, occurrence)` : une
+  feuille dont la clé famille n'y est pas n'est pas construite. Un oracle qui
+  ne peut pas être interrogé — occurrence que le cas ne tient pas, source non
+  IMAS — n'a pas d'avis : l'arbre suit le dictionnaire seul, exactement
+  avant cette politique ;
+* **l'élagage** remonte l'arbre niveau par niveau : la feuille vide part, le
+  dossier sans enfant part, et un tableau de structures dont tous les
+  éléments sont vides ne laisse aucun nœud à la vue ;
+* **l'ossature** (préférence 1) construit tous les nœuds mais saute la lecture
+  des familles vides (`_skipReadFor` dans `build_nodes`) : les feuilles vides
+  restent plaines, sans la lecture qui ne répondrait que « vide » ;
+* **la réponse de `load_ids`** nomme le compte survivant, et l'élagage porte
+  sur **tous** les chargements — premier slice, un sur dix, tous les slices.
+
+Mesuré sur le cas de référence (WEST 54924 run 0, dictionnaire 3.35.0) :
+`equilibrium` premier slice **3 368 → 489**, un sur dix **16 820 → 2 433**,
+tous les slices **164 792 → 23 817** (les 23 817 survivants de la mesure
+ci-dessus), premier + un sur dix **20 188 → 2 922** ; `magnetics` premier
+slice **6 058 → 1 241** ; `pulse_schedule` **264 → 0** (264 feuilles, aucune
+remplie — l'élagage à zéro est le compte juste). Les tensors (48) et les
+racines (69) ne bougent pas. Sur WEST 55799, `hard_x_rays` **5 687 → 314**.
+
+Les effets de bord que la portée annonçait, tous mesurés et épinglés :
+
+* `test_45` (le voyage) : la feuille à deux axes `coordinate_system.r` est
+  élaguée — plus aucune feuille à deux axes ne survit sur 54924 —, le voyage
+  passe de trois quantités à deux, et la branche « pas de valeurs dans
+  l'image » d'une fenêtre image est exercée sur `hard_x_rays` de 55799 ;
+* `test_84` (ce qu'un IDS offre) : `equilibrium` passe de 10 groupes à 8, de
+  191 quantités à 106, de 536 champs d'erreur à 4 ; `magnetics` ne garde qu'une
+  quantité par groupe ;
+* `test_204` (le `filled` d'un hit) : le contrat change — les **12** feuilles
+  vides qui survivent à l'élagage (`strike_point` et `active_limiter_point`,
+  r/z sous `boundary` et `boundary_separatrix`) sont des courbes que `plot_one`
+  dessine vides (`drawing: true`) : « filled : false » n'implique plus « le
+  tracé refuse » ;
+* `test_56` (les chemins de nœuds) : les chemins élagués
+  (`flux_loop(0)/flux/time`, `flux_loop(0)/indices_differential`) sont
+  remplacés par `flux_loop(0)/flux/data`, et le refus d'une coordonnée écrite
+  en plage (`1...2`) est épinglé sur le marcheur lui-même ;
+* `test_185` / `test_187` (les refus de feuille vide) : leurs fixtures
+  chargent l'arbre d'ossature (`Show_empty_nodes` 1) — l'élagage retire les
+  feuilles vides de `profiles_1d` sur lesquelles ces refus sont épinglés ;
+* `test_165` : l'épingle `hard_x_rays` passe de 5 687 à 313 ;
+* `test_196` (WEST 65782 — le refus nommé d'une lecture adressée de feuille
+  vide) et `test_200` (les phases physiques — la lecture vide du `summary` de
+  55799) : la feuille sur laquelle chaque refus est épinglé
+  (`soft_x_rays.channel[0].brightness.data`, `summary.global_quantities.ip.value`)
+  est exactement la feuille vide que l'élagage retire — les deux fixtures
+  chargent l'arbre d'ossature (`Show_empty_nodes` 1) ;
+* `test_59` (une couleur par trace) : la feuille `NO_VALUE`
+  `magnetics/bpol_probe(0)/voltage/data` — déclarée par le dictionnaire, le cas
+  n'en tient aucune valeur — est élaguée, et le dictionnaire `nodes` de la
+  fixture lève un `KeyError` ; la fixture `session` charge l'ossature ;
+* `test_51` / `test_85` (le panneau Profiles, bout en bout) : les formes que ces
+  fichiers épinglent ont disparu de l'arbre élagué — `equilibrium` occurrence 2
+  répond 2 onglets et 5 quantités (son groupe `constraints` de 111 quantités
+  s'élagage tout entier), la page `wall` de 22 quantités vides en répond 0,
+  l'onglet `coordinate_system` (18 quantités left-out) n'existe plus, et
+  `bpol_probe` de `magnetics` passe de 4 le long du temps et 10 le long de son
+  axe à 1/1. Les deux fixtures chargent l'ossature : ces fichiers épinglent
+  comment le panneau dispose un arbre, et l'arbre entier est l'entrée la plus
+  riche ; l'élagage lui-même est épinglé par `test_212`.
+* `test_205` (le tracé nu demande l'occurrence que le schema promet) : la
+  feuille que l'occurrence 2 tient et que l'occurrence 0 ne tient pas est une
+  feuille que le cas déclare sans y tenir aucune valeur — l'élagage la retire,
+  la différence d'aliases des deux occurrences devient vide, et le fichier
+  s'est mis à sauter (`no leaf of occurrence 2 outside .constraints`) là où la
+  baseline HEAD le passait ; la fixture charge l'ossature
+  (`Show_empty_nodes` 1) : la précondition tient comme avant la politique, et
+  le filtre d'occurrence de `plot_one` que le fichier épingle ne dépend pas de
+  l'élagage.
+
+Nouveaux livrables : `tests/test_212_empty_node_pruning_on_a_real_case.py`
+(3 tests — le défaut élagage, l'ossature construit tout, la préférence vaut 0)
+et la rubrique `Show_empty_nodes` du manuel (`user_preferences.rst` : la puce,
+la ligne d'exemple, le compte 24 → 25, et la section mesurée ci-dessus).

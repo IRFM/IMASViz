@@ -29,6 +29,7 @@ import os
 
 import pytest
 
+from imasviz.VizUtils import QVizPreferences
 from mcp_server.core import McpGuiCore
 
 CASE_URI = os.environ.get(
@@ -53,11 +54,20 @@ def core(qapp, tmp_path_factory):
     patch = pytest.MonkeyPatch()
     patch.setenv('HOME', str(home))
     session = McpGuiCore()
+    # The skeleton tree (Show_empty_nodes 1): the leaf this file pins is one
+    # the case holds no value at, and the pruning that is the default since
+    # 6.9 takes such leaves out of the tree -- the named refusal below would
+    # then never be reached, the node not being there to address. The
+    # skeleton keeps every leaf the dictionary declares, which is the tree
+    # this file was written against.
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
     session.open_case(CASE_URI, None)
     session.load_ids(CASE_URI, IDS_NAME, 0)
     try:
         yield session
     finally:
+        QVizPreferences.Show_empty_nodes = previous
         patch.undo()
 
 

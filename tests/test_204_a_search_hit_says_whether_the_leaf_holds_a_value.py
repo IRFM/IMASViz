@@ -17,15 +17,25 @@ so answering it again costs a dict lookup and no read: measured over the
 10,211 leaves this case's `magnetics` holds, **0.0043 s** for all of them.
 
 Measured on the reference case, `equilibrium` occurrence 0 holds **477 filled
-leaves of 3,368** -- the three quarters a broad search hands back are leaves
-`plot_one` refuses. That census is pinned below so the premise stays checked
-rather than remembered.
+leaves**. The empty-node pruning of chantier 6.9 (the default) has changed what
+a broad search hands back: the tree keeps 489 leaves of the 3 368 the
+dictionary declares for one slice, so the search answers 489 hits, 477 of them
+filled -- the `filled` word is what still separates the 12 the case holds
+nothing for (and any read the backend refuses) from the rest. Before the
+pruning, three quarters of the search's answers were leaves `plot_one`
+refuses. That census is pinned below so the premise stays checked rather than
+remembered.
 
 The refusal already promised this word: `_emptyExplanation` ends with "search
 nodes names the leaves the case fills", which `search_nodes` did not do. The
-pin is behavioural, not a re-read of the flag -- a hit that says `filled: false`
-is refused by the plot with those words, and a hit that says `filled: true` is
-not refused for emptiness.
+pin is behavioural, not a re-read of the flag. A hit that says `filled: true`
+is not refused for emptiness. A hit that says `filled: false` holds no values;
+before the pruning of chantier 6.9 the first such hit was a leaf
+`QVizPlotOneNode` could not draw, so `plot_one` refused it with those words --
+but the pruning removed those leaves, and the 12 empty leaves this case keeps
+are ones the plot draws as an empty curve. The flag's contract is therefore
+"holds no values", not "the plot refuses it": a refusal now costs a leaf the
+plot cannot draw at all, which this case no longer holds.
 
 One thing the field does not separate, and does not need to: `filled: false`
 covers a leaf the case holds nothing for *and* one whose read the backend
@@ -43,7 +53,9 @@ from conftest import CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip
 
 IDS_NAME = 'equilibrium'
 OCCURRENCE = 0
-ALL_LEAVES = 3368
+# The pruned tree keeps 489 leaves of the 3368 the dictionary declares for one
+# slice (chantier 6.9, the default); 477 of them hold data.
+ALL_LEAVES = 489
 FILLED_LEAVES = 477
 
 pytestmark = [pytest.mark.case, pytest.mark.ui]
@@ -96,15 +108,22 @@ def test_the_census_is_the_one_that_was_measured(every_hit):
         % (len(filled), len(every_hit)))
 
 
-def test_a_hit_that_says_no_is_refused_by_the_plot(core, every_hit):
+def test_a_hit_that_says_no_is_drawn_as_an_empty_curve(core, every_hit):
+    """The empty leaves the pruning leaves are drawable.
+
+    Before chantier 6.9 the first empty curve this search found was a leaf
+    `QVizPlotOneNode` could not draw, so `plot_one` refused it with "holds no
+    values". The pruning removed those leaves; the 12 empty leaves that remain
+    -- the strike_point and active_limiter_point coordinates this case fills
+    nothing for -- are leaves the plot draws as an empty curve. The `filled`
+    flag says "holds no values", not "the plot refuses it".
+    """
     hit = _curve(every_hit, filled=False)
     if hit is None:
-        pytest.skip('this occurrence holds no empty curve to refuse')
-    with pytest.raises(ValueError) as exc:
-        core.plot_one(CASE_URI, hit['path'])
-    message = str(exc.value).lower()
-    assert 'holds no values' in message
-    assert 'the leaf is empty' in message
+        pytest.skip('this occurrence holds no empty curve')
+    answer = core.plot_one(CASE_URI, hit['path'])
+    assert answer['drawing'] is True, (
+        'the empty leaf %s was neither drawn nor refused' % hit['path'])
 
 
 def test_a_hit_that_says_yes_is_not_refused_for_emptiness(core, every_hit):

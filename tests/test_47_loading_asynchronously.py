@@ -20,8 +20,9 @@ pumped by hand so the delivery rounds are visible:
 * the request returns in **0,010 s**, having built nothing: 0 signals, the view
   saying the load is in flight, one parser held alive;
 * the walk runs on another thread (`Dummy-1`) and the tree is built on the one
-  that owns the view (`MainThread`) -- measured at **6 058** signals for
-  `magnetics`, **3 368** for one slice of `equilibrium`;
+  that owns the view (`MainThread`) -- measured at **1 241** signals for
+  `magnetics`, **489** for one slice of `equilibrium`, the pruned counts of
+  chantier 6.9 (the default; 6 058 and 3 368 before it);
 * while the walk runs, the same occurrence asked of the same view is refused with
   a sentence and does not start a second walk; asked of *another* view, it goes
   through -- which is what the retired class-level `Lock` used to prevent.
@@ -67,8 +68,11 @@ from conftest import CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip
 EQUILIBRIUM = 'equilibrium'
 MAGNETICS = 'magnetics'
 OCCURRENCE = 0
-ONE_SLICE = 3368
-MAGNETICS_SIGNALS = 6058
+# Pruned counts (chantier 6.9, the default): the dictionary declares 3368 for
+# one slice of equilibrium and 6058 for magnetics; the tree keeps only the
+# leaves whose family the case holds data at.
+ONE_SLICE = 489
+MAGNETICS_SIGNALS = 1241
 TIME_SLICES = 49
 REFUSAL = ('time_slice: %d is not a time slice of this IDS: it holds %d, so the '
            'index runs from 0 to %d.' % (TIME_SLICES, TIME_SLICES, TIME_SLICES - 1))

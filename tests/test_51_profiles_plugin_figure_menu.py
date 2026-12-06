@@ -65,7 +65,7 @@ from imasviz.VizPlugins.QVizPluginCatalog import QVizPluginCatalog
 from imasviz.VizPlugins.VizPlugin import QVizPluginWindow
 from imasviz.VizPlugins.viz_Profiles.viz_profiles.QVizProfilePanel import \
     QVizProfilePanel
-from imasviz.VizUtils import FigureTypes
+from imasviz.VizUtils import FigureTypes, QVizPreferences
 
 from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip)
 from support import ownership
@@ -182,13 +182,28 @@ def session(qapp):
     root.show()
     qapp.processEvents()
     made = Session(qapp, root)
-    made.openCase(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
-    made.run(made.profilesEntry())
-    # The window, its api and the frames its buttons draw are what keeps every
-    # pyqtgraph view here alive -- which is what the application does through
-    # `figureframes`, and what the ownership guard of test_44 asks a test for.
-    ownership.keep(made)
-    yield made
+    # The skeleton tree (Show_empty_nodes 1): the tabs and pages this file pins
+    # -- the coordinate_system tab with its 18 left-out quantities, the 13
+    # profiles_1d quantities the read refuses -- are leaves the case holds no
+    # data at, and the pruning that is the default since 6.9 takes them out of
+    # the tree, taking the tests' premises with them (measured: equilibrium
+    # occurrence 2 answers 2 tabs and 5 quantities once pruned, its constraints
+    # group of occurrence 0 the 6 the case fills). This file pins how the panel
+    # lays out a tree, so it asks for the whole one; the pruning itself is
+    # pinned by test_212.
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
+    try:
+        made.openCase(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
+        made.run(made.profilesEntry())
+        # The window, its api and the frames its buttons draw are what keeps
+        # every pyqtgraph view here alive -- which is what the application does
+        # through `figureframes`, and what the ownership guard of test_44 asks a
+        # test for.
+        ownership.keep(made)
+        yield made
+    finally:
+        QVizPreferences.Show_empty_nodes = previous
 
 
 # --------------------------------------------------------------------------

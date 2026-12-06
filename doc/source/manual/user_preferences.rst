@@ -18,6 +18,9 @@ Few user preferences options are available:
 - the session a run is closed with can be kept automatically, and offered back at the next start (not kept by default)
 - the theme the application is dressed with can be set to light (default) or dark
 - the tree can be kept to the tensors of rank 1 and over, hiding the plain scalars (not filtered by default)
+- the tree of a case can be built with the leaves the case holds only -- the
+  families it names no value for are pruned, and a load answers the count that
+  survived (default) -- or with every node the dictionary describes
 - the box in the corner of a window can take that window off the screen (default)
   or close it for good
 - the MDI area can be laid out windowed (default), tabbed, tiled, or cascaded
@@ -85,7 +88,9 @@ the following content:
 
 #SharedPromptsDir=
 
-These are the default values of the 24 options the file is read for.
+#Show_empty_nodes=0
+
+These are the default values of the 25 options the file is read for.
 
 To change an option, just remove the # character preceding the option name and change the value.
 
@@ -232,10 +237,40 @@ The checkable line :guilabel:`Show only tensors (rank >= 1)` of the shot view's
 :menuselection:`Actions` menu is what answers for a tree already on screen -- it
 rebuilds every view of that tree the way it was asked, and moves the preference
 for the rest of the run without rewriting this file. Measured on the reference
-case, a plain load of :guilabel:`equilibrium` occurrence 0 keeps 3 368 signals;
-the tensor view of the same load keeps 48, all of them leaves, with no folder
-left. What the filter prunes is said rather than silently missing, and the
-:ref:`Profiles plugin <IMASViz_plugins>` tabs hold what survived it.
+case, a plain load of :guilabel:`equilibrium` occurrence 0 keeps 3 368 signals
+under the skeleton tree and 489 under the pruning that is the default now
+(``Show_empty_nodes``, below); the tensor view of the same load keeps 48, all
+of them leaves, with no folder left. What the filter prunes is said rather
+than silently missing, and the :ref:`Profiles plugin <IMASViz_plugins>` tabs
+hold what survived it.
+
+Show_empty_nodes option
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Setting this to 0 (the default) builds the tree of a case with the leaves the
+case **holds**: a family the case names no value for -- the filled set of
+``DBEntry.list_filled_paths``, the same oracle the search answers with -- is
+not built, the empty branches around it go with it, and the answer a load
+gives names the leaves that survived. Setting it to 1 builds every node the
+dictionary describes, the empty leaves shown among the filled ones without
+their colour: the skeleton the tree wore before this option existed.
+
+Measured on the reference case (WEST 54924 run 0, at its own dictionary
+3.35.0): a plain load of :guilabel:`equilibrium` occurrence 0 keeps **489**
+leaves instead of 3 368, and the load of every slice of the same IDS keeps
+**23 817** instead of 164 792. No filled leaf is lost either way -- the
+pruning walks the filled set of the case itself, and a leaf the case holds a
+value for is always built, the empty elements of a filled family included.
+What the pruning costs is addressability: in the skeleton a search or a plot
+that names an empty leaf is answered by the case; in the pruned tree that leaf
+is not in it, and the same ask is refused as a path the case does not hold.
+
+A case whose filled set the backend cannot answer is pruned on nothing: the
+tree is built whole, and the log of the case says the pruning had no opinion.
+
+The line is read at start-up like the others, and it settles every load of the
+run: there is no menu line that moves it, and a tree already on screen keeps
+what its load built.
 
 The shot list of the start window
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
