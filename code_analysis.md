@@ -815,12 +815,13 @@ Nouveaux livrables : `tests/test_212_empty_node_pruning_on_a_real_case.py`
 et la rubrique `Show_empty_nodes` du manuel (`user_preferences.rst` : la puce,
 la ligne d'exemple, le compte 24 → 25, et la section mesurée ci-dessus).
 
-### 6.10 La machinerie par nœud — fetch-once dans la famille is*
+### 6.10 La machinerie par nœud — fetch-once dans la famille is*, puis une passe pour les marques
 
-**Statut :** clos — mesuré 2026-12-06 (post-élagage), implémenté 2026-12-06.
-Levant (ii) de §6.8 (« la machinerie par nœud »), périmètre tranché par
-l'utilisateur : « is* fetch-once seul ». La phase 2 (récursion parents de
-`updateStyle`) et le reste des postes chauds restent désignés, non engagés.
+**Statut :** clos — mesuré 2026-12-06 (post-élagage), phase 1 implémentée
+2026-12-06 (« is* fetch-once seul », périmètre tranché par l'utilisateur),
+phase 2 implémentée 2026-12-06 (« engage la phase 2, récursion parents »).
+Levant (ii) de §6.8. Le reste des postes chauds (lecture par feuille,
+`isIDSRoot`, nœud jetable) reste désigné, non engagé.
 
 **La question.** §6.8 avait mesuré `getDataType` en tête du self-time
 (**21 744 970** appels pour un chargement, 11 %), mais sur un arbre non
@@ -857,17 +858,47 @@ inchangés** — le fix ne touche pas l'arbre, seulement sa vitesse) :
 | total profilé (cProfile) | 28,25 s | 21,35 s (−24 %) |
 | mur plan (sans profiler) | 12,1 s | **9,99 s** (−17 %) |
 
-**Ce qui reste désigné, non engagé.** Le fix fait émerger les postes
-suivants : `read_data` (IMAS, 12,65 % — la couleur par feuille de §6.9/§6.8),
-la **récursion parents** de `updateStyle` (`while parent: parent.updateStyle()`
-— O(n×profondeur), 782 388 appels pour 23 817 feuilles, ~33 par feuille),
-`isIDSRoot` à **2 243 634** appels, `setForeground` à 1 414 120, et le nœud
-jetable `extra_attributes = QVizTreeNode()` que `buildNamedDataElement`
-construit par élément. Aucun n'est mesuré à fond ici ; la convention «
-mesurer d'abord » s'applique avant d'engager l'un d'eux.
+**Phase 2 — la récursion parents, remplacée par une passe unique.** La fin de
+`updateStyle` remontait chaque ancêtre tant qu'un nœud portait des données, et
+**se re-entrait chez chaque ancêtre marqué** (`parent.updateStyle()`) :
+**782 388 appels pour 23 817 feuilles**, les mêmes ancêtres re-marqués à
+chaque niveau. Cette remontée ne fait qu'**élever** des marques
+(`setAvailableData(True)` + `setStyleWhenContainingData`), jamais les effacer
+— le state final est donc celui qu'une passe post-ordre unique calcule :
+`QVizDataTreeViewBuilder.propagateAvailableData`, appelée une fois à la fin
+de `buildTreeView`, avant le filtre tensoriel et la remise de l'arbre — le
+même point de la séquence où l'ancienne marche laissait ses marques.
+`updateStyle` ne stylise plus que son propre nœud.
 
-Livrable épinglé : `tests/test_213_dimension_tests_fetch_data_type_once.py`
+| signal | phase 1 | phase 2 |
+| --- | --- | --- |
+| appels `updateStyle` | 782 388 | **54 914** (−93 % — le compte de la passe de construction) |
+| `updateStyle` cumulé | 8,84 s | **1,30 s** (le reste, c'est la lecture par feuille) |
+| total profilé (cProfile) | 21,35 s | **13,49 s** (−37 %) |
+| mur plan (sans profiler) | 9,99 s | **8,02 s** (−20 %) |
+
+23 817 signaux **inchangés** — la passe ne touche pas l'arbre, seulement la
+façon dont les marques le traversent. Depuis §6.8 (avant les deux phases) :
+**22,5 s → 8,0 s, ≈2,8×**. L'équivalence est épinglée par double build sur le
+cas de référence : un build sous la passe, un build frais sous la marche
+ancienne re-patchée dans `updateStyle` (passe désactivée) — **même ensemble de
+nœuds marqués**, et aucun des deux ne marque la racine IDS.
+
+**Ce qui reste désigné, non engagé.** Les postes que les deux phases font
+émerger : `read_data` (IMAS, **17 %** du self-time profilé — la couleur par
+feuille de §6.9/§6.8, désormais le premier poste), `buildLeaf` (9,8 %),
+`isIDSRoot` à **2 243 634** appels, et le nœud jetable
+`extra_attributes = QVizTreeNode()` que `buildNamedDataElement` construit par
+élément. Aucun n'est mesuré à fond ici ; la convention « mesurer d'abord »
+s'applique avant d'engager l'un d'eux.
+
+Livrables épinglés : `tests/test_213_dimension_tests_fetch_data_type_once.py`
 (10 tests — chaque test de dimension répond True pour exactement les noms que
 sa chaîne `or` nommait, False pour les autres, sur les 24 noms du balayage
 (23 noms du dictionnaire plus le nœud construit sans `data_type`) ; et chacun
-ne fait **qu'un** appel `getDataType`).
+ne fait **qu'un** appel `getDataType`) et
+`tests/test_214_one_pass_carries_the_marks_the_walk_left.py` (4 tests — la
+règle sur arbre fait-main : la stylisation ne marque plus les ancêtres, la
+passe les porte jusqu'à mais pas sur la racine IDS, une chaîne vide ne porte
+rien, un tableau de structures porte sa marque inconditionnelle ; et
+l'équivalence double-build sur le cas réel).

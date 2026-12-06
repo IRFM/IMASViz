@@ -632,6 +632,12 @@ class QVizDataTreeView(QTreeWidget):
         for child in idsData:
             self.addChildren(nodeBuilder, child, ids_root_occ, idsName, occurrence, ids_root_occ)
 
+        # The marks the build raised on its nodes are carried up to the IDS
+        # root in one pass here, where the per-node walk used to leave them --
+        # before endBuildView's tensor filter and hand-over, so every consumer
+        # reads the state the old walk left.
+        nodeBuilder.propagateAvailableData(ids_root_occ)
+
         t2 = time.time()
         logging.getLogger(self.uri).info("Building tree view took " + str(t2 - t1) + ' seconds.')
         nodeBuilder.setIDSRootNode(ids_root_node)
