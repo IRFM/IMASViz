@@ -28,10 +28,11 @@ class CaseOps:
         The answer's `ids` is the grounded list -- the IDS the case
         actually holds, read through `DBEntry.list_all_occurrences`, the
         same source `list_case_idss` answers, with the dictionary's empty
-        declared roots left out. A caller that opens a case therefore has
-        what it can load without a second ask, and never addresses an IDS
-        the case holds nothing for; the declaration, empty roots included,
-        stays `list_idss`'s answer.
+        declared roots left out -- and each name carries the occurrences
+        the case holds for it, so a caller that opens a case has what it
+        can load, occurrence included, without a second ask, and never
+        addresses an IDS the case holds nothing for; the declaration,
+        empty roots included, stays `list_idss`'s answer.
         """
         from imasviz.VizDataSource.QVizDataSourceFactory import \
             QVizDataSourceFactory
@@ -50,15 +51,22 @@ class CaseOps:
         # The grounded list, not the declaration: the IDS the case holds,
         # read through the same occurrence listing `list_case_idss` asks,
         # so the empty declared roots -- the ones a model addresses and is
-        # refused on -- are not in the answer.
+        # refused on -- are not in the answer. Each name carries its
+        # occurrences: the listing is already asked per IDS here, and
+        # dropping them left the model to ask `manage_idss(action="filled")`
+        # again to say which occurrences it may load.
         from imasviz.VizDataSource.QVizCaseOccurrences import \
             QVizCaseOccurrences
         occurrences = QVizCaseOccurrences(view.dataSource)
+        grounded = {}
+        for name in sorted(view.IDSRoots):
+            held = occurrences.occurrencesOf(name)
+            if held:
+                grounded[name] = held
         return {
             'uri': view.dataSource.uri,
             'dd_version': getattr(view.dataSource, 'dd_version', None),
-            'ids': sorted(name for name in view.IDSRoots
-                          if occurrences.occurrencesOf(name)),
+            'ids': grounded,
             'already_open': already,
         }
 

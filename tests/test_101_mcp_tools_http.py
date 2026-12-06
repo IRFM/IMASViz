@@ -238,6 +238,9 @@ def test_open_case_comes_back_over_the_wire(mcpSession):
     data = _payload(result)
     assert data['already_open'] is False, data
     assert 'equilibrium' in data['ids'], 'the ids the case holds are not in the answer'
+    # each name carries the occurrences the case holds for it, so the open
+    # answer alone says what may be loaded
+    assert data['ids'][IDS_NAME] == EQUILIBRIUM_OCCURRENCES, data['ids']
 
 
 def test_the_two_idss_lists_answer_the_case_itself(mcpSession):

@@ -215,14 +215,23 @@ TOOLS = [
     # case too is hidden and keeps its key, because that other case still
     # reads a live curve out of it. One window that refuses in the middle of
     # the list is named and the rest of the case is still taken care of.
+    #
+    # What "open" answers, field by field: `uri` and `dd_version` the case
+    # is open at, `already_open` whether the view was already there, and
+    # `ids` -- the grounded mapping {IDS name: [occurrences]} the case
+    # actually holds, read through `DBEntry.list_all_occurrences` (the same
+    # listing `manage_idss(action="filled")` answers), the empty declared
+    # roots left out. The occurrences ride along because the listing is
+    # asked per IDS all the same, and a name without them sends the model
+    # back for a second ask to say which occurrences it may load.
     _tool(
         'manage_case',
         'The cases this session works on, and `action` says which ask. '
-        '"open": one IMAS case by URI; `dd_version` pins the data '
-        'dictionary, left out the case is asked which one its own IDSs '
-        'were written with. "list": the cases open, with their loaded '
-        'occurrences. "close": one open case, its view, its windows and '
-        'its bookkeeping, for good.',
+        '"open": one IMAS case by URI, answering the IDSs and occurrences '
+        'it holds; `dd_version` pins the data dictionary, left out the '
+        'case is asked which one its own IDSs were written with. "list": '
+        'the cases open, with their loaded occurrences. "close": one open '
+        'case, its view, its windows and its bookkeeping, for good.',
         {'type': 'object', 'properties': {
             'action': {'type': 'string', 'enum': ['open', 'list',
                                                   'close']},
