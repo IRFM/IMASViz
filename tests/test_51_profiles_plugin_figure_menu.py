@@ -211,11 +211,18 @@ def test_the_entry_is_offered_on_every_ids_of_the_case(session):
         (PLUGIN, 0, 'Plot what the wall IDS holds...')]
     # equilibrium carries the other plugins' lines too, and the numbers are the
     # plugins' own, not their place in the menu. The surfaces plugin earns its
-    # two lines here only -- it is offered on no other IDS of the case.
+    # two lines here only -- it is offered on no other IDS of the case, and so is
+    # the equilibrium-profile plugin (`9e43e978`, 2026-12-04), one line per
+    # quantity. This list is the menu frozen whole, so it moves when a plugin is
+    # registered: measured red at `20c5b93f`, three lines short -- the menu was
+    # right, the frozen list had simply never been re-taken since that plugin.
     assert session.entriesOf('equilibrium') == [
         ('equilibriumcharts', 0, 'Equilibrium overview...'),
         ('equilibriumsurfaces', 0, 'Flux surfaces (begin, middle, end)...'),
         ('equilibriumsurfaces', 1, 'Equilibrium at an instant (surface + profiles)...'),
+        ('equilibriumprofile', 0, 'Overlay J_tor on the equilibrium (flux, time)...'),
+        ('equilibriumprofile', 1, 'Overlay T_e on the equilibrium (flux, time)...'),
+        ('equilibriumprofile', 2, 'Overlay n_e on the equilibrium (flux, time)...'),
         (PLUGIN, 0, 'Plot what the equilibrium IDS holds...')]
 
 

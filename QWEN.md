@@ -185,7 +185,7 @@ imasviz/
 │   │                          #   (QVizNodeFacts: what a node holds; the panel draws it)
 │   ├── VizGuiCustomization/   # QVizDefault defaults, QVizStyle (the two themes)
 │   └── VizConfigurations/
-├── VizPlugins/                # plugin framework + the seven shipped plugins (see below)
+├── VizPlugins/                # plugin framework + the eight shipped plugins (see below)
 ├── VizAgent/                  # one core, five faces (see *One core, five faces*)
 │   ├── core.py                # McpGuiCore: the gestures, offscreen-safe, no LLM in it
 │   ├── tools.py               # the tool schema that face is offered through
@@ -541,9 +541,9 @@ callers import as `from imasviz.VizUtils import QVizLogger`.
 
 2. Register the class in the `RegisteredPlugins` dict in `VizPlugins/VizPlugin.py`
    (`'PluginName': 'viz_<name>.PluginName'` — the class must bear the key's name, since
-   that is what the catalog takes out of the module). **Seven** are active:
-   `equilibriumcharts`, `equilibriumsurfaces` (both in `viz_equi/`),
-   `VizProfiles_plugin`, `VizEventDetection`, `VizSpectral`,
+   that is what the catalog takes out of the module). **Eight** are active:
+   `equilibriumcharts`, `equilibriumsurfaces` and `equilibriumprofile` (the three
+   in `viz_equi/`), `VizProfiles_plugin`, `VizEventDetection`, `VizSpectral`,
    `VizDerivedQuantities` (`CASE` scope) and `VizCampaignTrend` (`APP` scope).
    Several entries are commented out —
    an unregistered plugin never loads, and a registered path that no longer resolves is
@@ -692,11 +692,12 @@ registers stub plugins through a fake module in `sys.modules` and asks the catal
 `tests/test_54_equilibrium_surfaces_on_a_real_case.py` runs a shipped entry against the
 reference case through `catalog.run(entry, answers=...)`.
 
-**Seven** plugins are registered (`VizPlugin.py:236-253`), and the case-running ones are
+**Eight** plugins are registered (`VizPlugin.py:236-254`), and the case-running ones are
 run end to end on the reference case by `tests/test_51_*` and `tests/test_85_*` (Profiles),
 `tests/test_69_*` (what a session does with a Profiles window), `tests/test_53_*`
-(the Equilibrium chart) and `tests/test_54_equilibrium_surfaces_*` (the flux-surface
-window — read, figure, menu and session). The two bricks of the figure's right click
+(the Equilibrium chart), `tests/test_54_equilibrium_surfaces_*` (the flux-surface
+window — read, figure, menu and session) and `tests/test_equilibrium_profile_heatmap_*`
+(the quantity overlaid on the geometry — read, figure, menu). The two bricks of the figure's right click
 (`VizEventDetection`, `VizSpectral`) and the two of the campaign (`VizDerivedQuantities`,
 `VizCampaignTrend`) are pinned layer by layer by `tests/test_152_*`–`test_160_*` (pure,
 surface, GUI), their scope and registration by `tests/test_162_bricks_as_plugins.py`, and
