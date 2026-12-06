@@ -378,8 +378,15 @@ class QVizPreferences:
                 raise ValueError('%r is not one of the six colours: number one '
                                  'from 1 to 6, or write it as #rrggbb' % asked)
             return GlobalColors.getAvailableColorForNodes(int(asked) - 1)
+        # The hex first, and the bare name when the hex reads nothing: the
+        # '#' this reader prepends makes QColor('#red') invalid, and the
+        # fallback to QColor(asked) only ever ran for lengths the '#' pushed
+        # out of (4, 5, 7, 9) -- so the names the manual spells (red,
+        # darkBlue, gray) were refused, one length deciding it.
         hexed = asked if asked.startswith('#') else '#' + asked
-        colour = QColor(hexed) if len(hexed) in (4, 5, 7, 9) else QColor(asked)
+        colour = QColor(hexed)
+        if not colour.isValid():
+            colour = QColor(asked)
         if not colour.isValid():
             raise ValueError('%r is not a colour: write it as #rrggbb, or number '
                              'one of the six from 1 to 6' % asked)

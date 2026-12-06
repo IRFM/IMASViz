@@ -101,6 +101,12 @@ COLOUR_OPTIONS = (
     ('#ff0000', '#ff0000'),
     ('ff0000', '#ff0000'),
     ('red', '#ff0000'),
+    # ``red`` alone cannot tell a read from a refusal -- it *is* the default
+    # the option keeps when the line is refused -- so the name is pinned
+    # through one that is not: the fallback to the bare name (the '#' the
+    # reader prepends made QColor('#darkBlue') invalid, and the name was
+    # refused for every length the '#' pushed out of (4, 5, 7, 9)).
+    ('darkBlue', '#00008b'),
     ('#0b7285', '#0b7285'),
 )
 
