@@ -37,8 +37,11 @@ Few user preferences options are available:
 - the plugins the user has switched off (:ref:`plugins_active_state`)
 
 
-To change user preferences, you need to create a text file named 'preferences' in your ~/.imasviz folder with
-the following content:
+The options are edited from the application -- :menuselection:`File -->
+Preferences...` opens a box that carries the ones that had no interface of
+their own (see :ref:`the preferences box <the_preferences_box>` below) -- or
+from a text file named 'preferences' in your ~/.imasviz folder, with the
+following content:
 
 #Colour_of_data_nodes_containing_data=#0000ff
 
@@ -99,6 +102,34 @@ in the log panel of the application -- ``Ignoring Theme in /home/you/.imasviz/pr
 'Night' is not a theme: IMASViz wears 'light' or 'dark'`` -- and the option keeps its
 default, so a typo in a colour leaves the windows of the run exactly where they were.
 Before that, one unreadable value stopped the start-up before a window appeared.
+
+.. _the_preferences_box:
+
+The preferences box
+~~~~~~~~~~~~~~~~~~~
+
+:menuselection:`File --> Preferences...` opens the file in a box, in four
+groups: **Appearance** (the theme, the two tree colours), **Windows** (what
+the close box of a window is worth, the MDI layout, the automatic session),
+**Data tree** (the empty-node pruning, the tensor filter, GGD, the units
+check) and **Agent** (the endpoint, the model and the key, the transcript
+shape, the embeddings endpoint, the three shared folders).
+
+Every value the box writes goes through the **same reader the file is read
+with** -- the hex, the Qt colour name and the index of the two colours; the
+names the theme, the layout and the tools mode answer -- so a word the box
+lets through is a word :file:`preferences` takes back. A value a reader
+refuses is named **on the box**, beside the field it is about, and writes
+*nothing at all*: the write is all or nothing, because a file half of which
+answered a different question than the one just asked would be a trap at the
+next start. The lines the box does not carry -- ``Disabled_bricks``, the
+five ``Uri_list_*`` lines -- stay where they are: plugin activity is edited
+in :menuselection:`File --> Plugins...` and the shot list from its own boxes,
+which the box says so at its foot rather than duplicating.
+
+What only the start-up reads is said on the box: the theme and the tree rules
+carry *takes effect at the next start*. The rest -- the window switches, the
+agent lines -- are read at the moment of the use and move with the write.
 
 Ignoring_GGD option
 ~~~~~~~~~~~~~~~~~~~
@@ -165,9 +196,12 @@ Theme option
 
 IMASViz wears two themes, ``light`` (the default) and ``dark``. The choice is made
 at start-up: change the line, restart, and every window of the run is dressed with
-it. There is no switch in a menu, on purpose -- a theme touches the ground every
-colour is read against, and a window that changed ground under a figure already
-drawn would leave that figure dressed for a colour that is no longer there.
+it -- or set it in the :guilabel:`Theme` box of :menuselection:`File -->
+Preferences...`, which says *takes effect at the next start*. There is no switch
+that changes the ground under a run, on purpose -- a theme touches the ground
+every colour is read against, and a window that changed ground under a figure
+already drawn would leave that figure dressed for a colour that is no longer
+there.
 
 What it dresses is the chrome: the menu bar and the menus, the tree and its
 selection, the input fields and the buttons, the tabs, the docks, the log panel,

@@ -50,6 +50,7 @@ class QVizFileMenu:
     QUIT = 'Quit'
     NEW_PLUGIN = 'New plugin...'
     MANAGE = 'Plugins...'
+    PREFERENCES = 'Preferences...'
     AGENT = 'Agent'
 
     def __init__(self, menu, window, sessionMenu=None):
@@ -102,11 +103,14 @@ class QVizFileMenu:
         # and what this user wrote -- and edit their own. They belong on this bar
         # because a plugin is not a gesture on one node: it is part of the session,
         # and the folder it lives in is reached whether or not a case is open.
-        # And the agent, one window for the session: the LLM that drives this
-        # run's gestures, opened whether or not a case is on screen -- the same
-        # reason the plugin lines stay, and reached the same way.
+        # Then *Preferences...*, the file the options live in -- edited here
+        # instead of in a text editor. And the agent, one window for the session:
+        # the LLM that drives this run's gestures, opened whether or not a case
+        # is on screen -- the same reason the plugin lines stay, and reached the
+        # same way.
         for title, slot in ((self.NEW_PLUGIN, self.openPluginCreator),
                             (self.MANAGE, self.openPluginManager),
+                            (self.PREFERENCES, self.openPreferences),
                             (self.AGENT, self.openAgent)):
             action = QAction(title, self.menu)
             action.triggered.connect(slot)
@@ -219,6 +223,24 @@ class QVizFileMenu:
             watcher=getattr(window, 'pluginWatcher', None))
         manager.show()
         return manager
+
+    def openPreferences(self):
+        """Open the preferences box: ``$HOME/.imasviz/preferences`` from the app.
+
+        Modal, like the plugin creator beside it -- the box is the whole ask,
+        and what it writes is validated by the readers ``build()`` answers
+        with before a line lands. The window it is parented on is the one the
+        menu belongs to; the box needs nothing else of it.
+        """
+        window = self._window()
+        if window is None:
+            return None
+        from imasviz.VizGUI.VizWidgets.QVizPreferencesDialog \
+            import QVizPreferencesDialog
+
+        dialog = QVizPreferencesDialog(window)
+        dialog.exec()
+        return dialog
 
     def openAgent(self):
         """Open the agent: the LLM that drives this session's own gestures.

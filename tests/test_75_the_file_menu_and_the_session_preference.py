@@ -69,6 +69,7 @@ SAVE = 'Save session'
 LOAD = 'Load session'
 NEW_PLUGIN = QVizFileMenu.NEW_PLUGIN
 MANAGE_PLUGINS = QVizFileMenu.MANAGE
+PREFERENCES = QVizFileMenu.PREFERENCES
 AGENT = QVizFileMenu.AGENT
 QUIT = 'Quit'
 GUI = __import__(QVizMainWindow.__module__, fromlist=['autoSavesSession'])
@@ -263,7 +264,8 @@ def test_a_window_that_holds_no_session_yet_offers_no_load_menu(qapp):
     window, fileMenu = aFileMenu(aRealController())
 
     assert labels(fileMenu.menu) == \
-        [NEW_SESSION, SAVE, NEW_PLUGIN, MANAGE_PLUGINS, AGENT, QUIT]
+        [NEW_SESSION, SAVE, NEW_PLUGIN, MANAGE_PLUGINS, PREFERENCES, AGENT,
+         QUIT]
     assert subMenuOf(fileMenu.menu, LOAD) is None
     assert subMenuOf(fileMenu.menu, REPORTS) is None
 
@@ -309,7 +311,7 @@ def test_refilling_the_menu_leaves_no_duplicate_line_on_it(qapp):
         openMenu(fileMenu.menu)
 
     assert labels(fileMenu.menu) == [NEW_SESSION, SAVE, LOAD, NEW_PLUGIN,
-                                     MANAGE_PLUGINS, AGENT, QUIT]
+                                     MANAGE_PLUGINS, PREFERENCES, AGENT, QUIT]
     assert len(subMenuOf(fileMenu.menu, LOAD).actions()) == 1
 
 
@@ -352,7 +354,7 @@ def test_a_window_holding_no_controller_still_offers_a_way_out(qapp):
 
     assert window.sessionMenuEntries() is None
     assert labels(window.fileMenu.menu) == \
-        [NEW_PLUGIN, MANAGE_PLUGINS, AGENT, QUIT]
+        [NEW_PLUGIN, MANAGE_PLUGINS, PREFERENCES, AGENT, QUIT]
 
 
 @pytest.mark.ui
