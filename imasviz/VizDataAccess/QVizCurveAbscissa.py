@@ -269,11 +269,14 @@ def choose(axesSpec, abscissa=None, alongTime=None):
             # A scalar takes the abscissa of the figure it is added to: it has
             # none of its own to disagree with.
             return abscissa
-        if abscissa == TIME and any(axis.is_time for axis in axesSpec.axes):
-            # A multi-axis leaf with a time axis, added to a figure that
-            # draws time, runs along it: one curve per element of the
-            # non-time axis. This is the "canaux 20, 25, 30" case -- three
-            # channels on one time axis.
+        if (alongTime is True and abscissa == TIME
+                and any(axis.is_time for axis in axesSpec.axes)):
+            # A multi-axis leaf with a time axis, asked for its history into a
+            # figure that draws time, runs along it: one curve per element of
+            # the non-time axis. This is the "canaux 20, 25, 30" case -- three
+            # channels on one time axis. Asking for the history is what turns
+            # the two-axis leaf into a curve; a bare add (no opinion on the
+            # abscissa) is a picture, not a curve, and is refused.
             return abscissa
         return None
 
