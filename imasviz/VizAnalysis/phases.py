@@ -7,7 +7,7 @@
 #     Authors L. Fleury, X. Li, D. Penko
 # ****************************************************
 
-"""Cut one shot into its physical phases, in pure numpy + scipy.
+"""Cut one shot into its physical phases, in pure numpy.
 
 Companion of `detect.py` and `spectra.py`, the same kind of thing: pure, no Qt
 and no case beside it, driven from a synthetic signal in the test and, on the
