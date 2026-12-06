@@ -239,8 +239,12 @@ the same descriptions. The tools, in the order the faces group them:
      - one tool, and ``action`` says which of the seven reads is meant:
        ``events`` finds the events of a leaf's series (``elm`` an excursion
        up, ``sawtooth`` a crash down, ``lh`` a threshold crossing),
-       optionally marked on a named curve figure; ``clear_events`` takes
-       those marks off; ``events_report`` is the same detection as an HTML
+       optionally marked on the window named: one vertical per event on
+       every plot that holds a curve running along a clock, which on a
+       table or a stacked window means **every one of its clock panels**
+       -- a page of quantities is read against one marking; ``clear_events``
+       takes those marks off, each one from the panel it was laid on;
+       ``events_report`` is the same detection as an HTML
        report. ``spectrum`` is what the series oscillates at -- the dominant
        frequency and period, the leading peaks with their share of the
        power, the share inside a named band; ``correlate`` is how far one
@@ -253,7 +257,10 @@ the same descriptions. The tools, in the order the faces group them:
        picture and publishable with ``name``).
        The signal is the one
        ``get_signal`` answers, so what is measured and what a figure of the same
-       leaf draws are one read; see :ref:`physical_bricks`.
+       leaf draws are one read; see :ref:`physical_bricks`. A mark is an
+       instant, so it sits on the axis a curve runs along time: a window whose
+       panels all run along something else is refused with the abscissae it
+       does answer, not sent off to name another window.
    * - what a case says
      - ``derived_quantity``
      - one tool for the three numbers a case is judged on, and ``quantity``
@@ -395,7 +402,12 @@ the same descriptions. The tools, in the order the faces group them:
        ``aux_heating:<signal>``, ...). ``figure_key`` puts a mark on the
        start and the end of every reported plateau of the figure named, each
        in the colour of the signal it came from -- a mark and the text
-       agree, the shot's first plateau included -- and ``signal`` limits the
+       agree, the shot's first plateau included. On a window of panels
+       (a table, a stacked window) the boundary goes on **every panel drawn
+       along a clock**, in that same colour: the page is read against one
+       cut, and a panel running along psi is left without one; a page whose
+       panels all run along a coordinate is refused with the abscissae it
+       does answer. ``signal`` limits the
        marks to the one of the signals it names, so the current's curve
        carries the current's plateaus and not the auxiliary's; ``name``
        writes the page with the segments, the plateaus and the capture of

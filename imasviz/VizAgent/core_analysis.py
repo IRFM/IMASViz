@@ -35,6 +35,100 @@ def _phasePen(index):
 class AnalysisOps:
     """The physics: events, spectra, cuts and campaigns, with their reports."""
 
+    # ------------------------------------------------------------------ marks
+    #
+    # Both mark families lay the same object -- a vertical at an instant -- and
+    # both used to ask for one `pgPlotWidget` on the frame, which a window of
+    # panels does not have: a Table Plot View and a Stacked Plot View keep no
+    # figure of their own, each of their panels owning one. So the question is
+    # asked here once, and the two families answer it the same way.
+
+    def _markHosts(self, frame, figure_key, mark):
+        """The plots a vertical mark can sit on, for the window named.
+
+        `mark` names the mark in the refusal ('a mark', 'a boundary'), because
+        the caller reads the refusal and not this docstring. A window of curves
+        answers its one figure. A window of panels answers its panels -- but
+        only the ones running along a clock: a mark is a position on the axis a
+        curve was drawn along, and both families place it at an instant in
+        seconds, so a line at 32 s under an axis of psi is a number on the
+        wrong axis, not a marking. `QVizCurveAbscissa.TIME` is the identity the
+        panel settled on when it drew, and `identityOf` answers it for a leaf
+        coordinate that *is* a time base (`flux_loop[i].flux.time`), so both
+        roads to a clock panel are taken.
+
+        A panel window whose every panel runs along something else is refused
+        with the abscissae it does answer, rather than sent off to "name the
+        figure a curve was drawn in" -- the caller asked about this window, and
+        what they can act on is which quantity of it is drawn along time.
+        """
+        plot = getattr(frame, 'pgPlotWidget', None)
+        if plot is not None and hasattr(plot, 'addItem'):
+            return [plot]
+        asked = getattr(frame, 'panels', None)
+        if callable(asked):
+            from imasviz.VizDataAccess.QVizCurveAbscissa import TIME
+            panels = list(asked())
+            hosts = [panel.pgPlotWidget for panel in panels
+                     if getattr(panel, 'pgPlotWidget', None) is not None
+                     and getattr(panel, 'abscissa', (None, None))[0] == TIME]
+            if hosts:
+                return hosts
+            raise ValueError(
+                'The window "%s" holds %d panel(s), none of them drawn along '
+                'a clock: %s is an instant, so it sits on the axis a curve '
+                'runs along time. The panels of this window run along %s -- '
+                'draw the quantity along time and the %s goes on its panel, '
+                'or name the figure a curve was drawn along that instant in.'
+                % (figure_key, len(panels), mark,
+                   ', '.join([panel.abscissa[1] or 'nothing'
+                              for panel in panels]) or 'nothing', mark))
+        raise ValueError(
+            'The window "%s" is not a curve figure: %s sits on the axis a '
+            'curve was drawn along, so name the figure a curve was drawn in.'
+            % (figure_key, mark))
+
+    def _layMark(self, frame, plot, instant, pen):
+        """One vertical on one plot, and the plot it went on recorded.
+
+        The record is what takes the mark back off: a panel window has several
+        plots, and the line itself does not say which one it was added to --
+        measured on pyqtgraph 0.13.7, `InfiniteLine.parentItem()` answers the
+        library's `ChildGroup`, not the `PlotItem` that holds it, so asking the
+        line for its parent would remove nothing and answer that it did.
+        """
+        import pyqtgraph as pg
+
+        line = pg.InfiniteLine(pos=float(instant), angle=90, pen=pen,
+                               movable=False)
+        plot.addItem(line)
+        hosts = getattr(frame, '_eventMarkPlots', None)
+        if hosts is None:
+            hosts = {}
+            frame._eventMarkPlots = hosts
+        hosts[line] = plot
+        return line
+
+    def _takeMarksOff(self, frame, lines):
+        """Take those marks off the plot each of them was laid on.
+
+        A mark laid before this record existed -- the *Événements* entry of a
+        curve figure keeps its own set on the same frame -- goes back through
+        the frame's single figure, which is the only plot it can have come
+        from. Refusing to remove a line is not a reason to stop taking the
+        others off, so a line whose plot already went away is passed over.
+        """
+        hosts = getattr(frame, '_eventMarkPlots', None) or {}
+        fallback = getattr(frame, 'pgPlotWidget', None)
+        for line in lines:
+            plot = hosts.pop(line, None) or fallback
+            if plot is None:
+                continue
+            try:
+                plot.removeItem(line)
+            except Exception:
+                pass
+
     def _readSignalForEvents(self, uri, path, along, indices):
         """The two axes an event is read on: what get_signal answers for the
         leaf, one array at a time. A leaf the read answers as more than one
@@ -70,13 +164,17 @@ class AnalysisOps:
         return self._readSignalForEvents(uri, path, along, indices)
 
     def _addEventMarkers(self, frame, figure_key, block):
-        """The event marks on a curve figure: one vertical per event, capped.
+        """The event marks: one vertical per event, on every plot that holds
+        the curve the events were read along, capped.
 
         A mark is a pyqtgraph InfiniteLine on the abscissa the curve runs
         along; the frame holds the set so clear_event_marks takes them off.
         More than the cap is refused by name, because dozens of lines are a
         wall across the curve, and the report is the shape that many events
-        want.
+        want. The cap counts the events, not the lines: a window of panels
+        answers the same instants on each of its clock panels, which is the
+        point of the window -- reading one quantity against the others -- and
+        not a wall on any one of them.
         """
         import pyqtgraph as pg
 
@@ -87,19 +185,12 @@ class AnalysisOps:
                 '%d marks, and past that the lines are a wall -- the report '
                 'is the shape that many want.'
                 % (len(events), block['kind'], EVENT_MARKER_CAP))
-        plot = getattr(frame, 'pgPlotWidget', None)
-        if plot is None or not hasattr(plot, 'addItem'):
-            raise ValueError(
-                'The window "%s" is not a curve figure: a mark sits on the '
-                'axis a curve was drawn along, so name the figure a curve '
-                'was drawn in.' % figure_key)
+        hosts = self._markHosts(frame, figure_key, 'a mark')
         pen = pg.mkPen((255, 122, 40), width=2)
         markers = []
-        for event in events:
-            line = pg.InfiniteLine(pos=float(event['t']), angle=90,
-                                   pen=pen, movable=False)
-            plot.addItem(line)
-            markers.append(line)
+        for plot in hosts:
+            for event in events:
+                markers.append(self._layMark(frame, plot, event['t'], pen))
         frame._eventMarkers = markers
         return len(markers)
 
@@ -119,10 +210,13 @@ class AnalysisOps:
         by name. `along` and `indices` address the leaf the way `plot_one`
         and `get_signal` do, so the read is theirs.
 
-        When `figure_key` names a curve figure, the events are marked on it
-        (capped; clear_event_marks takes the marks off). A figure that is
-        not a curve figure, or a leaf the read answers as more than one
-        axis, is refused by name.
+        When `figure_key` names a figure of curves, the events are marked on
+        it (capped; clear_event_marks takes the marks off). A window of panels
+        -- a Table Plot View, a Stacked Plot View -- is marked on every panel
+        drawn along a clock, since an event is an instant and a panel running
+        along psi has no such axis; a window whose panels all run along
+        something else is refused, naming those abscissae. A leaf the read
+        answers as more than one axis is refused by name.
         """
         from imasviz.VizAnalysis.detect import detect
 
@@ -150,8 +244,8 @@ class AnalysisOps:
         return answer
 
     def clear_event_marks(self, figure_key, signal=None):
-        """The marks off a curve figure: the event marks detect_events put
-        there, or the phase markers find_plasma_phases did.
+        """The marks off a window: the event marks detect_events put there, or
+        the phase markers find_plasma_phases did.
 
         Without `signal` every mark on the figure goes. With it, only the
         markers of the phase markers' signal the cut marked -- the current's,
@@ -161,9 +255,13 @@ class AnalysisOps:
         the figure holds no such marks: it answers the number it took off,
         zero in that case. A figure that is not in the session is refused the
         way the rest of the window gestures refuse.
+
+        A mark goes back off the plot it was laid on, which for a window of
+        panels is that panel's own figure -- one mark per panel, so the count
+        it answers is the marks across the window, not the instants behind
+        them.
         """
         record, frame = self._windowForKey(figure_key)
-        plot = getattr(frame, 'pgPlotWidget', None)
         if signal is not None:
             by_signal = getattr(frame, '_phaseMarkersBySignal', None)
             if not isinstance(by_signal, dict) or str(signal) not in by_signal:
@@ -175,24 +273,14 @@ class AnalysisOps:
                     'leave the signal out to take every mark off.'
                     % (signal, known))
             markers = list(by_signal[str(signal)]['lines'])
-            if plot is not None:
-                for line in markers:
-                    try:
-                        plot.removeItem(line)
-                    except Exception:
-                        pass
+            self._takeMarksOff(frame, markers)
             del by_signal[str(signal)]
             frame._eventMarkers = [
                 line for line in getattr(frame, '_eventMarkers', None) or []
                 if line not in markers]
         else:
             markers = list(getattr(frame, '_eventMarkers', None) or [])
-            if plot is not None:
-                for line in markers:
-                    try:
-                        plot.removeItem(line)
-                    except Exception:
-                        pass
+            self._takeMarksOff(frame, markers)
             frame._eventMarkers = []
             by_signal = getattr(frame, '_phaseMarkersBySignal', None)
             if isinstance(by_signal, dict):
@@ -239,7 +327,7 @@ class AnalysisOps:
         return list(x), list(y)
 
     def _addPhaseMarkers(self, frame, figure_key, signals, signal=None):
-        """The plateau boundaries on a curve figure, each worn by the signal
+        """The plateau boundaries on the window named, each worn by the signal
         it came from.
 
         `signals` is the cut's per-signal plateaus -- the list the pure layer
@@ -254,18 +342,16 @@ class AnalysisOps:
         it names, so the current's curve carries the current's plateaus and
         not the auxiliary's; a path it is not is refused by name. A pyqtgraph
         InfiniteLine on the abscissa the curve runs along, the way an event
-        mark sits. The marks are held on the frame -- the flat set, and by
-        signal -- so clear_event_marks can take them off, one signal or all,
-        and the count is capped the way events are, a wall of lines being the
-        report's shape."""
+        mark sits -- so on a window of panels it goes on every panel drawn
+        along a clock, in the colour of the signal it came from: the page of
+        quantities is read against the same cut, and a panel running along psi
+        is left without one. The marks are held on the frame -- the flat set,
+        and by signal -- so clear_event_marks can take them off, one signal or
+        all, and the count is capped the way events are, a wall of lines being
+        the report's shape."""
         import pyqtgraph as pg
 
-        plot = getattr(frame, 'pgPlotWidget', None)
-        if plot is None or not hasattr(plot, 'addItem'):
-            raise ValueError(
-                'The window "%s" is not a curve figure: a boundary sits on '
-                'the axis a curve was drawn along, so name the figure a '
-                'curve was drawn in.' % figure_key)
+        hosts = self._markHosts(frame, figure_key, 'a boundary')
         if not isinstance(signals, (list, tuple)) or not signals:
             raise ValueError(
                 'The cut holds no signal to mark: the cut is built on the '
@@ -308,11 +394,9 @@ class AnalysisOps:
         for name, role, rgb, edges in plan:
             pen = pg.mkPen(rgb, width=2)
             lines = []
-            for t in edges:
-                line = pg.InfiniteLine(pos=float(t), angle=90, pen=pen,
-                                       movable=False)
-                plot.addItem(line)
-                lines.append(line)
+            for plot in hosts:
+                for t in edges:
+                    lines.append(self._layMark(frame, plot, t, pen))
             drawn.extend(lines)
             by_signal[name] = {'role': role, 'pen': rgb, 'lines': lines}
         frame._eventMarkers = drawn
@@ -348,14 +432,18 @@ class AnalysisOps:
         left out, its off level being near zero). A signal flat or too short to
         hold a plateau is refused by name, the whole ask with it.
 
-        When `figure_key` names a curve figure the plateau boundaries -- the
+        When `figure_key` names a figure of curves the plateau boundaries -- the
         start and the end of every reported plateau, the shot's first plateau
         included -- are marked on it (capped, clear_event_marks takes them
         off), each in the colour of the signal it came from, so the current's
         plateaus are told apart from the auxiliary's on the same figure;
         `signal` limits the marks to the one of `signals` it names, so the
         current's curve carries the current's plateaus and not the
-        auxiliary's, and a path it is not is refused by name. When `name` is
+        auxiliary's, and a path it is not is refused by name. A window of
+        panels -- a Table Plot View, a Stacked Plot View -- takes the same
+        boundaries on every panel drawn along a clock, and one whose panels
+        all run along another axis is refused with those axes named, since a
+        boundary is an instant. When `name` is
         given the cut is also written as a self-contained HTML page in
         `~/.imasviz/reports`, with `comment` -- the words said about this cut
         -- under its title. The answer is the `segments` in time order, the
