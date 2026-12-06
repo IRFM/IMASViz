@@ -149,6 +149,73 @@ Released 11/12/2026
   named in the log of the case and costs its own entry; the error lines of a dressed
   curve come back at the dressed extent, because the affine goes on before they are
   asked for.
+- **A report page says what a quantity is, not only what it measured.** The
+  three ``generate_report`` pages carry the data dictionary's own description
+  under every quantity: its documentation, its units in a column of their own,
+  and -- only where the dictionary names one -- its lifecycle status
+  (``obsolescent``, ``alpha``), the same three rows the *Node Documentation*
+  panel answers when the tree is clicked, read the same way. The inventory
+  page (``case_ids``) gained the same column beside each listed signal, so a
+  list of names of an IDS the reader has never browsed still says what each
+  name is. Measured on the reference case: of the 7203 elements of
+  ``equilibrium`` occurrence 0, 3684 carry a documentation and 2559 carry
+  units, while **94** carry a status -- which is why the status is printed
+  only when it is named, and a quantity the dictionary says nothing about
+  leaves nothing printed.
+- **One page for every report.** The eight report gestures -- the three
+  ``generate_report`` scopes, ``find_plasma_phases``, ``events_report``,
+  ``windowed_coupling``, the spectrum page and the campaign trend -- wrote
+  seven HTML pages between them, each spelled out on its own: the same four
+  head lines, the same style, the same table arithmetic, and three different
+  spellings of the refusal of a write that failed. The page -- its head, its
+  sheet, its title, its timestamped subtitle, its embedded picture, its
+  sections, its tables, the cells and their escaping, the write -- is now one
+  module, ``report_document``, and each report keeps what only it knows: which
+  tables it holds, what its columns are called, and the sentence under each
+  heading. Nothing a reader sees changed; what changed is that a page is found
+  once when it is dressed, and that a refusal of a failed write is one
+  sentence rather than three.
+- **A report can carry the words said about its readings.** Every page of the
+  application now takes a ``comment`` on the call that writes it: the caller's
+  own words about the numbers it just asked for, printed under the title and
+  above every table, read by the same engine as the agent's answer --
+  emphasis, ``code``, a fence, the line breaks kept, and a link only for a
+  scheme a reader can open. The block wears a label saying it is what was
+  *said*, not what was measured: a report page is grounded on what a read
+  answered this run, and its prose must not borrow that grounding. No comment
+  or an empty one and the page has no block at all; a comment given as
+  anything but one text is refused by naming its type. It is a parameter of
+  the four tools that write the pages, not a rereading of the transcript, so
+  the same words reach a page asked from the agent's window, from the MCP
+  service, from ``viz_cli``, from the page or from the gateway -- and they are
+  grounded on the same read the page prints.
+- **A report is asked from the screen, and not only from a prompt.** Until now a
+  page existed only on the faces that take a prompt, so a user who drew every
+  curve of a case and never typed a word to a model never learned that the same
+  session can put them on a page. Three lines ask the three ``generate_report``
+  gestures directly: :guilabel:`Report this window...` on the right click of a
+  window of curves, beside :guilabel:`Configure Plot`;
+  :menuselection:`Report --> Report the loaded tree...` and
+  :menuselection:`Report --> Report the IDSs of this case...` on the menu bar of
+  the case view -- on *that* bar, because with several cases open the view is the
+  only thing that answers which case "this" is; and :menuselection:`File -->
+  Reports...`, the pages that already exist, one line each and the newest first,
+  not hung at all while the folder is empty. A box asks a name and the words
+  about the readings, both optional. What comes back is the page a prompt would
+  write, from the same builder: measured on the reference case, the ``<table>``
+  of the page written by a click and the one written by a call on the same window
+  are the same bytes. The folder gets a window of its own -- the list on the
+  left, the page read on the right -- registered under a new ``Reports`` kind, so
+  the :ref:`Windows menu <other_GUI_features>` reaches it and a second ask brings
+  it back instead of opening a second list of one folder. Qt's rich-text engine
+  keeps the table, the embedded picture, the monospace of a path and the bold of
+  the words, and drops the grid of the table (a cell's ``border`` answers **0**
+  where the page asks ``1px solid``), the tint of the comment block and the
+  ``rem`` sizes -- so that window carries :guilabel:`Open outside`, and the
+  manual says which of the two is the page. The comment block's label is neutral
+  now, "what was said about these readings -- not a measurement": the same box is
+  filled by a hand at a menu as by a prompt, and a label naming the assistant
+  would put a person's sentence in another mouth.
 - **A window that draws is a window that holds its own height.** The
   equilibrium window of :ref:`IMASViz_plugins` drew its thirteen curves and
   answered a picture 91% empty body: an invisible spacer had left its row of

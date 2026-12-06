@@ -541,17 +541,26 @@ ACTION_PARAMETERS = {
         'ids_name': {'type': ['string', 'null']},
         'time': {'type': ['number', 'null']},
     }, ('uri', 'plugin', 'entry')),
+    # The three report pages of `generate_report`. Each takes `comment` --
+    # the words the caller says about the readings it just asked for, which
+    # the page prints under its title and labels as what was said rather
+    # than what was measured (see `report_document`). No other action of the
+    # groups takes it, so a `comment` beside `plot(mode="single")` or
+    # `analyze_signal(action="events")` is refused naming the ask that does.
     'plot_report': ({
         'figure_key': {'type': 'string'},
         'name': {'type': ['string', 'null']},
+        'comment': {'type': ['string', 'null']},
     }, ('figure_key',)),
     'case_report': ({
         'uri': {'type': 'string'},
         'name': {'type': ['string', 'null']},
+        'comment': {'type': ['string', 'null']},
     }, ('uri',)),
     'case_ids_report': ({
         'uri': {'type': 'string'},
         'name': {'type': ['string', 'null']},
+        'comment': {'type': ['string', 'null']},
     }, ('uri',)),
     # The notebook's eight asks. `scope` is WHICH JOURNAL the gesture runs
     # on, never which gesture is meant -- which is why this group answers
@@ -644,6 +653,7 @@ ACTION_PARAMETERS = {
         'indices': {'type': ['object', 'null']},
         'figure_key': {'type': ['string', 'null']},
         'name': {'type': ['string', 'null']},
+        'comment': {'type': ['string', 'null']},
     }, ('uri', 'path', 'kind')),
     'spectrum': ({
         'uri': {'type': 'string'},
@@ -701,6 +711,7 @@ ACTION_PARAMETERS = {
         'name': {'type': ['string', 'null'],
                  'description': 'the report page name; a place, not a name, '
                                 'is refused.'},
+        'comment': {'type': ['string', 'null']},
     }, ('uri', 'path', 'path_b')),
     'spectrum_report': ({
         'uri': {'type': 'string'},
@@ -712,6 +723,7 @@ ACTION_PARAMETERS = {
         'indices': {'type': ['object', 'null']},
         'figure_key': {'type': ['string', 'null']},
         'name': {'type': ['string', 'null']},
+        'comment': {'type': ['string', 'null']},
     }, ('uri', 'path')),
     # The three numbers a case is judged on. `uri` is common to the three,
     # which is why the offer requires it; the leaves are not common, so each
@@ -765,6 +777,7 @@ ACTION_PARAMETERS = {
         'along': {'type': ['string', 'null']},
         'indices': {'type': ['object', 'null']},
         'name': {'type': ['string', 'null']},
+        'comment': {'type': ['string', 'null']},
     }, ('cases', 'path')),
     # The catalogue of prompts. `list` is the one ask that takes no `name`:
     # it is the ask that goes looking for one, so its row is the only one

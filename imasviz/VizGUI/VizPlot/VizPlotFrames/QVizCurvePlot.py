@@ -201,6 +201,15 @@ class QVizCurvePlot(QWidget):
         # describes is on the menu of the window the manual describes it on.
         self.styling = QVizPlotStyling(self)
         self.styling.addMenuEntry(self.pgPlotWidget.getViewBox().menu)
+        # The third line the application owes this window itself: *Report this
+        # window...*, which writes the page of its traces. It belongs here and
+        # not on the *File* menu because the question is this window -- the one
+        # under the cursor -- and its key, its traces and its picture are all
+        # answerable from the frame. The gesture is the one a prompt already
+        # runs (`plot_report`), so the page a click writes is the page a prompt
+        # writes; only the asking differs.
+        from imasviz.VizGUI.VizReport.QVizReportGestures import addReportEntry
+        addReportEntry(self, self.pgPlotWidget.getViewBox().menu)
         # The events a hand wants marked on this figure (ELM, sawtooth, L-H)
         # and the spectral readout of its live curve. Both are FIGURE-scope
         # plugins, offered through `figureMenuFor` -- the same mechanism that

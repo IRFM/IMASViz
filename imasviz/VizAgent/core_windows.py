@@ -12,7 +12,7 @@
 List and focus the windows, run the plugins, save and restore sessions and configurations, and write the three HTML reports. A refusal is the named `ValueError` the caller gets back.
 """
 
-from imasviz.VizAgent.core import _REPORT_CSS
+from imasviz.VizAgent import report_document as report
 
 class WindowOps:
     """The windows, the sessions, the plugins and the three reports."""
@@ -417,15 +417,21 @@ class WindowOps:
             'No configuration "%s" in %s: the folder holds %s.'
             % (name, folder, ', '.join(held) or 'no configuration at all'))
 
-    def plot_report(self, figure_key, name=None):
+    def plot_report(self, figure_key, name=None, comment=None):
         """A window of curves as a self-contained HTML report.
 
         The image of the window, and one row per trace it drew: the
-        quantity, the number of samples, the finite minimum and maximum,
-        and the counts of the entries that are not numbers. The file
-        lands in `~/.imasviz/reports/` under the guard the
-        configurations have, and a window that draws no curve it could
-        stat is refused by name.
+        quantity, what the dictionary says it is (its documentation, its
+        units, and its lifecycle status when the dictionary names one --
+        the same three rows the *Node Documentation* panel answers), the
+        number of samples, the finite minimum and maximum, and the counts
+        of the entries that are not numbers. The file lands in
+        `~/.imasviz/reports/` under the guard the configurations have, and
+        a window that draws no curve it could stat is refused by name.
+
+        `comment` is the caller's own words about the traces, printed under
+        the title and labelled as what was said rather than measured -- see
+        `report_document.ReportDocument`.
         """
         record, frame = self._windowForKey(figure_key)
         rows = []
@@ -436,7 +442,8 @@ class WindowOps:
                 if stats['n'] == 0:
                     refused += 1
                     continue
-                rows.append(((self._nodeLabel(node), rank, source), stats))
+                rows.append((self._nodeLabel(node), stats,
+                             self._nodeDescription(node)))
         if not rows:
             raise ValueError(
                 'The window "%s" (%s) holds %d trace(s), none of which '
@@ -452,23 +459,25 @@ class WindowOps:
                           title='Curves of %s' % figure_key,
                           sub='window %s (%s) — %d trace(s)'
                               % (figure_key, record.kindLabel, len(rows)),
-                          image=image, rows=rows)
+                          image=image, rows=rows, comment=comment)
         self._logFor(record.cases,
                      'plot_report wrote %s: %d trace(s) of the window %s.'
                      % (path, len(rows), figure_key))
         return {'saved_to': path, 'traces': len(rows), 'window': figure_key}
 
-    def case_report(self, uri, name=None):
+    def case_report(self, uri, name=None, comment=None):
         """The loaded tree of one case as a self-contained HTML report.
 
         One row per curve the loaded tree holds -- a non-empty,
         multi-dimensional number (the arrays whose leaves read): with the
-        statistics of each, in tree order. A 0-D scalar is a single point
-        -- the domain of `describe_node` -- and an empty array has no
-        sample to stat, so neither is a curve here. The curves are as many
-        as the loads are: an IDS not yet loaded is not a curve, so the
-        report says how many curves it answered, and `list_idss` names
-        what the case still holds.
+        statistics of each and what the dictionary says the quantity is
+        (its documentation, its units, and its lifecycle status when the
+        dictionary names one), in tree order. A 0-D scalar is a single
+        point -- the domain of `describe_node` -- and an empty array has
+        no sample to stat, so neither is a curve here. The curves are as
+        many as the loads are: an IDS not yet loaded is not a curve, so
+        the report says how many curves it answered, and `list_idss`
+        names what the case still holds.
         """
         view = self._viewForUri(uri)
         import numpy as np
@@ -499,7 +508,8 @@ class WindowOps:
             stats = self.curveStats((array, array))
             if stats['n'] == 0:
                 continue
-            rows.append(((self._nodeLabel(node),), stats))
+            rows.append((self._nodeLabel(node), stats,
+                         self._nodeDescription(node)))
         if not rows:
             raise ValueError(
                 'The tree of %s holds no curve: load the IDSs it holds '
@@ -512,13 +522,13 @@ class WindowOps:
                           sub='data dictionary %s — %d curve(s), in tree order'
                               % (getattr(view.dataSource, 'dd_version', '')
                                  or '?', len(rows)),
-                          image=None, rows=rows)
+                          image=None, rows=rows, comment=comment)
         self._logFor([uri],
                      'case_report wrote %s: %d curve(s) of %s.'
                      % (path, len(rows), uri))
         return {'saved_to': path, 'curves': len(rows), 'uri': uri}
 
-    def case_ids_report(self, uri, name=None):
+    def case_ids_report(self, uri, name=None, comment=None):
         """The IDSs of one case as a self-contained HTML report.
 
         Three reads under one page, each of them the read the surface
@@ -543,13 +553,17 @@ class WindowOps:
           is in the section and what is not blue is named out; a 0-D
           scalar held by the dynamic array (``global_quantities.ip`` on
           the reference case) is a signal the draw runs along the case's
-          clock, and it is listed with the scalar type the tree reads it.
+          clock, and it is listed with the scalar type the tree reads it,
+          beside what the dictionary says it is -- its documentation, its
+          units, and its lifecycle status when the dictionary names one.
 
         A case that holds no data at all is refused by name, the way
         ``case_report`` refuses a loaded tree with no curve: a page whose
         only sentence is "the case holds nothing" is the refusal spoken
         as a deliverable. ``name`` is the report name under
-        ``~/.imasviz/reports``, the guard ``_namedReport`` applies.
+        ``~/.imasviz/reports``, the guard ``_namedReport`` applies, and
+        ``comment`` the caller's own words about the case -- under the
+        title, labelled as what was said rather than measured.
         """
         view = self._viewForUri(uri)
 
@@ -603,7 +617,7 @@ class WindowOps:
             title='IDSs of %s' % uri,
             sub='%d IDS(s) declared by the case, %d occurrence(s) loaded'
                 % (len(summary), len(sections)),
-            summary=summary, sections=sections)
+            summary=summary, sections=sections, comment=comment)
         self._logFor([uri],
                      'case_ids_report wrote %s: %d IDS(s) of %s, '
                      '%d loaded occurrence(s).'
@@ -708,6 +722,11 @@ class WindowOps:
         and the arrays-only reads of a report miss it) -- and it is
         listed with the scalar type it has, rather than dropped as if the
         case did not hold it.
+
+        Each entry also carries what the dictionary says the quantity is --
+        its documentation, its units and its lifecycle status when the
+        dictionary names one -- read the same way the two statistical
+        reports read it, so the three pages describe a leaf the same words.
         """
         found = []
         for node in view.signalsList:
@@ -723,138 +742,103 @@ class WindowOps:
                     continue
             except Exception:
                 continue
+            documentation, units, status = self._nodeDescription(node)
             found.append({
                 'data_name': node.getDataName()
                 or node.getPath() or node.getName() or str(node),
                 'data_type': node.getDataType() or '',
-                'units': node.getUnits() or '',
+                'units': units,
+                'documentation': documentation,
+                'status': status,
             })
         return found
 
-    def _writeIdsReport(self, path, title, sub, summary, sections):
+    def _writeIdsReport(self, path, title, sub, summary, sections,
+                        comment=None):
         """The self-contained page one ``case_ids_report`` is: the case's
         IDSs under one heading, one section per loaded occurrence -- its
         ``ids_properties`` header first, its available signals under --
-        the same style as the other reports, and nothing to fetch."""
-        import html
-        import time
+        on the page ``report_document`` writes, and nothing to fetch.
 
-        parts = [
-            '<!doctype html>',
-            '<html lang="en"><head><meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            '<title>%s</title><style>%s</style></head><body>' % (
-                html.escape(title), _REPORT_CSS),
-            '<h1>%s</h1>' % html.escape(title),
-            '<p class="sub">%s — %s</p>' % (html.escape(sub),
-                                            time.strftime('%Y-%m-%d %H:%M:%S')),
-        ]
-        parts.append('<h2>The IDSs of the case</h2>')
-        parts.append('<table>')
-        parts.append('<tr><th>IDS</th><th>occurrences held</th>'
-                     '<th>occurrences loaded</th><th>state</th></tr>')
-        for row in summary:
-            parts.append(
-                '<tr><td class="q">%s</td><td class="s">%s</td>'
-                '<td class="s">%s</td><td class="%s">%s</td></tr>' % (
-                    html.escape(row['name']),
-                    ', '.join(str(o) for o in row['held']) or 'none',
-                    ', '.join(str(o) for o in row['loaded']) or 'none',
-                    '' if row['state'] != 'the case holds no data for it'
-                    else 'ref',
-                    html.escape(row['state'])))
-        parts.append('</table>')
+        The page keeps its heading when a part of it is missing and says why,
+        in red: a report that silently has no signal table reads as a case
+        that holds no signal.
+        """
+        document = report.ReportDocument(title, sub, stamp=True,
+                                         comment=comment)
+        document.section('The IDSs of the case')
+        document.table(
+            ['IDS', 'occurrences held', 'occurrences loaded', 'state'],
+            [[report.quantity(row['name']),
+              report.value(', '.join(str(o) for o in row['held']) or 'none'),
+              report.value(', '.join(str(o) for o in row['loaded'])
+                           or 'none'),
+              report.flag(row['state'])
+              if row['state'] == 'the case holds no data for it'
+              else report.plain(row['state'])]
+             for row in summary])
         for section in sections:
-            parts.append(
-                '<h2>%s — occurrence %d</h2>'
-                % (html.escape(section['ids']), section['occurrence']))
-            parts.append('<h3>ids_properties</h3>')
+            document.section('%s — occurrence %d'
+                             % (section['ids'], section['occurrence']))
+            document.section('ids_properties', level=3)
             if section['properties'] is None:
-                parts.append('<p class="ref">%s</p>'
-                             % html.escape(section['propertiesNote']))
+                document.refusal(section['propertiesNote'])
             else:
-                parts.append('<table>')
-                parts.append('<tr><th>field</th><th>type</th>'
-                             '<th>value</th></tr>')
-                for name, spelling, text, filled in section['properties']:
-                    parts.append(
-                        '<tr><td class="q">%s</td><td>%s</td>'
-                        '<td class="%s">%s</td></tr>' % (
-                            html.escape(name), html.escape(spelling),
-                            '' if filled else 'ref', html.escape(text)))
-                parts.append('</table>')
-            parts.append(
-                '<h3>Available signals — %d</h3>' % len(section['signals']))
+                document.table(
+                    ['field', 'type', 'value'],
+                    [[report.quantity(name), report.plain(spelling),
+                      report.plain(text) if filled else report.flag(text)]
+                     for name, spelling, text, filled
+                     in section['properties']])
+            document.section('Available signals — %d'
+                             % len(section['signals']), level=3)
             if not section['signals']:
-                parts.append(
-                    '<p class="ref">The loaded tree of this occurrence '
-                    'holds no signal it carries as available: the tree '
-                    'carries it in no blue leaf, and the list says so '
-                    'rather than naming one from memory.</p>')
+                document.refusal(
+                    'The loaded tree of this occurrence holds no signal it '
+                    'carries as available: the tree carries it in no blue '
+                    'leaf, and the list says so rather than naming one from '
+                    'memory.')
             else:
-                parts.append('<table>')
-                parts.append(
-                    '<tr><th>signal</th><th>data type</th><th>units</th>'
-                    '</tr>')
-                for signal in section['signals']:
-                    parts.append(
-                        '<tr><td class="q">%s</td><td>%s</td><td>%s</td>'
-                        '</tr>' % (
-                            html.escape(signal['data_name']),
-                            html.escape(signal['data_type']),
-                            html.escape(signal['units'])))
-                parts.append('</table>')
-        parts.append('</body></html>')
-        try:
-            with open(path, 'w', encoding='utf-8') as file:
-                file.write('\n'.join(parts))
-        except OSError as error:
-            raise ValueError('The report could not be written to %s: %s'
-                             % (path, error))
+                document.table(
+                    ['signal', 'data type', 'units', 'documentation'],
+                    [[report.quantity(signal['data_name']),
+                      report.plain(signal['data_type']),
+                      report.plain(signal['units']),
+                      report.rich(report.description(
+                          signal['documentation'], signal['status']))]
+                     for signal in section['signals']])
+        document.write(path)
 
-    def _writeReport(self, path, title, sub, image, rows):
-        """The self-contained page the report is: one table, its own
-        little style, the image when there is one, and nothing to fetch."""
-        import base64
-        import html
-        import time
+    def _writeReport(self, path, title, sub, image, rows, comment=None):
+        """The self-contained page the two statistical reports are: the
+        image when there is one, one table, on the page
+        ``report_document`` writes, and nothing to fetch.
 
-        parts = [
-            '<!doctype html>',
-            '<html lang="en"><head><meta charset="utf-8">',
-            '<meta name="viewport" content="width=device-width, initial-scale=1">',
-            '<title>%s</title><style>%s</style></head><body>' % (
-                html.escape(title), _REPORT_CSS),
-            '<h1>%s</h1>' % html.escape(title),
-            '<p class="sub">%s — %s</p>' % (html.escape(sub),
-                                            time.strftime('%Y-%m-%d %H:%M:%S')),
-        ]
+        A row is ``(quantity, stats, (documentation, units, status))``, and
+        the quantity cell carries what the dictionary says about the
+        quantity under its path -- the wording ``report.descriptionNote``
+        owns, the same wording the ``case_ids_report`` signal table puts in
+        a column of its own. It sits under the path here rather than in a
+        column because the sentence is long and a column of it would push
+        the eleven numbers the reader came for off the page.
+        """
+        document = report.ReportDocument(title, sub, stamp=True,
+                                         comment=comment)
         if image:
-            parts.append(
-                '<img alt="%s" src="data:image/png;base64,%s">' % (
-                    html.escape(title),
-                    base64.b64encode(image).decode('ascii')))
-        parts.append('<table>')
-        parts.append('<tr><th>quantity</th><th>n</th><th>x&nbsp;min</th>'
-                     '<th>x&nbsp;max</th><th>min</th><th>max</th><th>mean</th>'
-                     '<th>std</th><th>nan</th><th>inf</th></tr>')
-        for label, stats in rows:
-            quantity = label[0]
-            parts.append(
-                '<tr><td class="q">%s</td><td class="s">%s</td><td class="s">%s</td>'
-                '<td class="s">%s</td><td class="s">%s</td><td class="s">%s</td>'
-                '<td class="s">%s</td><td class="s">%s</td><td class="s">%s</td>'
-                '<td class="s">%s</td></tr>' % (
-                    html.escape(quantity),
-                    stats['n'],
-                    self._num(stats['x0']), self._num(stats['x1']),
-                    self._num(stats['min']), self._num(stats['max']),
-                    self._num(stats['mean']), self._num(stats['std']),
-                    stats['nan'], stats['inf']))
-        parts.append('</table></body></html>')
-        try:
-            with open(path, 'w', encoding='utf-8') as file:
-                file.write('\n'.join(parts))
-        except OSError as error:
-            raise ValueError('The report could not be written to %s: %s'
-                             % (path, error))
+            document.image(image, alt=title)
+        cells = []
+        for quantity, stats, description in rows:
+            documentation, units, status = description
+            cells.append([
+                report.quantity(quantity,
+                                report.descriptionNote(documentation,
+                                                       status)),
+                report.value(units),
+                report.value(stats['n']),
+                report.value(stats['x0']), report.value(stats['x1']),
+                report.value(stats['min']), report.value(stats['max']),
+                report.value(stats['mean']), report.value(stats['std']),
+                report.value(stats['nan']), report.value(stats['inf'])])
+        document.table(['quantity', 'units', 'n', 'x&nbsp;min', 'x&nbsp;max',
+                        'min', 'max', 'mean', 'std', 'nan', 'inf'], cells)
+        document.write(path)

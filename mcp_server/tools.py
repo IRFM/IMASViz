@@ -118,7 +118,11 @@ How to work with it:
    holds, the ones the user loaded, a header of the `ids_properties`
    values per loaded occurrence, and the signals the tree holds for each
    (the ones it carries as available, a 0-D scalar held by the dynamic
-   array among them).
+   array among them). Every page takes `comment`: your own words about the
+   readings that page just answered, printed under its title and labelled as
+   what was said rather than what was measured -- it is not the `comment` of
+   an IDS header, which is the case's own and comes back from
+   inspect_tree(action='ids').
 8. manipulating a figure is work on what it holds, by name of the figure
    and of the curve: transform_curve does one thing to a drawn curve, and
    its `operation` says which -- 'scale' multiplies its value by a

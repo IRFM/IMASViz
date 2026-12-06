@@ -500,6 +500,100 @@ from :menuselection:`File --> Load session`, copied, or read over: it is a file,
 not a hidden state. And with the preference off, saving by hand changes nothing
 about it -- a session you name is always available, kept or not.
 
+.. _reports:
+
+Reports
+-------
+
+A **report** is a self-contained HTML page: the picture of a window, one row per
+quantity it drew, and what the data dictionary says each of those quantities is
+-- its documentation, its units, and its lifecycle status when the dictionary
+names one -- beside the number of samples and the minimum and maximum the read
+gave. The pages are under :file:`$HOME/.imasviz/reports`, one file per page, and
+the picture is carried inside the file: a report is mailed, printed, kept, and
+it still says the same thing a year later.
+
+.. list-table::
+   :header-rows: 0
+
+   * - the right click of a window of curves, :guilabel:`Report this window...`
+     - the traces of that window, and its picture. The line sits beside
+       :guilabel:`Configure Plot` because the question is the same kind: it is
+       about the window under the cursor.
+   * - a case view's bar, :menuselection:`Report --> Report the loaded tree...`
+     - every curve the tree of that case currently holds, in tree order, with
+       the statistics of each. Curves are as many as the loads are: an IDS that
+       was never loaded is not a curve.
+   * - a case view's bar, :menuselection:`Report --> Report the IDSs of this case...`
+     - not what was loaded but what the **case** holds: every IDS its dictionary
+       declares, how many occurrences of each, and the header of every loaded
+       one.
+   * - :menuselection:`File --> Reports...`
+     - no page to write: the pages that already exist, one line each, the newest
+       first, and past a dozen a last line that opens the window holding the
+       rest. The sub-menu is drawn again every time the menu opens, and is not
+       hung at all while the folder is empty -- an empty list is not an offer.
+
+The two case lines hang on the **case view's own** menu bar, not on the
+application's, because "this case" is answered only by the view the gesture was
+made on: with several cases open, the bar along the top does not know which one
+you mean.
+
+.. note::
+   A page asked by hand is the page a prompt asks for. The three lines call the
+   same three gestures the agent, the MCP service and :ref:`the other agentic
+   faces <agentics>` call, and both faces go through one page builder -- the
+   table, the picture and the words of a report written by a click are what the
+   same window gives a prompt. Nothing here re-renders a page a second time.
+
+The name and the words
+``````````````````````
+
+The box every one of those lines opens asks two things, and both may be left
+empty:
+
+- the **name** of the file. Without one, the page is named by the gesture and
+  the number of rows it wrote, so two pages asked in a row never overwrite each
+  other. A name that would leave the reports folder is refused by name.
+- the **words** about those readings. They are printed under the title, labelled
+  "what was said about these readings -- not a measurement". That label is
+  neutral on purpose: the same box is filled by a hand at a menu as by a prompt
+  to the agent, and a label naming the assistant would put a person's sentence
+  in another mouth. The tables underneath stay what they are -- numbers a read
+  gave this run.
+
+.. note::
+   A report that cannot be written is refused out loud, in the log panel, and
+   costs nothing else: a window whose traces hold no number, a tree with nothing
+   loaded, a folder the run cannot name. No half page is written and no empty
+   window opens.
+
+Reading a page inside the application
+`````````````````````````````````````
+
+:menuselection:`File --> Reports...` and its last line open the :guilabel:`Reports`
+window: the folder's pages on the left -- name, date, size, newest first -- and
+the selected page on the right. There is one such window per session: it is on
+the :ref:`Windows menu <other_GUI_features>` at the top level, since no case
+serves it, and asking for it again brings the one that is open back to the front
+instead of opening a second list of one folder.
+
+The reader is Qt's rich-text engine, not a web browser, and the difference is
+worth knowing before judging a page by what is on screen. What it keeps: the
+headings, the paragraphs, the table as a real table, the picture, the monospace
+of a quantity path, the bold of the words you wrote. What it drops: the grid of
+the table (``1px solid`` on the cells answers a border of **0**), the tint and
+the left rule of the comment block, the sizes the page sets in ``rem``, the
+italic of an ``obsolescent`` status. So the window carries :guilabel:`Open
+outside`, and it is offered only once a page is open: it hands the file, exactly
+as it was written, to the desktop -- the page as written is what a report is
+for.
+
+.. note::
+   A page named that is not in the folder is named in the window's status line,
+   and the page that was readable stays on the screen: losing the second to
+   learn that the first is not there would be the worse answer.
+
 The look of the application
 ---------------------------
 
