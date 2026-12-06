@@ -527,7 +527,7 @@ hors du réseau.
 **Candidats de la même passe.** La passe d'analyse de décembre 2026 — après la
 clôture de §6.4 — a nommé trois candidats, §6.5, §6.6 et §6.7. §6.6 est la
 section ci-dessus ; §6.5 est clos depuis le 2026-12-06 (bullet ci-dessous) ;
-§6.7 n'a pas encore de section.
+§6.7 est clos depuis le 2026-12-06 (section ci-dessous).
 
 * **§6.5 — `open_case` devrait rendre la liste ancrée. CLOSÉ (2026-12-06).**
   `open_case` répondait `ids: sorted(view.IDSRoots)`, les racines *déclarées*
@@ -544,5 +544,67 @@ section ci-dessus ; §6.5 est clos depuis le 2026-12-06 (bullet ci-dessous) ;
   **Vérifié** : `test_100` ancre que `ids` est la liste ancrée *et*
   strictement plus courte que la déclaration ; `test_101` over-the-wire et les
   gardes `test_174`–`178` passent.
-* **§6.7 — audit de latence des outils.** Le coût par tour est la queue ajoutée,
-  pas le préfixe (§6.3) ; et `load(slices="all")` vaut 26 s mesurées.
+* **§6.7 — audit de latence des outils. CLOSÉ (2026-12-06).** Section
+  ci-dessous : la sonde a mesuré les dix gestes d'un tour sur le cas de
+  référence, dans les deux monnaies (mur et queue), et `test_209` épingle
+  l'instantané.
+
+### 6.7 Le coût des outils — mesuré, aucune modification de code
+
+**Statut :** clos par la mesure, 2026-12-06. Aucune modification de code.
+
+**Méthode.** La sonde `tests/support/toolLatency.py` enchaîne les dix gestes
+d'un tour sur le cas de référence ouvert une fois (WEST 54924 run 0, dd
+3.35.0) et mesure, pour chacun, les deux monnaies qu'un outil lent dépense :
+le **mur** de l'appel côté session, et les **octets** de sa réponse (JSON) —
+ce qui atterrit dans le tour suivant. Les taux de conversion sont ceux de
+§6.3 : 16 Ki → 7 078 tokens → +1,85 s sur préfixe chaud (≈ 2,3 octets/token,
+≈ 3 826 tok/s). L'instantané est épinglé (`tests/fixtures/tool_latency_2026_12.json`,
+pris le 2026-12-06, pile notée) et `test_209` l'épingle : les octets sont
+déterministes pour le cas épinglé, les murs sont épinglés par ordre et marge,
+pas par valeur.
+
+| geste | mur | octets | queue pour le modèle |
+| --- | --- | --- | --- |
+| `open_case` | 2,7 s | 555 | ~0,06 s |
+| `list_case_idss` | 0,003 s | 1 236 | ~0,14 s |
+| `list_idss` | 0,003 s | 3 171 | ~0,36 s |
+| `load_ids_first` | 0,6 s | 65 | — |
+| `search_nodes` | 0,007 s | 67 770 | plafonné à 16 Ki ≈ +1,85 s |
+| `list_quantities` | 0,05 s | 11 127 | ~1,26 s |
+| `describe_node` | 0,003 s | 235 | — |
+| `describe_ids` | 0,003 s | 214 | — |
+| `plot_one` | 2,6 s | 123 | — |
+| `load_ids_all` | 22,5 s | 67 | — |
+
+La colonne « queue » est `min(octets, 16 Ki)` convertie aux taux de §6.3 : la
+boucle (`agent.py:_boundedList`) n'ajoute au tour suivant que 16 Ki − 512
+caractères d'enveloppe, au-delà elle répond la tête et une note de coupe.
+
+**Ce que la mesure montre.**
+
+* **Le mur se concentre sur `load_ids_all`** : 22,5 s — plus de huit fois le
+  geste suivant (`open_case` 2,7 s, `plot_one` 2,6 s) ; tout le reste est sous
+  0,6 s. Le tour qui charge « all » paie le walk des 164 792 signaux (la
+  construction d'arbre seule vaut 17,4 s dans le log de la sonde) — le même
+  walk que `test_46` épingle à 26 s.
+* **La queue se concentre sur deux producteurs** : `search_nodes` produit
+  67,8 Ko bruts — sa limite par défaut de 200 correspondances est atteinte, et
+  le plafond de 16 Ki de la boucle lie (le modèle lit la tête plus la note de
+  coupe qui lui dit de resserrer la question) ; `list_quantities` produit
+  11,1 Ko, sous le plafond, ajouté entier (~1,3 s par tour). Tout le reste est
+  à 3,2 Ko ou moins — sous 0,4 s.
+* **Le plafond de R1 fait son travail et c'est lui qui lie pour la recherche** :
+  la production brute vaut quatre fois le plafond ; le modèle ne voit de toute
+  façon jamais les 200 correspondances. Une limite par défaut plus basse ne
+  changerait rien à ce que le modèle voit — la tête et la note sont les mêmes.
+* **L'écart de §6.5 se lit dans la queue** : la liste déclarée pèse 3 171 o
+  contre 1 236 o pour l'ancrée — 2,6× moins cher, et c'est maintenant l'ancrée
+  que `open_case` rend.
+
+**Leviers désignés, non engagés.** (i) Le mur de `load_ids_all` — le seul geste
+qui coûte plus de 2 s côté session ; candidats : chargement asynchrone, ou un
+walk plus étroit. (ii) La queue de `list_quantities` — 11 Ko par appel ;
+candidat : un résumé par groupe, les chemins à la demande. (iii) Rien à faire
+sur le préfixe (§6.3) ni sur les refus (§6.5/§6.6 — c'est de l'ancrage, clos).
+Chaque levier est un chantier à part ; l'audit n'engage aucun.
