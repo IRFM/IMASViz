@@ -576,6 +576,7 @@ class QVizDataTreeView(QTreeWidget):
             return
         nodeBuilder = QVizDataTreeViewBuilder(showOnlyTensorsRankGe1=self.showOnlyTensorsRankGe1)
         selection = FIRST_SLICE if sliceSelection is None else sliceSelection
+        nodeBuilder.prepareEmptyNodes(idsName, occurrence, idsData, self)
         self.buildTreeView(nodeBuilder, idsName, idsInstance, occurrence, idsData,
                            selection)
         nodeBuilder.endBuildView(idsName, occurrence, self, selection)

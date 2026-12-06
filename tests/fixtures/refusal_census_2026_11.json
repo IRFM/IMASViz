@@ -1,0 +1,399 @@
+{
+ "source": "The viz_web session transcripts of November 2026 (~/.imasviz/web/shots/NNN_<date>/transcript.txt), 262 shots, sanitized: case URIs and AFS paths replaced by <uri>; figure keys, IMAS paths, axis and parameter names kept. Built by running tests/support/refusalCensus.py over those transcripts.",
+ "shots": 262,
+ "generated": "2026-12-05",
+ "records": [
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open <uri> ImasCoreBackendException: b'al_begin_dataentry_action: [ALBackendException = HDF5 master file not found: <uri>"
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"magnetics.flux_loop[1].flux.data\" already picks flux_loop by its path: this figure draws that one member as its own curve, and the family flux_loop has no slider here to move to a different index. A family member is named by its own path, not by indices: for another member, plot_one its own path (with into_figure_key to put it in this figure) or select_signals the two members and plot_selection. Change the call; repeating the refused one will not help."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[10].flux.data\" does not hold a slider for flux_loop = 10 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "describe_node",
+   "reason": "\"magnetics\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[10].flux.data\" does not hold a slider for flux_loop = 10 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "the figure for \"magnetics.flux_loop[2].flux.data\" does not hold a slider for flux_loop = 2 -- it runs along that axis, or the read answers no such axis; name a different one."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "\"Plot2\" is not an open figure key (\"Plot1\") or an open case (holdings: \"<uri> list_windows shows what is open."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "\"Plot2\" is not an open figure key (\"Plot1\") or an open case (holdings: \"<uri> list_windows shows what is open."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "\"Plot2\" is not an open figure key (\"Plot1\") or an open case (holdings: \"<uri> list_windows shows what is open."
+  },
+  {
+   "gesture": "list_quantities",
+   "reason": "the equilibrium IDS occurrence 0 has no tree in this shot view: it has to be loaded before anything of it can be plotted."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "\"Plot2\" is not an open figure key (\"Plot1\") or an open case (holdings: \"<uri> list_windows shows what is open."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "response truncated by max_tokens=2048; increase max_tokens or shorten the prompt. (turn 0)"
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "The case 'Plot2' is not open in this session (it holds: \"<uri> Open it with open_case first."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of case names, but no case tool was called this request; a list you recite is not the case's truth. Open the case and read it back with list_case_idss(uri) or list_idss(uri), and answer only from the names and occurrences that call returns."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"equilibrium.time_slice[0].global_quantities.current\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": "list_quantities",
+   "reason": "the core_profiles IDS occurrence 0 has no tree in this shot view: it has to be loaded before anything of it can be plotted."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "core_profiles.profiles_1d[itime].electrons.density cannot run along \"psi\"; it runs along: profiles_1d, rho_tor_norm. Name one of those."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"core_profiles.profiles_1d[0].electrons.density\" already picks profiles_1d by its path: this figure draws that one member as its own curve, and the family profiles_1d has no slider here to move to a different index. A family member is named by its own path, not by indices: for another member, plot_one its own path (with into_figure_key to put it in this figure) or select_signals the two members and plot_selection. Change the call; repeating the refused one will not help."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"coordinate_index\" is not a parameter of the plot_one tool: it takes along_time, into_figure_key, path, time, time_interp, uri. Answer with the parameters the tool names."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "list_quantities",
+   "reason": "the equilibrium IDS occurrence 0 has no tree in this shot view: it has to be loaded before anything of it can be plotted."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of case names, but no case tool was called this request; a list you recite is not the case's truth. Open the case and read it back with list_case_idss(uri) or list_idss(uri), and answer only from the names and occurrences that call returns."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"core_profiles.profiles_1d[0].j_tor\" could not be drawn: 10/11/2026 20:29:55|ERROR|Nothing to plot for \"core_profiles.profiles_1d[itime].j_tor\": no values along the plotted axis."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of case names, but no case tool was called this request; a list you recite is not the case's truth. Open the case and read it back with list_case_idss(uri) or list_idss(uri), and answer only from the names and occurrences that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open <uri> ImasCoreBackendException: b'al_begin_dataentry_action: [ALBackendException = HDF5 master file not found: <uri>"
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "describe_node",
+   "reason": "\"core_profiles.profiles_1d[0].psi\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"psi\" names no axis of core_profiles.profiles_1d[itime].electrons.pressure. This quantity goes by: profiles_1d, rho_tor_norm. it runs along \"profiles_1d\", which is drawn, not pinned. Name one of those."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "plot_one: along_time / along / indices and time are contradictory readings of the same array: the first runs the quantity along an axis at a named index, the second pins one slice at a clock value. Drop one of the two and ask only for the other."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"core_profiles.profiles_1d[0].electrons.pressure\" already picks profiles_1d by its path: this figure draws that one member as its own curve, and the family profiles_1d has no slider here to move to a different index. A family member is named by its own path, not by indices: for another member, plot_one its own path (with into_figure_key to put it in this figure) or select_signals the two members and plot_selection. Change the call; repeating the refused one will not help."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"core_profiles.profiles_1d[0].electrons.pressure\" already picks profiles_1d by its path: this figure draws that one member as its own curve, and the family profiles_1d has no slider here to move to a different index. A family member is named by its own path, not by indices: for another member, plot_one its own path (with into_figure_key to put it in this figure) or select_signals the two members and plot_selection. Change the call; repeating the refused one will not help."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "show_window",
+   "reason": "No window holds the key \"Plot7\" any more -- list_windows names what is open."
+  },
+  {
+   "gesture": "show_window",
+   "reason": "No window holds the key \"Plot8\" any more -- list_windows names what is open."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"psi\" names no axis of core_profiles.profiles_1d[itime].electrons.pressure. This quantity goes by: profiles_1d, rho_tor_norm. it runs along \"profiles_1d\", which is drawn, not pinned. Name one of those."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"magnetics.flux_loop[8].flux.data\" already picks flux_loop by its path: this figure draws that one member as its own curve, and the family flux_loop has no slider here to move to a different index. A family member is named by its own path, not by indices: for another member, plot_one its own path (with into_figure_key to put it in this figure) or select_signals the two members and plot_selection. Change the call; repeating the refused one will not help."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "\"Plot4\" is not an open figure key (\"Plot1\", \"Plot2\", \"Plot3\") or an open case (holdings: \"<uri> list_windows shows what is open."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "list_quantities",
+   "reason": "the equilibrium IDS occurrence 3 has no tree in this shot view: it has to be loaded before anything of it can be plotted."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"equilibrium.time_slice.profiles_1d.pressure\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "plot_one: along_time / along / indices and time are contradictory readings of the same array: the first runs the quantity along an axis at a named index, the second pins one slice at a clock value. Drop one of the two and ask only for the other."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"equilibrium.time_slice[0].profiles_1d.pressure\" already picks time_slice by its path: this figure draws that one member as its own curve, and the family time_slice has no slider here to move to a different index. A family member is named by its own path, not by indices: for another member, plot_one its own path (with into_figure_key to put it in this figure) or select_signals the two members and plot_selection. Change the call; repeating the refused one will not help."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "\"Plot4\" is not an open figure key (\"Plot1\", \"Plot2\", \"Plot3\") or an open case (holdings: \"<uri> list_windows shows what is open."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open <uri> ImasCoreBackendException: b'al_begin_dataentry_action: [ALBackendException = HDF5 master file not found: <uri>"
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": "load_ids",
+   "reason": "The case '<uri> is not open in this session (it holds: \"<uri> Open it with open_case first."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open <uri> ImasCoreBackendException: b'al_begin_dataentry_action: [ALBackendException = HDF5 master file not found: <uri>"
+  },
+  {
+   "gesture": "show_window",
+   "reason": "No window holds the key \"Plot5\" any more -- list_windows names what is open."
+  },
+  {
+   "gesture": "show_window",
+   "reason": "No window holds the key \"Plot6\" any more -- list_windows names what is open."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"equilibrium.time_slice.profiles_1d.pressure\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": "focus_window",
+   "reason": "\"Plot2\" is not an open figure key (\"Plot1\") or an open case (holdings: \"<uri> list_windows shows what is open."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open <uri> ImasCoreBackendException: b'al_begin_dataentry_action: [ALBackendException = HDF5 master file not found: <uri>"
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "plot_one: along_time / along / indices and time are contradictory readings of the same array: the first runs the quantity along an axis at a named index, the second pins one slice at a clock value. Drop one of the two and ask only for the other."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "plot_one: along_time / along / indices and time are contradictory readings of the same array: the first runs the quantity along an axis at a named index, the second pins one slice at a clock value. Drop one of the two and ask only for the other."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"equilibrium.time_slice.profiles_1d.j_tor\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"equilibrium.time_slice.profiles_1d.j_tor\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "plot_one: along_time / along / indices and time are contradictory readings of the same array: the first runs the quantity along an axis at a named index, the second pins one slice at a clock value. Drop one of the two and ask only for the other."
+  },
+  {
+   "gesture": "plot_slice",
+   "reason": "\"equilibrium.time_slice.profiles_1d.j_tor\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open /<uri> ALException: b'al_begin_dataentry_action: [ALContextException = Unable to parse the URI: /<uri>"
+  },
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open <uri> ImasCoreBackendException: b'al_begin_dataentry_action: [ALBackendException = HDF5 master file not found: <uri>"
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "open_case",
+   "reason": "Cannot open /<uri> ALException: b'al_begin_dataentry_action: [ALContextException = Unable to parse the URI: /<uri>"
+  },
+  {
+   "gesture": "load_ids",
+   "reason": "The case '/<uri> is not open in this session (it holds: \"<uri> Open it with open_case first."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "plot_one: along_time / along / indices and time are contradictory readings of the same array: the first runs the quantity along an axis at a named index, the second pins one slice at a clock value. Drop one of the two and ask only for the other."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"equilibrium.time_slice.profiles_1d.j_tor\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": "plot_one",
+   "reason": "\"calorimetry.time_slice.calorimetry.power\" is not a leaf of the case <uri> -- search_nodes names what this tree can give, in every spelling it holds."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, or a figure and a table of values, but no tool was called this request to ground it; a list, curve or number you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions(), the profile's arrays with get_signal(uri, path, ...) -- and show its curve with plot_one(uri, path, ...) -- and answer only from what those calls return."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  },
+  {
+   "gesture": null,
+   "reason": "your answer presents a list of names, but no tool was called this request to ground it; a list you recite is not the truth of this session. Ground it: the case's IDS with list_case_idss(uri) or list_idss(uri), the saved sessions with list_sessions() -- and answer only from what that call returns."
+  }
+ ]
+}

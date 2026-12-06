@@ -24,6 +24,14 @@ class CaseOps:
         the case is asked which one its own IDSs were written with
         (`QVizIMASDataSource.pinToCaseDictionary`), because a case stored
         under another major is refused at every `get` otherwise.
+
+        The answer's `ids` is the grounded list -- the IDS the case
+        actually holds, read through `DBEntry.list_all_occurrences`, the
+        same source `list_case_idss` answers, with the dictionary's empty
+        declared roots left out. A caller that opens a case therefore has
+        what it can load without a second ask, and never addresses an IDS
+        the case holds nothing for; the declaration, empty roots included,
+        stays `list_idss`'s answer.
         """
         from imasviz.VizDataSource.QVizDataSourceFactory import \
             QVizDataSourceFactory
@@ -39,10 +47,18 @@ class CaseOps:
         else:
             view = self.api.CreateDataTree(source).dataTreeView
         self.api.ShowDataTree(view)
+        # The grounded list, not the declaration: the IDS the case holds,
+        # read through the same occurrence listing `list_case_idss` asks,
+        # so the empty declared roots -- the ones a model addresses and is
+        # refused on -- are not in the answer.
+        from imasviz.VizDataSource.QVizCaseOccurrences import \
+            QVizCaseOccurrences
+        occurrences = QVizCaseOccurrences(view.dataSource)
         return {
             'uri': view.dataSource.uri,
             'dd_version': getattr(view.dataSource, 'dd_version', None),
-            'ids': sorted(view.IDSRoots),
+            'ids': sorted(name for name in view.IDSRoots
+                          if occurrences.occurrencesOf(name)),
             'already_open': already,
         }
 

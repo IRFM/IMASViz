@@ -1,0 +1,81 @@
+{
+  "measured": "2026-12-06",
+  "case": {
+    "uri": "imas:hdf5?path=/afs/eufus.eu/g2itmdev/user/g2lfleur/public/imasdb/west/3/54924/0",
+    "dd_version": "3.35.0"
+  },
+  "stack": {
+    "python": "3.11.5",
+    "numpy": "1.26.2",
+    "PySide6": "6.6.2",
+    "pyqtgraph": "0.13.7",
+    "imas": "2.3.0"
+  },
+  "tail_model": {
+    "bytes_per_token": 2.315,
+    "tokens_per_second": 3826.0,
+    "source": "code_analysis.md section 6.3, measured on this node: 16 KiB -> 7 078 tokens -> +1.85 s over a warm prefix"
+  },
+  "gestures": [
+    {
+      "name": "open_case",
+      "wall_s": 2.727,
+      "bytes": 555,
+      "count": null
+    },
+    {
+      "name": "list_case_idss",
+      "wall_s": 0.003,
+      "bytes": 1236,
+      "count": 26
+    },
+    {
+      "name": "list_idss",
+      "wall_s": 0.003,
+      "bytes": 3171,
+      "count": 69
+    },
+    {
+      "name": "load_ids_first",
+      "wall_s": 0.599,
+      "bytes": 65,
+      "count": null
+    },
+    {
+      "name": "search_nodes",
+      "wall_s": 0.007,
+      "bytes": 67770,
+      "count": 200
+    },
+    {
+      "name": "list_quantities",
+      "wall_s": 0.047,
+      "bytes": 11127,
+      "count": 44
+    },
+    {
+      "name": "describe_node",
+      "wall_s": 0.003,
+      "bytes": 235,
+      "count": null
+    },
+    {
+      "name": "describe_ids",
+      "wall_s": 0.0,
+      "bytes": 214,
+      "count": null
+    },
+    {
+      "name": "plot_one",
+      "wall_s": 2.58,
+      "bytes": 123,
+      "count": null
+    },
+    {
+      "name": "load_ids_all",
+      "wall_s": 22.507,
+      "bytes": 67,
+      "count": null
+    }
+  ]
+}

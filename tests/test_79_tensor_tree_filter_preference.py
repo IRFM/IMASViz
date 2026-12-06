@@ -19,7 +19,8 @@ run 0, dictionary pinned at 3.35.0, GGD ignored as the harness leaves it) before
 a single number below was written:
 
 * a plain load of ``equilibrium`` occurrence 0 keeps **3 368** signals under
-  5 children of the occurrence node, 4 of which are folders;
+  5 children of the occurrence node, 4 of which are folders -- measured before
+  the empty-node pruning of chantier 6.9, which keeps **489** of them;
 * the tensor view keeps **48** nodes, all of them leaves, hanging off the
   occurrence itself, with **no folder left**;
 * the same tensor met at every element of an array of structures -- the
@@ -70,7 +71,9 @@ from conftest import CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip
 IDS_NAME = 'equilibrium'
 OCCURRENCE = 0
 TENSOR_NODES = 48
-PLAIN_SIGNALS = 3368
+# The pruned count of chantier 6.9 (the default; 3368 before it). The pruning
+# leaves TENSOR_NODES and PLAIN_CHILDREN as they are.
+PLAIN_SIGNALS = 489
 PLAIN_CHILDREN = 5
 KEPT_PATH = 'time_slice/profiles_1d/psi'
 SLICE = 3
@@ -339,11 +342,12 @@ def test_a_redrawn_view_leaves_none_of_its_signals_behind(plainView, qtbot,
                                                           restoredTensorsPreference):
     """``signalsList`` is what the tree shows, not a log of every walk it had.
 
-    Measured before the view was replaced instead of appended: the plain load
-    answers 3 368, a pass to the tensor view added its 48 on top of them, and the
-    pass back added 3 368 again -- 6 784 for a tree showing 3 368. That list is
-    what *Plot* asks for everything, what a Table Plot View fills its panels
-    from, and what the family of a selected AOS walks.
+    Measured before the view was replaced instead of appended, and before the
+    pruning of chantier 6.9 (which keeps 489 of the plain load's leaves): the
+    plain load answers 3 368, a pass to the tensor view added its 48 on top of
+    them, and the pass back added 3 368 again -- 6 784 for a tree showing 3 368.
+    That list is what *Plot* asks for everything, what a Table Plot View fills
+    its panels from, and what the family of a selected AOS walks.
     """
     plainView.onToggleTensorsFilter(True)
     qtbot.waitUntil(lambda: len(plainView.signalsList) == TENSOR_NODES,

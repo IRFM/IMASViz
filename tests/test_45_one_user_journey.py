@@ -29,25 +29,27 @@ numbers (WEST 54924 run 0, data dictionary pinned at 3.35.0, harness dictionary
   occurrence is loaded;
 * ``occurrencesOf('equilibrium')`` -> ``[0, 1, 2, 3]``, asked of the case, not of
   the data dictionary;
-* loading occurrence 0 synchronously: 3368 signals, all 3368 of them leaves of
-  ``equilibrium``, in 0.58 s for the walk;
-* selecting three leaves leaves 3 entries; saving writes
+* loading occurrence 0 synchronously: 489 signals, all of them leaves of
+  ``equilibrium`` -- the pruned count of chantier 6.9, 3368 before it;
+* selecting two leaves leaves 2 entries; saving writes
   ``<name>.lsp`` under ``$HOME/.imasviz`` with one ``<Quantity path occurrence
   uri/>`` each;
-* plotting those three draws **one** ``QVizCurvePlot`` (``Plot1``): the two
-  scalars over time share it, and the third -- ``coordinate_system.r``, 2 axes to
-  draw -- gets a picture frame that finds ``no values in the image`` and is
-  dropped, so this case cannot exercise the picture branch;
-* the same three plotted as a table: one ``QVizTablePlot`` (``TablePlotView:1``),
-  which refuses that two-axis leaf with a message naming it;
-* unselecting: 3 dropped, 0 left;
+* plotting those two draws **one** ``QVizCurvePlot`` (``Plot1``): the two
+  scalars over time share it. The pruning of chantier 6.9 took away the empty
+  two-axis leaf (``coordinate_system.r``) the journey used to select as its
+  third quantity: the pruned tree holds no leaf the picture branch could take,
+  so the picture branch is exercised on 55799 instead;
+* the same two plotted as a table: one ``QVizTablePlot`` (``TablePlotView:1``),
+  one panel per quantity;
+* unselecting: 2 dropped, 0 left;
 * WEST 55799 run 0 also answers ``[0, 1, 2, 3]`` for ``equilibrium``, and the
-  ``.lsp`` written for 54924 selects 3 there: the file carries the uri it was
+  ``.lsp`` written for 54924 selects 2 there: the file carries the uri it was
   written from and ``findNode`` matches ``getPath()`` plus the occurrence, which
   is the manual's "apply this selection to another database";
-* 55799's ``hard_x_rays`` holds occurrence 0, 5687 signals and 38 leaves named
-  ``hard_x_rays.channel[<n>].radiance.data``; selecting channel 0 and plotting
-  gives one ``QVizImagePlot``, ``Image1``, ``isDrawing()`` True;
+* 55799's ``hard_x_rays`` holds occurrence 0, 314 signals after the pruning of
+  chantier 6.9 (5687 before), with its ``hard_x_rays.channel[<n>].radiance.data``
+  leaves; selecting channel 0 and plotting gives one ``QVizImagePlot``,
+  ``Image1``, ``isDrawing()`` True;
 * removing the second view leaves 1 frame and 1 view.
 
 The figures keep the keys the api handed out in the order the steps run, so the
@@ -87,17 +89,21 @@ from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI,
 IDS_NAME = 'equilibrium'
 CURVES = ('equilibrium.time',
           'equilibrium.time_slice[0].global_quantities.ip')
-# Two axes to draw, so the command sends it to a picture frame -- and on this
-# shot that frame finds nothing to picture.
-UNPICTURED = 'equilibrium.time_slice[0].coordinate_system.r'
+# The journey used to select a third quantity -- `coordinate_system.r`, two
+# axes to draw, an empty leaf on this shot -- to exercise the picture branch's
+# "no values in the image" drop. The pruning of chantier 6.9 removed it from
+# the tree (the case holds nothing for that family, and no filled two-axis leaf
+# exists here), so the journey selects the two filled curves and the picture
+# branch is exercised on 55799's hard_x_rays instead.
 PICTURE_LEAF = 'hard_x_rays.channel[0].radiance.data'
 PICTURE_PATH = 'hard_x_rays/channel(0)/radiance/data'
 
 ROOTS = 69
 EQUILIBRIUM_OCCURRENCES = [0, 1, 2, 3]
-EQUILIBRIUM_LEAVES = 3368
+#: The pruned counts of chantier 6.9 (the default; 3368 and 5687 before it).
+EQUILIBRIUM_LEAVES = 489
 PICTURE_IDS = 'hard_x_rays'
-RADIANCE_SIGNALS = 5687
+RADIANCE_SIGNALS = 314
 
 pytestmark = [pytest.mark.case, pytest.mark.ui, pytest.mark.dd]
 
@@ -211,7 +217,7 @@ def test_loading_an_occurrence_gives_the_shadow_tree_its_leaves(journey):
     assert view.loadsInProgress == set()
     assert view.dataSource.runningParsers == set()
     assert len(view.signalsList) == EQUILIBRIUM_LEAVES
-    for name in CURVES + (UNPICTURED,):
+    for name in CURVES:
         journey.leaf(view, name)
 
 
@@ -219,18 +225,17 @@ def test_loading_an_occurrence_gives_the_shadow_tree_its_leaves(journey):
 # Selecting, saving, drawing
 # --------------------------------------------------------------------------
 
-def test_selecting_three_quantities_records_three(journey):
+def test_selecting_two_quantities_records_two(journey):
     view = journey.api.DTVlist[0]
 
-    journey.select(view, *(CURVES + (UNPICTURED,)))
+    journey.select(view, *CURVES)
 
-    assert len(view.selectedSignalsDict) == 3
+    assert len(view.selectedSignalsDict) == 2
     assert journey.pathsInSelection(view) == [
         'equilibrium/time',
-        'equilibrium/time_slice(0)/coordinate_system/r',
         'equilibrium/time_slice(0)/global_quantities/ip']
     assert [entry['index'] for entry in view.selectedSignalsDict.values()] \
-        == [0, 1, 2]
+        == [0, 1]
 
 
 def test_saving_the_selection_writes_the_file_the_manual_describes(journey):
@@ -241,41 +246,38 @@ def test_saving_the_selection_writes_the_file_the_manual_describes(journey):
     assert path == str(journey.home / '.imasviz' / 'journey.lsp')
     configuration = QVizConfigurationFile.read(path)
     assert configuration.kind == SELECTION
-    # Written in the order the three were clicked, not sorted: the file is a
+    # Written in the order the two were clicked, not sorted: the file is a
     # recording of the gesture.
     assert [q.path for q in configuration.quantities] == [
         'equilibrium/time',
-        'equilibrium/time_slice(0)/global_quantities/ip',
-        'equilibrium/time_slice(0)/coordinate_system/r']
+        'equilibrium/time_slice(0)/global_quantities/ip']
     assert sorted(q.path for q in configuration.quantities) \
         == journey.pathsInSelection(view)
     assert {q.occurrence for q in configuration.quantities} == {0}
     assert {q.uri for q in configuration.quantities} == {CASE_URI}
 
 
-def test_plotting_the_selection_draws_one_curve_figure(journey, caplog):
+def test_plotting_the_selection_draws_one_curve_figure(journey):
     view = journey.api.DTVlist[0]
     before = set(journey.api.figureframes)
 
     frames = QVizPlotAsSlices(dataTreeView=view).execute()
 
-    # The two scalars over time share one figure; the two-axis leaf gets a
-    # picture frame of its own, which this shot leaves empty, so it is dropped
-    # and named in the log of its view rather than left on screen as a blank.
+    # The two scalars over time share one figure. The pruning of chantier 6.9
+    # took away the two-axis leaf that used to get a picture frame of its own
+    # and be dropped as empty, so no picture frame is built and dropped here.
     assert len(frames) == 1
     assert type(frames[0]) is QVizCurvePlot
     assert frames[0].isDrawing() is True
     assert journey.newFigures(before) == ['Plot1']
     assert QVizPlotAsSlices.IMAGE_FIGURE_TYPE not in journey.api.figureframes
-    assert 'no values in the image' in caplog.text
 
     stored = journey.api.figToNodes['Plot1']
     assert sorted(node.getPath() for _, node in stored.values()) \
         == ['equilibrium/time', 'equilibrium/time_slice(0)/global_quantities/ip']
 
 
-def test_the_same_selection_plotted_as_a_table_refuses_the_two_axis_leaf(journey,
-                                                                         caplog):
+def test_the_same_selection_plotted_as_a_table_draws_both(journey):
     view = journey.api.DTVlist[0]
     before = set(journey.api.figureframes)
 
@@ -283,7 +285,9 @@ def test_the_same_selection_plotted_as_a_table_refuses_the_two_axis_leaf(journey
 
     assert type(frame) is QVizTablePlot
     assert journey.newFigures(before) == ['TablePlotView:1']
-    assert 'coordinate_system.r' in caplog.text
+    # One panel per quantity: the pruning of chantier 6.9 took away the
+    # two-axis leaf the table used to refuse by name.
+    assert frame.panelCount() == 2
 
 
 def test_unselecting_empties_the_view(journey):
@@ -291,7 +295,7 @@ def test_unselecting_empties_the_view(journey):
 
     dropped = QVizSelectNodes(view).unselectAll()
 
-    assert dropped == 3
+    assert dropped == 2
     assert view.selectedSignalsDict == {}
 
 
@@ -318,7 +322,7 @@ def test_the_selection_saved_from_one_shot_lands_in_another(journey, otherShot):
 
     # The file names the uri it was written from; the replay matches the paths
     # the target tree spells, which is how one shot's selection becomes another's.
-    assert selected == 3
+    assert selected == 2
     assert journey.pathsInSelection(otherShot) == sorted(saved)
     # Applying a configuration loads the IDS it names when the view lacks it.
     assert otherShot.loadedOccurrences(IDS_NAME) == [0]

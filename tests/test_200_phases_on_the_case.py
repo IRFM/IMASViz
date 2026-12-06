@@ -41,6 +41,7 @@ import pyqtgraph as pg
 import pytest
 
 from imasviz.VizAgent.core import EVENT_MARKER_CAP
+from imasviz.VizUtils import QVizPreferences
 from mcp_server.core import McpGuiCore
 
 from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI,
@@ -111,6 +112,14 @@ def core(qapp, tmp_path_factory):
     patch = pytest.MonkeyPatch()
     patch.setenv('HOME', str(home))
     session = McpGuiCore()
+    # The skeleton tree (Show_empty_nodes 1): the summary leaf this surface
+    # is refused on holds the leaf but not its values, and the pruning that
+    # is the default since 6.9 takes such leaves out of the tree -- the empty
+    # read below would then never be reached, the node not being there to
+    # address. The skeleton keeps every leaf the dictionary declares, which
+    # is the tree this file was written against.
+    previous = QVizPreferences.Show_empty_nodes
+    QVizPreferences.Show_empty_nodes = 1
     session.open_case(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
     session.open_case(RANK3_CASE_URI,
                       RANK3_CASE_DATA_DICTIONARY_VERSION)
@@ -122,6 +131,7 @@ def core(qapp, tmp_path_factory):
     try:
         yield session
     finally:
+        QVizPreferences.Show_empty_nodes = previous
         for key in list(getattr(session.api, 'figureframes', []) or {}):
             try:
                 session.close_window(key)

@@ -436,3 +436,381 @@ produit réellement (depuis les transcripts du gateway), puis mesurer *sur ce
 corpus* quels mots manquent. Un chiffre sans corpus n'est pas exploitable. Et
 avant, réparer `test_176`, qui est rouge sur les caps de notes que ce chantier
 voudrait consommer : les paramètres de corrélation dépassent le cap de 25 mots.
+
+### 6.6 « Le recensement des refus » — clos, le corpus existe et est épinglé
+
+**Statut :** clos, 2026-12-05. Trois fichiers de test ajoutés —
+`tests/support/refusalCensus.py` (le classifieur),
+`tests/fixtures/refusal_census_2026_11.json` (le corpus épinglé) et
+`tests/test_208_refusal_census.py` (le recensement et ses boutes) — et **aucun
+changement runtime**. C'est la suite directe de la « portée honnête » que §6.4
+nommait : rendre le recensement reproductible avant tout changement de texte.
+
+**Le corpus existe — la prémisse de §6.4 était fausse.** §6.4 avait clos sur
+« aucun corpus de refus sur disque ». Il y en a un : les **262 sessions viz_web
+de novembre 2026** (`~/.imasviz/web/shots/NNN_<date>/`), chacune avec son
+`transcript.txt` portant tous les refus que la boucle a émis — les refus de
+geste (`← geste: REFUSAL — raison`, le membre auquel l'appel s'est résolu) et
+les refus de boucle ou de garde (`REFUSAL: raison`, sans geste). §6.6 les parse,
+les classe, les sanitise — l'URI du cas et les chemins AFS, y compris la forme
+malformée sans le slash initial que le modèle réécrit, deviennent `<uri>` ; les
+chemins IMAS, les clés de figure, les noms d'axes et de paramètres, qui sont le
+vocabulaire même du recensement, restent — et les épingle dans
+`tests/fixtures/refusal_census_2026_11.json`. Le classifieur est du pur Python
+(regex et collections, ni imasviz ni Qt), et `test_208` refuse qu'un refus du
+corpus tombe en `other` : chaque forme que le modèle a réellement produite en
+novembre 2026 est nommée. La condition que §6.4 posait (« réparer `test_176` »)
+est déjà satisfaite — `3232551d` l'a réparée.
+
+**Le recensement, mesuré sur les 262 sessions** — 98 refus : 64 de geste, 34 de
+garde. Par geste :
+
+| geste | refus |
+| --- | --- |
+| `plot_one` | **35** |
+| *(garde/loop)* | 34 |
+| `open_case` | 8 |
+| `focus_window` | 8 |
+| `list_quantities` | 4 |
+| `show_window` | 4 |
+| `describe_node` | 2 |
+| `load_ids` | 2 |
+| `plot_slice` | 1 |
+
+Par catégorie :
+
+| catégorie | refus |
+| --- | --- |
+| `unfounded-list` | **33** |
+| `no-slider-for-index` | 11 |
+| `wrong-figure-key` | 11 |
+| `not-a-leaf` | 10 |
+| `case-not-found` | 8 |
+| `indices-misuse` | 6 |
+| `contradictory-parameters` | 6 |
+| `no-tree` | 4 |
+| `not-open` | 3 |
+| `wrong-axis` | 3 |
+| `max-tokens`, `invented-parameter`, `nothing-to-plot` | 1 chacun |
+
+**La table croisée geste × catégorie dit plus que les deux totaux.**
+
+* **`plot_one` porte 35 refus sur 64 (55 % des refus de geste)**, et toutes les
+  catégories où il tombe sont des erreurs d'adressage : `no-slider-for-index`
+  11 (la figure n'a pas de curseur pour l'index demandé), `not-a-leaf` 7 (un
+  chemin inventé), `indices-misuse` 6 (un membre de famille mis dans `indices`
+  au lieu de son chemin), `contradictory-parameters` 6 (`along_time`/`along`/
+  `indices` demandés avec `time`), `wrong-axis` 3, plus `invented-parameter` 1
+  et `nothing-to-plot` 1.
+* **Les 34 refus de garde sont presque tous `unfounded-list` (33)** : le modèle
+  récitait une liste de noms sans avoir appelé d'outil. Le garde fait son
+  travail — il attrape la fabrication — mais c'est la plus grande catégorie du
+  recensement.
+* **`open_case` : 8 refus, tous `case-not-found`**, et la forme récurrente est
+  l'URI mal formée, le slash initial manquant.
+* **`wrong-figure-key` : 11** (7 `focus_window` + 4 `show_window`) ;
+  **`not-a-leaf` : 10** (7 `plot_one` + 2 `describe_node` + 1 `plot_slice`).
+
+**La lecture d'ensemble.** Le mécanisme de refus fonctionne (§6.4 a clos le
+texte) : il attrape chaque erreur et la nomme. Le recensement ne dit pas qu'il
+faut changer le texte — il dit **où** le modèle se trompe. Et les deux plus
+grands amas pointent vers la même cause : `plot_one` (55 % des refus de geste,
+des erreurs d'adressage) et `unfounded-list` (97 % des gardes, des listes
+récitées de mémoire). Le modèle se trompe quand il adresse **de mémoire** au
+lieu que depuis une liste ancrée. C'est ce que visera le prochain chantier —
+pas un mot de plus dans une description, mais une liste ancrée de plus rendue au
+modèle. Le recensement est la mesure, pas la réparation : il rend reproductible
+ce que §6.4 appelait « un chiffre sans corpus n'est pas exploitable », et le
+corpus est maintenant épinglé, donc mesurable hors du home d'un utilisateur et
+hors du réseau.
+
+**Candidats de la même passe.** La passe d'analyse de décembre 2026 — après la
+clôture de §6.4 — a nommé trois candidats, §6.5, §6.6 et §6.7. §6.6 est la
+section ci-dessus ; §6.5 est clos depuis le 2026-12-06 (bullet ci-dessous) ;
+§6.7 est clos depuis le 2026-12-06 (section ci-dessous).
+
+* **§6.5 — `open_case` devrait rendre la liste ancrée. CLOSÉ (2026-12-06).**
+  `open_case` répondait `ids: sorted(view.IDSRoots)`, les racines *déclarées*
+  (vides comprises), alors que `list_case_idss` (action `filled`) donne la
+  liste ancrée via `QVizCaseOccurrences` : un tracé simple coûtait donc deux
+  aller-retours avant le chargement, et la liste déclarée était précisément
+  celle autour de laquelle le modèle invente — le candidat que ce recensement
+  vise le plus directement (`unfounded-list` 33, plus les erreurs d'adressage
+  de `plot_one`). **Fait** : `open_case` répond maintenant la liste ancrée —
+  les IDS que le cas tient, lus via le même `QVizCaseOccurrences`
+  (→ `DBEntry.list_all_occurrences`), les racines déclarées vides étant
+  laissées dehors. Le champ `ids` gardait sa forme (liste de noms) : drop-in,
+  aucun schéma ni prose à changer, la déclaration restant `list_idss`.
+  **Vérifié** : `test_100` ancre que `ids` est la liste ancrée *et*
+  strictement plus courte que la déclaration ; `test_101` over-the-wire et les
+  gardes `test_174`–`178` passent.
+* **§6.7 — audit de latence des outils. CLOSÉ (2026-12-06).** Section
+  ci-dessous : la sonde a mesuré les dix gestes d'un tour sur le cas de
+  référence, dans les deux monnaies (mur et queue), et `test_209` épingle
+  l'instantané.
+
+### 6.7 Le coût des outils — mesuré, aucune modification de code
+
+**Statut :** clos par la mesure, 2026-12-06. Aucune modification de code.
+
+**Méthode.** La sonde `tests/support/toolLatency.py` enchaîne les dix gestes
+d'un tour sur le cas de référence ouvert une fois (WEST 54924 run 0, dd
+3.35.0) et mesure, pour chacun, les deux monnaies qu'un outil lent dépense :
+le **mur** de l'appel côté session, et les **octets** de sa réponse (JSON) —
+ce qui atterrit dans le tour suivant. Les taux de conversion sont ceux de
+§6.3 : 16 Ki → 7 078 tokens → +1,85 s sur préfixe chaud (≈ 2,3 octets/token,
+≈ 3 826 tok/s). L'instantané est épinglé (`tests/fixtures/tool_latency_2026_12.json`,
+pris le 2026-12-06, pile notée) et `test_209` l'épingle : les octets sont
+déterministes pour le cas épinglé, les murs sont épinglés par ordre et marge,
+pas par valeur.
+
+| geste | mur | octets | queue pour le modèle |
+| --- | --- | --- | --- |
+| `open_case` | 2,7 s | 555 | ~0,06 s |
+| `list_case_idss` | 0,003 s | 1 236 | ~0,14 s |
+| `list_idss` | 0,003 s | 3 171 | ~0,36 s |
+| `load_ids_first` | 0,6 s | 65 | — |
+| `search_nodes` | 0,007 s | 67 770 | plafonné à 16 Ki ≈ +1,85 s |
+| `list_quantities` | 0,05 s | 11 127 | ~1,26 s |
+| `describe_node` | 0,003 s | 235 | — |
+| `describe_ids` | 0,003 s | 214 | — |
+| `plot_one` | 2,6 s | 123 | — |
+| `load_ids_all` | 22,5 s | 67 | — |
+
+La colonne « queue » est `min(octets, 16 Ki)` convertie aux taux de §6.3 : la
+boucle (`agent.py:_boundedList`) n'ajoute au tour suivant que 16 Ki − 512
+caractères d'enveloppe, au-delà elle répond la tête et une note de coupe.
+
+**Ce que la mesure montre.**
+
+* **Le mur se concentre sur `load_ids_all`** : 22,5 s — plus de huit fois le
+  geste suivant (`open_case` 2,7 s, `plot_one` 2,6 s) ; tout le reste est sous
+  0,6 s. Le tour qui charge « all » paie le walk des 164 792 signaux (la
+  construction d'arbre seule vaut 17,4 s dans le log de la sonde) — le même
+  walk que `test_46` épingle à 26 s.
+* **La queue se concentre sur deux producteurs** : `search_nodes` produit
+  67,8 Ko bruts — sa limite par défaut de 200 correspondances est atteinte, et
+  le plafond de 16 Ki de la boucle lie (le modèle lit la tête plus la note de
+  coupe qui lui dit de resserrer la question) ; `list_quantities` produit
+  11,1 Ko, sous le plafond, ajouté entier (~1,3 s par tour). Tout le reste est
+  à 3,2 Ko ou moins — sous 0,4 s.
+* **Le plafond de R1 fait son travail et c'est lui qui lie pour la recherche** :
+  la production brute vaut quatre fois le plafond ; le modèle ne voit de toute
+  façon jamais les 200 correspondances. Une limite par défaut plus basse ne
+  changerait rien à ce que le modèle voit — la tête et la note sont les mêmes.
+* **L'écart de §6.5 se lit dans la queue** : la liste déclarée pèse 3 171 o
+  contre 1 236 o pour l'ancrée — 2,6× moins cher, et c'est maintenant l'ancrée
+  que `open_case` rend.
+
+**Leviers désignés, non engagés.** (i) Le mur de `load_ids_all` — le seul geste
+qui coûte plus de 2 s côté session ; candidats : chargement asynchrone, ou un
+walk plus étroit. (ii) La queue de `list_quantities` — 11 Ko par appel ;
+candidat : un résumé par groupe, les chemins à la demande. (iii) Rien à faire
+sur le préfixe (§6.3) ni sur les refus (§6.5/§6.6 — c'est de l'ancrage, clos).
+Chaque levier est un chantier à part ; l'audit n'engage aucun.
+
+### 6.8 Le mur du load « all », mesuré — aucune modification de code
+
+**Statut :** clos par la mesure, 2026-12-06. Aucune modification de code.
+Levant désigné par §6.7, ouvert sur feu vert explicite.
+
+**Méthode.** La sonde `tests/support/loadAllProfiler.py` passe le geste
+`load_ids_all` — offert `manage_idss(action="load", slices="all")` — du cas de
+référence trois façons :
+un run **brut** (le mur, rien instrumenté) ; le même geste sur une vue fraîche
+sous `cProfile` (le walk court sur le thread appelant — `asynch=False` atteint
+`QVizIDSViewParser.run()` directement ; le mur de ce run porte la surcharge du
+profileur, **les parts sont le livrable**) ; puis les **comptes** de ce que
+l'arbre tient après chargement — nœuds par groupe, remplis contre vides, et le
+recoupement du backend lui-même via `DBEntry.list_filled_paths`. L'instantané
+est épinglé (`tests/fixtures/load_all_profile_2026_12.json`, pris le
+2026-12-06) et `test_210` l'épingle : les comptes sont déterministes pour le
+cas épinglé et épinglés exactement ; les murs et les parts sont épinglés par
+ordre, ratio et marge, pas par valeur.
+
+**Ce que la mesure montre** (run brut : **22,5 s** pour **164 792** signaux —
+les 22,5 s de §6.7 et les 26 s de `test_46` confirmés ; run profilé : 51,9 s,
+parts en %) :
+
+* **La construction d'arbre possède le walk.** `updateView` — la passe qui
+  pose l'ombre sur la vue Qt — vaut **86 %** du temps profilé en cumulé ; le
+  passage de lecture IMAS (`loadIDS` → `walkIDS` → `buildLeaf`) en vaut 14. Le
+  mur n'est pas la lecture du cas, c'est ce qu'IMASViz fait de ce qu'il a lu.
+* **Dedans, la machinerie Python/Qt par nœud.** Premier temps propre :
+  `buildNamedDataElement` (11 %, 350 450 appels), puis `QVizTreeNode.__init__`
+  (8 %, 895 074 appels), `createAttributes` (4 %), `is0D`/`is1D`/`isIDSRoot`
+  (~9 % ensemble). `getDataType` est appelé **24,7 millions de fois** pour un
+  seul chargement ; `dict.get` 37,2 millions ; le `get` d'ElementTree 22,6
+  millions.
+* **La lecture qui règle la couleur de la feuille est le premier coût cumulé
+  dedans.** `updateStyle` : **40 %** du temps profilé en cumulé — son temps
+  propre n'est que 5 %, le temps est dans ses appelées (`resolveIDSPath`,
+  `read_data` d'IMAS, `get_child`).
+* **Et l'arbre est surtout vide.** Sur 164 792 nœuds construits : **23 549
+  remplis (14 %), 141 243 vides (86 %)**. Le groupe `constraints` seul vaut
+  **133 770 nœuds — 81 % de l'arbre** — pour 18 669 remplis ;
+  `coordinate_system` vaut 3 969 nœuds pour **0** rempli. Le backend, lui,
+  répond **133 chemins de structure remplis** en 0,031 s
+  (`list_filled_paths`) — un chemin pour une famille d'éléments de slices, un
+  compte différent de celui des nœuds.
+
+**Leviers désignés, non engagés.** La mesure désigne trois candidats, chacun
+un chantier à part : (i) ne pas construire — ou différer — les nœuds vides dans
+le walk « all » : le plus gros levier sur le papier (86 % des nœuds), mais il
+change ce que l'arbre affiche (les feuilles vides sont aujourd'hui affichées
+grisées) — à peser avec l'utilisateur avant tout ; (ii) la machinerie par nœud
+(`getDataType` à 24,7 M d'appels, `updateStyle` à 40 % du cumulé) ; (iii) le
+chargement asynchrone du geste (le mur reste, la session ne bloque plus —
+l'option (b) de §6.7, non touchée). Aucune n'est engagée : l'audit désigne, le
+chantier décide.
+
+### 6.9 Les nœuds vides — mesuré, puis élagage implémenté
+
+**Statut :** clos — mesure 2026-12-06, implémentation 2026-12-06 (portée
+tranchée par l'utilisateur : « Tous les chargements »). Levant (i) de §6.8
+(« ne pas construire les nœuds vides »), ouvert sur feu vert explicite : la
+mesure d'abord (ci-dessous), puis l'implémentation — élagage par défaut,
+ossature en préférence utilisateur — sur cette mesure.
+
+**La question que §6.8 laissait ouverte.** §6.8 a mesuré que `load_ids_all`
+construit **164 792** nœuds dont **141 243 vides (86 %)**, et que le backend
+répond **133 chemins de structure remplis** en 0,031 s (`list_filled_paths`).
+Mais cet oracle répond à la granularité **famille** — un chemin nomme une
+famille d'éléments de slices, tableaux de structures écrits sans indice —
+tandis que l'arbre est construit **feuille par feuille, élément par élément**.
+L'élagage à la source sur l'ensemble rempli ne retire donc pas les 141 243
+nœuds vides : il retire les familles *vides* et garde les familles remplies
+entières, éléments vides compris. La question : combien du vide
+l'élagage granularité-famille retire-t-il vraiment, et perd-il des données
+remplies ?
+
+**Méthode.** La sonde `tests/support/emptyNodesProfiler.py` simule cet
+élagage sur le cas de référence : pour chaque feuille de `signalsList`, elle
+calcule la clé famille avec la normalisation propre de l'arbre
+(`QVizDataTreeViewBuilder._tensorKeyOf`, celle que le filtre « tensors » livré
+utilise), et recoupe le drapeau rempli de l'arbre lui-même
+(`hasAvailableData`, réglé par la lecture) contre l'ensemble rempli du backend
+(`list_filled_paths`). L'instantané est épinglé
+(`tests/fixtures/empty_nodes_profile_2026_12.json`, pris le 2026-12-06) et
+`test_211` l'épingle : les comptes sont déterministes pour le cas épinglé et
+épinglés exactement ; le mur est épinglé par ordre et marge. La suite ne
+re-joue pas la sonde.
+
+**Ce que la mesure montre** (run brut : **22,6 s** pour **164 792** nœuds — les
+22,5 s de §6.8 confirmés) :
+
+* **L'oracle est propre.** Sur 164 792 feuilles, **zéro** est remplie dans
+  l'arbre alors que sa famille n'est pas nommée par le backend
+  (`filled_family_empty = 0`) : élaguer sur `list_filled_paths` ne perd
+  **aucune** donnée remplie. C'est le fait qui rend le levier sûr.
+* **Le gain est réel et proche du plafond papier.** **23 817** nœuds survivent
+  à l'élagage granularité-famille (**14,45 %**), **140 975** sont élagués
+  (**85,5 %**) — proche des 86 % que valent les nœuds vides, car sur les
+  141 243 vides, seulement **268** (0,19 %) sont sous une famille *remplie* :
+  la part que la granularité famille ne rattrape pas sans lire chaque élément.
+* **Où ça paie.** `constraints` — 81 % de l'arbre — passe de **133 770** nœuds
+  à **18 669** survivants ; `coordinate_system` (3 969 nœuds, 0 rempli) et
+  `boundary_secondary_separatrix` (784, 0 rempli) passent à **0**.
+* **Le mur projeté** (projection, pas mesure) : la passe de lecture reste fixe
+  (un chargement élagué walk quand même le dictionnaire) et la passe de
+  construction scale avec la part survivante — **5,97 s** contre 22,59 s, soit
+  ≈3,8×. Le mur réel après élagage se mesurera à l'implémentation.
+
+**Levant désigné, non engagé.** La mesure confirme le levier (i) :
+l'élagage granularité-famille retire 85,5 % des nœuds sans perdre de donnée
+remplie. L'implémentation — élagage par défaut + préférence
+`Show_empty_ids_nodes` pour l'ossature — est un chantier à part, sur cette
+mesure, avec les effets de bord que le plan a listés : la réponse de
+`load_ids` passerait de 164 792 au compte rempli, les épingles `test_46` et
+`test_206` se mettraient à jour, et les nœuds vides deviendraient inadressables.
+L'audit désigne, le chantier décide.
+
+**Implémentation — closée 2026-12-06, portée « Tous les chargements ».**
+La préférence s'appelle `Show_empty_nodes` (le nom que la mesure proposait,
+`Show_empty_ids_nodes`, n'a pas été retenu) : 0 par défaut — élagage —, 1 pour
+l'ossature, lu comme les vingt-quatre autres lignes du fichier
+`$HOME/.imasviz/preferences`. La seam est une passe préalable sur l'arbre
+d'ombre, `QVizDataTreeViewBuilder.prepareEmptyNodes`, appelée par
+`QVizDataTreeView.update_view` avant que la vue ne construise un seul nœud :
+
+* **la clé famille** passe par `_familyKey`, la normalisation que le filtre
+  « tensors » (`_tensorKeyOf`) lit déjà — racine IDS ôtée, indices `[i]`/`(N)`
+  ôtés —, si bien que l'élagage et le filtre filtrent la feuille de la même
+  façon et ne peuvent pas dériver ;
+* **l'oracle** est `DBEntry.list_filled_paths(idsName, occurrence)` : une
+  feuille dont la clé famille n'y est pas n'est pas construite. Un oracle qui
+  ne peut pas être interrogé — occurrence que le cas ne tient pas, source non
+  IMAS — n'a pas d'avis : l'arbre suit le dictionnaire seul, exactement
+  avant cette politique ;
+* **l'élagage** remonte l'arbre niveau par niveau : la feuille vide part, le
+  dossier sans enfant part, et un tableau de structures dont tous les
+  éléments sont vides ne laisse aucun nœud à la vue ;
+* **l'ossature** (préférence 1) construit tous les nœuds mais saute la lecture
+  des familles vides (`_skipReadFor` dans `build_nodes`) : les feuilles vides
+  restent plaines, sans la lecture qui ne répondrait que « vide » ;
+* **la réponse de `load_ids`** nomme le compte survivant, et l'élagage porte
+  sur **tous** les chargements — premier slice, un sur dix, tous les slices.
+
+Mesuré sur le cas de référence (WEST 54924 run 0, dictionnaire 3.35.0) :
+`equilibrium` premier slice **3 368 → 489**, un sur dix **16 820 → 2 433**,
+tous les slices **164 792 → 23 817** (les 23 817 survivants de la mesure
+ci-dessus), premier + un sur dix **20 188 → 2 922** ; `magnetics` premier
+slice **6 058 → 1 241** ; `pulse_schedule` **264 → 0** (264 feuilles, aucune
+remplie — l'élagage à zéro est le compte juste). Les tensors (48) et les
+racines (69) ne bougent pas. Sur WEST 55799, `hard_x_rays` **5 687 → 314**.
+
+Les effets de bord que la portée annonçait, tous mesurés et épinglés :
+
+* `test_45` (le voyage) : la feuille à deux axes `coordinate_system.r` est
+  élaguée — plus aucune feuille à deux axes ne survit sur 54924 —, le voyage
+  passe de trois quantités à deux, et la branche « pas de valeurs dans
+  l'image » d'une fenêtre image est exercée sur `hard_x_rays` de 55799 ;
+* `test_84` (ce qu'un IDS offre) : `equilibrium` passe de 10 groupes à 8, de
+  191 quantités à 106, de 536 champs d'erreur à 4 ; `magnetics` ne garde qu'une
+  quantité par groupe ;
+* `test_204` (le `filled` d'un hit) : le contrat change — les **12** feuilles
+  vides qui survivent à l'élagage (`strike_point` et `active_limiter_point`,
+  r/z sous `boundary` et `boundary_separatrix`) sont des courbes que `plot_one`
+  dessine vides (`drawing: true`) : « filled : false » n'implique plus « le
+  tracé refuse » ;
+* `test_56` (les chemins de nœuds) : les chemins élagués
+  (`flux_loop(0)/flux/time`, `flux_loop(0)/indices_differential`) sont
+  remplacés par `flux_loop(0)/flux/data`, et le refus d'une coordonnée écrite
+  en plage (`1...2`) est épinglé sur le marcheur lui-même ;
+* `test_185` / `test_187` (les refus de feuille vide) : leurs fixtures
+  chargent l'arbre d'ossature (`Show_empty_nodes` 1) — l'élagage retire les
+  feuilles vides de `profiles_1d` sur lesquelles ces refus sont épinglés ;
+* `test_165` : l'épingle `hard_x_rays` passe de 5 687 à 313 ;
+* `test_196` (WEST 65782 — le refus nommé d'une lecture adressée de feuille
+  vide) et `test_200` (les phases physiques — la lecture vide du `summary` de
+  55799) : la feuille sur laquelle chaque refus est épinglé
+  (`soft_x_rays.channel[0].brightness.data`, `summary.global_quantities.ip.value`)
+  est exactement la feuille vide que l'élagage retire — les deux fixtures
+  chargent l'arbre d'ossature (`Show_empty_nodes` 1) ;
+* `test_59` (une couleur par trace) : la feuille `NO_VALUE`
+  `magnetics/bpol_probe(0)/voltage/data` — déclarée par le dictionnaire, le cas
+  n'en tient aucune valeur — est élaguée, et le dictionnaire `nodes` de la
+  fixture lève un `KeyError` ; la fixture `session` charge l'ossature ;
+* `test_51` / `test_85` (le panneau Profiles, bout en bout) : les formes que ces
+  fichiers épinglent ont disparu de l'arbre élagué — `equilibrium` occurrence 2
+  répond 2 onglets et 5 quantités (son groupe `constraints` de 111 quantités
+  s'élagage tout entier), la page `wall` de 22 quantités vides en répond 0,
+  l'onglet `coordinate_system` (18 quantités left-out) n'existe plus, et
+  `bpol_probe` de `magnetics` passe de 4 le long du temps et 10 le long de son
+  axe à 1/1. Les deux fixtures chargent l'ossature : ces fichiers épinglent
+  comment le panneau dispose un arbre, et l'arbre entier est l'entrée la plus
+  riche ; l'élagage lui-même est épinglé par `test_212`.
+* `test_205` (le tracé nu demande l'occurrence que le schema promet) : la
+  feuille que l'occurrence 2 tient et que l'occurrence 0 ne tient pas est une
+  feuille que le cas déclare sans y tenir aucune valeur — l'élagage la retire,
+  la différence d'aliases des deux occurrences devient vide, et le fichier
+  s'est mis à sauter (`no leaf of occurrence 2 outside .constraints`) là où la
+  baseline HEAD le passait ; la fixture charge l'ossature
+  (`Show_empty_nodes` 1) : la précondition tient comme avant la politique, et
+  le filtre d'occurrence de `plot_one` que le fichier épingle ne dépend pas de
+  l'élagage.
+
+Nouveaux livrables : `tests/test_212_empty_node_pruning_on_a_real_case.py`
+(3 tests — le défaut élagage, l'ossature construit tout, la préférence vaut 0)
+et la rubrique `Show_empty_nodes` du manuel (`user_preferences.rst` : la puce,
+la ligne d'exemple, le compte 24 → 25, et la section mesurée ci-dessus).

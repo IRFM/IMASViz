@@ -15,7 +15,8 @@ open themselves, so what is pinned here is the whole span: the menu when nothing
 is open, the lines it offers once three kinds are drawn, what one line changes on
 screen, and what a deletion leaves in the two registries the menu is built from.
 Measured on the reference case (``west`` 54924, ``equilibrium`` occurrence 0,
-**3 368** signals), the commands handed out ``Plot1``, ``TablePlotView:1``
+**489** signals -- the pruned count of chantier 6.9, the default), the commands
+handed out ``Plot1``, ``TablePlotView:1``
 and ``StackedPlotView:1``, and with no figure open the *Windows* menu came back
 disabled with **0** line.
 
@@ -77,7 +78,9 @@ from support import ownership
 
 IDS_NAME = 'equilibrium'
 OCCURRENCE = 0
-SIGNALS = 3368
+# Pruned count (chantier 6.9, the default): the dictionary declares 3368 for
+# one slice; the tree keeps only the leaves whose family the case holds data at.
+SIGNALS = 489
 IP = 'equilibrium.time_slice[0].global_quantities.ip'
 TIME = 'equilibrium.time'
 ROOT_WINDOW = 'IMASViz root window'

@@ -1,0 +1,457 @@
+{
+  "measured": "2026-12-06",
+  "case": {
+    "uri": "imas:hdf5?path=/afs/eufus.eu/g2itmdev/user/g2lfleur/public/imasdb/west/3/54924/0",
+    "dd_version": "3.35.0"
+  },
+  "stack": {
+    "python": "3.11.5",
+    "numpy": "1.26.2",
+    "PySide6": "6.6.2",
+    "pyqtgraph": "0.13.7",
+    "imas": "2.3.0"
+  },
+  "gesture": "manage_idss(action=\"load\", ids_name=\"equilibrium\", occurrence=0, slices=\"all\")",
+  "plain_run": {
+    "wall_s": 22.521,
+    "signals": 164792,
+    "note": "a fresh case: open_case then the all load, nothing instrumented. \u00a76.7 pinned 22.5 s for the same gesture after a first load; test_46 pins 26 s of walking."
+  },
+  "profiled_run": {
+    "wall_s": 51.9,
+    "profiled_total_s": 51.898,
+    "note": "cProfile around the gesture on a fresh view; the wall carries the profiler overhead -- read the shares, not the seconds.",
+    "top_by_tottime": [
+      {
+        "function": "buildNamedDataElement",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeViewBuilder.py",
+        "lineno": 246,
+        "ncalls": 350450,
+        "tottime_s": 5.7482,
+        "cumtime_s": 9.8848,
+        "share_of_profiled": 0.1108
+      },
+      {
+        "function": "__init__",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 98,
+        "ncalls": 895074,
+        "tottime_s": 4.2133,
+        "cumtime_s": 6.8661,
+        "share_of_profiled": 0.0812
+      },
+      {
+        "function": "read_data",
+        "file": "/gw/swimas/software/IMAS-Python/2.3.0-intel-2023b/lib/python3.11/site-packages/imas/backends/imas_core/al_context.py",
+        "lineno": 147,
+        "ncalls": 171281,
+        "tottime_s": 3.6749,
+        "cumtime_s": 3.6749,
+        "share_of_profiled": 0.0708
+      },
+      {
+        "function": "getDataType",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 440,
+        "ncalls": 24745670,
+        "tottime_s": 3.6707,
+        "cumtime_s": 4.688,
+        "share_of_profiled": 0.0707
+      },
+      {
+        "function": "<method 'emit' of 'PySide6.QtCore.SignalInstance' objects>",
+        "file": "~",
+        "lineno": 0,
+        "ncalls": 2480,
+        "tottime_s": 2.9532,
+        "cumtime_s": 2.9532,
+        "share_of_profiled": 0.0569
+      },
+      {
+        "function": "updateStyle",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 623,
+        "ncalls": 1077924,
+        "tottime_s": 2.7303,
+        "cumtime_s": 20.8623,
+        "share_of_profiled": 0.0526
+      },
+      {
+        "function": "createAttributes",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 150,
+        "ncalls": 895074,
+        "tottime_s": 2.2528,
+        "cumtime_s": 2.2528,
+        "share_of_profiled": 0.0434
+      },
+      {
+        "function": "is1D",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 522,
+        "ncalls": 1815938,
+        "tottime_s": 2.0487,
+        "cumtime_s": 4.4958,
+        "share_of_profiled": 0.0395
+      },
+      {
+        "function": "is0D",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 517,
+        "ncalls": 1807113,
+        "tottime_s": 1.7429,
+        "cumtime_s": 3.7632,
+        "share_of_profiled": 0.0336
+      },
+      {
+        "function": "<method 'get' of 'dict' objects>",
+        "file": "~",
+        "lineno": 0,
+        "ncalls": 37150397,
+        "tottime_s": 1.6843,
+        "cumtime_s": 1.6843,
+        "share_of_profiled": 0.0325
+      },
+      {
+        "function": "addQtNodes",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeViewBuilder.py",
+        "lineno": 177,
+        "ncalls": 350450,
+        "tottime_s": 1.6025,
+        "cumtime_s": 3.4286,
+        "share_of_profiled": 0.0309
+      },
+      {
+        "function": "<method 'get' of 'xml.etree.ElementTree.Element' objects>",
+        "file": "~",
+        "lineno": 0,
+        "ncalls": 22621719,
+        "tottime_s": 1.4333,
+        "cumtime_s": 1.4333,
+        "share_of_profiled": 0.0276
+      },
+      {
+        "function": "buildLeaf",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizDataAccess/QVizIDSViewParser.py",
+        "lineno": 382,
+        "ncalls": 171278,
+        "tottime_s": 1.3563,
+        "cumtime_s": 6.7743,
+        "share_of_profiled": 0.0261
+      },
+      {
+        "function": "get_child",
+        "file": "/gw/swimas/software/IMAS-Python/2.3.0-intel-2023b/lib/python3.11/site-packages/imas/backends/imas_core/al_context.py",
+        "lineno": 295,
+        "ncalls": 173638,
+        "tottime_s": 1.1349,
+        "cumtime_s": 5.3047,
+        "share_of_profiled": 0.0219
+      },
+      {
+        "function": "addNewNode",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeViewBuilder.py",
+        "lineno": 36,
+        "ncalls": 350450,
+        "tottime_s": 1.0473,
+        "cumtime_s": 43.9651,
+        "share_of_profiled": 0.0202
+      },
+      {
+        "function": "<method 'setForeground' of 'PySide6.QtWidgets.QTreeWidgetItem' objects>",
+        "file": "~",
+        "lineno": 0,
+        "ncalls": 1709018,
+        "tottime_s": 1.0052,
+        "cumtime_s": 1.0052,
+        "share_of_profiled": 0.0194
+      },
+      {
+        "function": "resolveIDSPath",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 26,
+        "ncalls": 171278,
+        "tottime_s": 0.9874,
+        "cumtime_s": 4.1183,
+        "share_of_profiled": 0.019
+      },
+      {
+        "function": "build_nodes",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeViewBuilder.py",
+        "lineno": 131,
+        "ncalls": 350450,
+        "tottime_s": 0.8746,
+        "cumtime_s": 32.1282,
+        "share_of_profiled": 0.0169
+      },
+      {
+        "function": "isIDSRoot",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 396,
+        "ncalls": 2391721,
+        "tottime_s": 0.6913,
+        "cumtime_s": 0.8946,
+        "share_of_profiled": 0.0133
+      },
+      {
+        "function": "setStyleWhenContainingData",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 569,
+        "ncalls": 1389728,
+        "tottime_s": 0.6308,
+        "cumtime_s": 1.7218,
+        "share_of_profiled": 0.0122
+      }
+    ],
+    "top_by_cumtime": [
+      {
+        "function": "load_ids",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizAgent/core_cases.py",
+        "lineno": 122,
+        "ncalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 51.8981,
+        "share_of_profiled": 0.0
+      },
+      {
+        "function": "execute",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizGUICommands/VizDataLoading/QVizLoadOccurrence.py",
+        "lineno": 68,
+        "ncalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 51.898,
+        "share_of_profiled": 0.0
+      },
+      {
+        "function": "load",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizDataSource/QVizIMASDataSource.py",
+        "lineno": 240,
+        "ncalls": 1,
+        "tottime_s": 0.0697,
+        "cumtime_s": 51.8979,
+        "share_of_profiled": 0.0013
+      },
+      {
+        "function": "run",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizDataAccess/QVizIDSViewParser.py",
+        "lineno": 228,
+        "ncalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 51.8273,
+        "share_of_profiled": 0.0
+      },
+      {
+        "function": "updateView",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeView.py",
+        "lineno": 552,
+        "ncalls": 1,
+        "tottime_s": 0.0014,
+        "cumtime_s": 44.7131,
+        "share_of_profiled": 0.0
+      },
+      {
+        "function": "update_view",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeView.py",
+        "lineno": 564,
+        "ncalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 44.7117,
+        "share_of_profiled": 0.0
+      },
+      {
+        "function": "buildTreeView",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeView.py",
+        "lineno": 583,
+        "ncalls": 1,
+        "tottime_s": 0.0004,
+        "cumtime_s": 44.5539,
+        "share_of_profiled": 0.0
+      },
+      {
+        "function": "addChildren",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeView.py",
+        "lineno": 653,
+        "ncalls": 350450,
+        "tottime_s": 0.5114,
+        "cumtime_s": 44.4764,
+        "share_of_profiled": 0.0099
+      },
+      {
+        "function": "addNewNode",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeViewBuilder.py",
+        "lineno": 36,
+        "ncalls": 350450,
+        "tottime_s": 1.0473,
+        "cumtime_s": 43.9651,
+        "share_of_profiled": 0.0202
+      },
+      {
+        "function": "build_nodes",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeViewBuilder.py",
+        "lineno": 131,
+        "ncalls": 350450,
+        "tottime_s": 0.8746,
+        "cumtime_s": 32.1282,
+        "share_of_profiled": 0.0169
+      },
+      {
+        "function": "updateStyle",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 623,
+        "ncalls": 1077924,
+        "tottime_s": 2.7303,
+        "cumtime_s": 20.8623,
+        "share_of_profiled": 0.0526
+      },
+      {
+        "function": "buildNamedDataElement",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizDataTreeViewBuilder.py",
+        "lineno": 246,
+        "ncalls": 350450,
+        "tottime_s": 5.7482,
+        "cumtime_s": 9.8848,
+        "share_of_profiled": 0.1108
+      },
+      {
+        "function": "loadIDS",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizDataAccess/QVizIDSViewParser.py",
+        "lineno": 282,
+        "ncalls": 1,
+        "tottime_s": 0.0,
+        "cumtime_s": 7.1019,
+        "share_of_profiled": 0.0
+      },
+      {
+        "function": "walkIDS",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizDataAccess/QVizIDSViewParser.py",
+        "lineno": 331,
+        "ncalls": 7895,
+        "tottime_s": 0.1658,
+        "cumtime_s": 7.0969,
+        "share_of_profiled": 0.0032
+      },
+      {
+        "function": "__init__",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 98,
+        "ncalls": 895074,
+        "tottime_s": 4.2133,
+        "cumtime_s": 6.8661,
+        "share_of_profiled": 0.0812
+      },
+      {
+        "function": "buildLeaf",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizDataAccess/QVizIDSViewParser.py",
+        "lineno": 382,
+        "ncalls": 171278,
+        "tottime_s": 1.3563,
+        "cumtime_s": 6.7743,
+        "share_of_profiled": 0.0261
+      },
+      {
+        "function": "<built-in method builtins.getattr>",
+        "file": "~",
+        "lineno": 0,
+        "ncalls": 1363029,
+        "tottime_s": 0.4382,
+        "cumtime_s": 6.0844,
+        "share_of_profiled": 0.0084
+      },
+      {
+        "function": "__getattr__",
+        "file": "/gw/swimas/software/IMAS-Python/2.3.0-intel-2023b/lib/python3.11/site-packages/imas/ids_structure.py",
+        "lineno": 57,
+        "ncalls": 173638,
+        "tottime_s": 0.1712,
+        "cumtime_s": 5.5125,
+        "share_of_profiled": 0.0033
+      },
+      {
+        "function": "get_child",
+        "file": "/gw/swimas/software/IMAS-Python/2.3.0-intel-2023b/lib/python3.11/site-packages/imas/backends/imas_core/al_context.py",
+        "lineno": 295,
+        "ncalls": 173638,
+        "tottime_s": 1.1349,
+        "cumtime_s": 5.3047,
+        "share_of_profiled": 0.0219
+      },
+      {
+        "function": "getDataType",
+        "file": "/afs/eufus.eu/g2itmdev/user/g2lfleur/IMASViz/.qwen/worktrees/improvements_qwen4/imasviz/VizGUI/VizTreeView/QVizTreeNode.py",
+        "lineno": 440,
+        "ncalls": 24745670,
+        "tottime_s": 3.6707,
+        "cumtime_s": 4.688,
+        "share_of_profiled": 0.0707
+      }
+    ]
+  },
+  "tree": {
+    "signals_total": 164792,
+    "filled": 23549,
+    "empty": 141243,
+    "groups": [
+      {
+        "group": "constraints",
+        "nodes": 133770,
+        "filled": 18669
+      },
+      {
+        "group": "profiles_1d",
+        "nodes": 9800,
+        "filled": 2009
+      },
+      {
+        "group": "boundary_separatrix",
+        "nodes": 5733,
+        "filled": 895
+      },
+      {
+        "group": "boundary",
+        "nodes": 5537,
+        "filled": 944
+      },
+      {
+        "group": "global_quantities",
+        "nodes": 5096,
+        "filled": 931
+      },
+      {
+        "group": "coordinate_system",
+        "nodes": 3969,
+        "filled": 0
+      },
+      {
+        "group": "boundary_secondary_separatrix",
+        "nodes": 784,
+        "filled": 0
+      },
+      {
+        "group": "time",
+        "nodes": 50,
+        "filled": 50
+      },
+      {
+        "group": "convergence",
+        "nodes": 49,
+        "filled": 49
+      },
+      {
+        "group": "vacuum_toroidal_field",
+        "nodes": 3,
+        "filled": 1
+      },
+      {
+        "group": "code",
+        "nodes": 1,
+        "filled": 1
+      }
+    ]
+  },
+  "backend": {
+    "method": "DBEntry.list_filled_paths(ids_name, occurrence)",
+    "filled_paths_count": 133,
+    "wall_s": 0.031,
+    "note": "structure paths the backend holds data for -- a different count than the tree nodes: one path stands for a family of slice elements."
+  }
+}

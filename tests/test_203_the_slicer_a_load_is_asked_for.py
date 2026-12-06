@@ -35,8 +35,9 @@ Three things are pinned without a case, and one on the reference case:
 * the two selections are **not the same object**, so "all" cannot pass for
   "first" behind a name that resolves;
 * and on the case, a load asked for "all" keeps more than the one slice a
-  plain load keeps. The exact count belongs to `test_46` (164 792 signals,
-  26 s of walking); what this one asks is that the word reached the slicer.
+  plain load keeps. The exact count belongs to `test_46` (23 817 signals
+  after the pruning of chantier 6.9); what this one asks is that the word
+  reached the slicer.
 """
 
 import pytest
@@ -51,10 +52,11 @@ from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI,
                       case_uri_or_skip)
 
 IDS_NAME = 'equilibrium'
-#: What a plain load of occurrence 0 keeps -- the number `test_100` pins. A
+#: What a plain load of occurrence 0 keeps -- the pruned count of chantier 6.9
+#: (the dictionary declares 3368; the tree keeps only the filled families). A
 #: load asked for "all" has to keep more than this, or the word never reached
 #: the slicer and the load fell back on the slice a plain load keeps.
-ONE_SLICE_SIGNALS = 3368
+ONE_SLICE_SIGNALS = 489
 
 
 # ------------------------------------------------------- the seam, no case
@@ -148,7 +150,7 @@ def test_a_load_asked_for_all_the_slices_keeps_more_than_one(session):
     is raised before `QVizLoadOccurrence` is built, so no window, no tree and
     no log line came with it: the call simply died. What it answers now is a
     view holding every time slice of the occurrence, which is more than the
-    3 368 signals a plain load keeps.
+    489 signals a plain load keeps after the pruning of chantier 6.9.
     """
     answer = session.load_ids(CASE_URI, IDS_NAME, 0, slices=ALL)
 

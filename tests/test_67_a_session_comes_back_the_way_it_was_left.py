@@ -31,7 +31,9 @@ data dictionary 3.35.0), measured while writing this file:
 * the walk of ``equilibrium`` occurrence 0, asked for the first slice only:
   **3368** signals, **0,10 s** and **+7,7 Mo** -- against **3,99 s** and
   **+122,8 Mo** when the same IDS is read whole. The tree is identical either
-  way: 7203 elements, 7030 leaves;
+  way: 7203 elements, 7030 leaves. Both walks were measured before the pruning
+  of chantier 6.9 (the default since); the pruned tree keeps **489** of those
+  leaves;
 * the IDS instances the reopened view holds are the lazy ones, so a session of
   three loaded IDS costs **+3,8 Mo** where reading them whole cost **+246,8 Mo**;
 * an unreachable case costs that case's windows alone: the reason names the file
@@ -71,7 +73,8 @@ CURVES = ('equilibrium.time',
 CURVE_PATHS = ['equilibrium/time',
                'equilibrium/time_slice(0)/global_quantities/ip']
 
-EQUILIBRIUM_SIGNALS = 3368
+# The pruned count of chantier 6.9 (the default; 3368 before it).
+EQUILIBRIUM_SIGNALS = 489
 # How many elements the dynamic array of this occurrence holds, while the walk of
 # a session keeps the one slice its file names.
 EQUILIBRIUM_SLICES = 49
@@ -338,7 +341,9 @@ def aRunWithMagnetics(session):
 
     Measured while writing this file: the walk of `magnetics` occurrence 0 keeps
     **9426** signals and costs **1,03 s**, against **0,55 s** and **3368** signals
-    for `equilibrium`; the tensor figure of one flux loop costs **0,26 s**, one
+    for `equilibrium` -- measured before the empty-node pruning of chantier 6.9
+    (the default since), which keeps 1241 magnetics signals and 489 equilibrium
+    ones; the tensor figure of one flux loop costs **0,26 s**, one
     slider 0,001 s, the bars at a step of 10 **0,002 s** and the band **0,051 s**.
     """
     api = session.freshApi()

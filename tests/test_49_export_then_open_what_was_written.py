@@ -19,9 +19,11 @@ What was measured on the reference case (``west`` 54924 run 0, data dictionary
 3.35.0) before a line of this file was written. A view whose case is opened but
 whose occurrences are not loaded holds ``data_entries == {}``, and the command
 refuses with "no IDS is open". Loading ``pulse_schedule`` occurrence 0 puts one
-key in the cache, ``pulse_schedule/0``, and gives the tree **264** leaves;
-loading ``equilibrium`` occurrence 0 puts ``equilibrium/0`` beside it and takes
-the tree to **3 632** leaves. The command then finds two IDSs, named by the cache
+key in the cache, ``pulse_schedule/0``, and gives the tree **0** leaves -- every
+one of the 264 the dictionary declares for it is a family the case holds nothing
+for, and the pruning of chantier 6.9 removes them all; loading ``equilibrium``
+occurrence 0 puts ``equilibrium/0`` beside it and takes the tree to **489**
+leaves. The command then finds two IDSs, named by the cache
 key and not by any node of the tree, and writes them in **0,85 s**: a
 ``master.h5`` of 2 056 bytes, an ``equilibrium.h5`` of **13 326 708**, a
 ``pulse_schedule.h5`` of **83 618**. Opening that case again (3,63 s) answers the
@@ -33,13 +35,14 @@ Two facts worth having measured, because they are not what the sentence "export
 what is open" suggests.
 
 An occurrence *loaded for the tree* is not an occurrence truncated to what the
-tree shows: the tree keeps one time slice of ``equilibrium`` (3 368 leaves) while
+tree shows: the tree keeps one time slice of ``equilibrium`` (489 leaves after
+the pruning of chantier 6.9, 3 368 before) while
 the cache holds the whole IDS, and the written case answers 133 filled paths, the
 same as the source. What the user sees and what the user exports are two
 different amounts, and the second is the larger.
 
 And the export leaves the view it read from exactly as it was: same cache keys,
-same loaded occurrences, same 3 632 leaves. What it writes, though, is a copy
+same loaded occurrences, same 489 leaves. What it writes, though, is a copy
 read **whole** through the open entry, not the handle the tree reads: the views
 read lazily and the Access Layer refuses to write a lazy handle
 (``ValueError: Lazy loaded IDSs cannot be used in put or put_slice.``, measured;
@@ -88,10 +91,15 @@ PULSE = 'pulse_schedule'
 EQUILIBRIUM = 'equilibrium'
 OCCURRENCE = 0
 
-# What the reference case answers, counted rather than assumed.
-PULSE_LEAVES = 264
-EQUILIBRIUM_LEAVES = 3368
-BOTH_LEAVES = 3632
+# What the reference case answers, counted rather than assumed -- the pruned
+# counts of chantier 6.9 (the default; 264, 3 368 and 3 632 before it). The
+# pulse_schedule IDS answers 0 leaves: every one of the 264 the dictionary
+# declares for it is a family the case holds nothing for, and the pruning
+# removes them all. The load still puts its key in the cache, which is what
+# the export finds -- a tree of 0 leaves exports the IDS all the same.
+PULSE_LEAVES = 0
+EQUILIBRIUM_LEAVES = 489
+BOTH_LEAVES = PULSE_LEAVES + EQUILIBRIUM_LEAVES   # 489
 FILLED_PATHS = {EQUILIBRIUM: 133, PULSE: 15}
 
 # The written case, measured. Byte sizes move with the Access Layer's compressor,
@@ -251,7 +259,7 @@ def test_an_occurrence_load_is_what_the_export_finds(session):
     assert loaded[0][2] is not cached
     # And it is the same occurrence of the same case, not another read of
     # something else: `event` is the array of structures this IDS is made of,
-    # and the tree walked 135 elements of it.
+    # and the case holds 135 elements of it.
     assert len(loaded[0][2].event) == len(cached.event) == 135
 
 
@@ -305,7 +313,8 @@ def test_what_the_tree_keeps_is_not_what_the_export_writes(session):
     # Tree leaves and filled paths are two different units, so the honest
     # comparison here is slice against slice. The tree of this view keeps the
     # default view of a dynamic IDS: one time slice, spelled `time_slice[0]` on
-    # every one of its 3 368 leaves. The cache holds the whole IDS, and so does
+    # every one of its 489 leaves (the pruned count of chantier 6.9; 3 368
+    # before). The cache holds the whole IDS, and so does
     # the case that was written -- which answers 49 slices for this case.
     entry = openForReading(session)
     written = {name: len(entry.list_filled_paths(name))

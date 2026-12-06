@@ -18,13 +18,15 @@ branch: `hard_x_rays` occurrence 0 landed **0** leaves in the view while the
 load answered success with the signal count of the IDS loaded before it, and
 every later gesture on that IDS was refused as "not a leaf of the case". Nothing
 of that IDS could be searched or drawn -- the user's "je ne peux plus rien
-tracer". The neighbouring IDSs of the same shot were fine: `soft_x_rays`
-occurrence 0 keeps 4505 leaves, `magnetics` 6058.
+tracer". The neighbouring IDSs of the same shot were fine (counts before the
+pruning of chantier 6.9): `soft_x_rays` occurrence 0 kept 4505 leaves,
+`magnetics` 6058.
 
 A leaf that cannot be read is nothing to draw, so it is left unusable and named
-in the log of the case, and the branch it sits in is built: **5687** leaves for
-`hard_x_rays` occurrence 0, one of them left out by a refused read -- and that
-one refusal is the only one the whole branch answers.
+in the log of the case, and the branch it sits in is built: **313** leaves for
+`hard_x_rays` occurrence 0 after the pruning of chantier 6.9 (5687 before it),
+one of them left out by a refused read -- and that one refusal is the only one
+the whole branch answers.
 """
 
 import logging
@@ -46,8 +48,10 @@ UNREADABLE_LEAF = 'hard_x_rays/code/output_flag'
 DRAWN_LEAF = 'hard_x_rays/channel(0)/radiance/data'
 
 # Measured with the guard standing: the leaves of that occurrence the view
-# keeps, and how many of them the case refuses to read.
-HARD_X_RAYS_SIGNALS = 5687
+# keeps, and how many of them the case refuses to read. The pruned count of
+# chantier 6.9 (the default; 5687 before it) -- the pruning removes the empty
+# families and leaves the unreadable one in the tree, unusable and named.
+HARD_X_RAYS_SIGNALS = 313
 HARD_X_RAYS_REFUSED = 1
 
 

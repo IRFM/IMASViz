@@ -16,8 +16,8 @@ dictionary 3.35.0, the same numbers the journey in `test_45` measured):
 
 * the case comes open with `equilibrium` holding `[0, 1, 2, 3]`, asked of
   the case and not listed from a file;
-* loading occurrence 0 keeps 3368 signals for the tree, as the journey
-  measured;
+* loading occurrence 0 keeps 489 signals for the tree -- the pruned count of
+  chantier 6.9, the default -- as the journey measured;
 * the selection of `equilibrium.time` and two global quantities plots into
   a curve figure of the `Plot` namespace, and the case's log panel
   carries a line after each gesture;
@@ -55,7 +55,9 @@ IP_PATH = 'equilibrium.time_slice[0].global_quantities.ip'
 PUI_PATH = 'equilibrium.time_slice[0].global_quantities.pui'
 
 EQUILIBRIUM_OCCURRENCES = [0, 1, 2, 3]
-EQUILIBRIUM_SIGNALS = 3368
+# Pruned count (chantier 6.9, the default): the dictionary declares 3368 for
+# one slice; the tree keeps only the leaves whose family the case holds data at.
+EQUILIBRIUM_SIGNALS = 489
 TIME_SAMPLES = 49
 
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
@@ -106,6 +108,15 @@ def test_opening_the_case_registers_its_idss_and_asks_the_case(core):
     listed = {entry['name']: entry['occurrences']
               for entry in session.list_idss(CASE_URI)}
     assert listed[IDS_NAME] == EQUILIBRIUM_OCCURRENCES
+
+    # open answers the grounded list, not the declaration: the IDS the
+    # case holds -- the same list `list_case_idss` answers -- and not the
+    # empty declared roots `list_idss` still carries. The reference case
+    # declares far more roots than it fills, so the two differ.
+    grounded = [entry['name'] for entry in session.list_case_idss(CASE_URI)]
+    assert sorted(answer['ids']) == grounded
+    assert set(answer['ids']) < set(listed), \
+        'the grounded list should be strictly shorter than the declaration'
 
     cases = session.list_cases()
     assert len(cases) == 1

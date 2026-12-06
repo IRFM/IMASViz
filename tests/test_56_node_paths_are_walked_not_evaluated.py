@@ -147,8 +147,11 @@ def nodeInTree(view, path):
 # --------------------------------------------------------------------------
 
 def test_a_node_path_answers_the_values_of_the_same_leaf(view):
-    node = nodeOf(view, 'magnetics/flux_loop(0)/flux/time')
-    leaf = node.getIDSRef().flux_loop[0].flux.time
+    # `flux_loop(0)/flux/data` -- a filled leaf the pruned tree keeps. The leaf
+    # this test used to read, `flux_loop(0)/flux/time`, belongs to an empty
+    # family and chantier 6.9 prunes it out of the tree.
+    node = nodeOf(view, 'magnetics/flux_loop(0)/flux/data')
+    leaf = node.getIDSRef().flux_loop[0].flux.data
     answer = node.resolvePath(node.getDataName())
     assert np.array_equal(np.asarray(answer), np.asarray(leaf))
     assert len(np.asarray(answer)) == len(np.asarray(leaf))
@@ -215,7 +218,7 @@ def test_a_node_without_a_loaded_ids_is_refused_naming_the_ids():
 
 
 def test_a_coordinate_spelled_as_a_range_is_refused_naming_that_text(view):
-    """Measured on this case: 537 nodes of `magnetics` carry one of these.
+    """The node that carried one of these is pruned; the refusal is pinned on the walk.
 
     The dictionary spells the first coordinate of
     `magnetics/flux_loop(i)/indices_differential` as `1...2`, and the guard in
@@ -223,11 +226,16 @@ def test_a_coordinate_spelled_as_a_range_is_refused_naming_that_text(view):
     reaches the walk as `magnetics.1...2`. It was refused with
     `SyntaxError: invalid syntax (<string>, line 1)`; it is refused with the
     offending text named.
+
+    Chantier 6.9 prunes the empty families, and `indices_differential` is one of
+    them, so no node of the pruned tree carries a `1...2` coordinate any more.
+    The refusal is pinned on the walk itself -- `coordinateValues` builds
+    `magnetics.1...2` and hands it to `resolveIDSPath`, and that is where the
+    named `ValueError` is raised.
     """
-    node = nodeOf(view, 'magnetics/flux_loop(0)/indices_differential')
-    assert node.coordinates[0] == '1...2'
+    instance = view.dataSource.get(IDS_NAME, OCCURRENCE)
     with pytest.raises(ValueError) as raised:
-        node.coordinateValues(1, view)
+        resolveIDSPath('magnetics.1...2', IDS_NAME, instance)
     assert '1...2' in str(raised.value)
     assert 'not a node of the dictionary' in str(raised.value)
 
@@ -240,7 +248,9 @@ def test_a_leaf_the_opened_object_does_not_hold_is_named_by_the_runtime(view):
     row, so the user learns which leaf is missing. The walk hands that on rather
     than dressing it up in a `ValueError` that would name less.
     """
-    node = nodeOf(view, 'magnetics/flux_loop(0)/flux/time')
+    # The carrier is any node of the branch; `flux/time` is pruned by chantier
+    # 6.9, `flux/data` is the filled leaf that survives under the same structure.
+    node = nodeOf(view, 'magnetics/flux_loop(0)/flux/data')
     with pytest.raises(AttributeError) as raised:
         node.resolvePath('magnetics.flux_loop[0].flux.not_a_node')
     assert 'flux_loop[0]/flux' in str(raised.value)
