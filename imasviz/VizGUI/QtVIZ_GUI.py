@@ -18,8 +18,14 @@ from PySide6.QtWidgets import (QTabWidget, QWidget, QFormLayout, QApplication,
 from PySide6.QtCore import Qt
 
 
-# Append imasviz source path
-sys.path.append((os.environ['VIZ_HOME']))
+# Append imasviz source path. VIZ_HOME is the repository (or installation)
+# root; a fresh clone has no export of it, so derive it from this file's own
+# location (this file sits at <root>/imasviz/VizGUI/QtVIZ_GUI.py). An
+# exported VIZ_HOME always wins.
+_viz_home = os.environ.get('VIZ_HOME') or os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))))
+os.environ['VIZ_HOME'] = _viz_home
+sys.path.append(_viz_home)
 
 from imasviz.VizGUI.VizGuiCustomization import QVizDefault, QVizStyle
 from imasviz.VizGUI.VizGUICommands import (QVizMainMenuController, QVizFileMenu,

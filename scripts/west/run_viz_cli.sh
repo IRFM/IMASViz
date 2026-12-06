@@ -31,7 +31,6 @@ cd "$repo"
 
 # --- 4. environment (production) ----------------------------------------------
 export VIZ_HOME="$repo"
-export VIZ_PRODUCTION=1
 export UDA_DISABLED=1
 export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-local}"
 export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"

@@ -61,12 +61,14 @@ To switch to the develop branch:
 
 ### Setting the environment
 
-To set the environment, load the modules providing IMAS-Core, IMAS-Python, PySide6, pyqtgraph,
-and matplotlib, then go to the **repository root** (the top-level package
-is **imasviz/**) and set **VIZ_HOME**, **VIZ_PRODUCTION**,
-**IMAS_VIZ_VERSION** and **UDA_DISABLED** environment variables.
+The only part of the setup that depends on the site is the Python/IMAS module
+stack (IMAS-Core, IMAS-Python, PySide6, pyqtgraph, matplotlib). Load it from
+the node's environment modules. The environment variables the application used
+to require are no longer required: it locates the repository from its own
+position, and the launcher settles the rest (see **Running IMASViz from
+sources** below).
 
-On the Eurofusion Gateway (EFGW), execute the following commands:
+On the Eurofusion Gateway (EFGW), load the following modules:
 
     module load ach-modules
     module load IMAS-Core/5.7.1-intel-2023b
@@ -74,32 +76,19 @@ On the Eurofusion Gateway (EFGW), execute the following commands:
     module load IMAS-Python/2.3.0-intel-2023b
     module load PyQtGraph/0.13.7-intel-2023b
 
-    cd IMASViz
+On EFGW nodes the foss variant fails to load that requirement, and what runs
+is the **intel** HLI instead — `IMAS-Python/2.3.0-intel-2023b`,
+`PyQtGraph/0.13.7-intel-2023b`. The launcher for this node is
+`scripts/run_imasviz.sh`; it loads that stack and starts the app in one line.
 
-    # bash
-    export VIZ_PRODUCTION=1
-    export VIZ_HOME=$PWD
-    export IMAS_VIZ_VERSION=3.0.0
-    export UDA_DISABLED=1 #disable UDA
-
-    # csh
-    setenv VIZ_PRODUCTION 1
-    setenv VIZ_HOME $PWD
-    setenv IMAS_VIZ_VERSION=3.0.0
-    setenv UDA_DISABLED 1 #disable UDA
-
-On EFGW nodes the foss variant fails to load that
-requirement, and what runs is the **intel** HLI instead —
-`IMAS-Python/2.3.0-intel-2023b`, `PyQtGraph/0.13.7-intel-2023b`. See [Starting
-on the Gateway](#starting-from-sources-gateway-iter-hpc-west): the scripts in `scripts/` load that
-stack and set this environment for you.
-
-on ITER cluster, execute the following commands:
+On the ITER cluster, load the following modules:
 
     module load IMAS-Core
     module load IMAS-Python
     module load PyQtGraph
     module load matplotlib
+
+The launcher for the ITER HPC is `scripts/iter/run_imasviz.sh`.
 
 
 IMASViz reads the IMAS Data Dictionary at run time through the Access Layer
@@ -133,11 +122,22 @@ Please refers to the documentation for the required prerequisites for accessing 
 
 ### Running IMASViz from sources
 
-The modules loaded in **Setting the environment** already provide the IMAS
-Python HLI, PySide6, pyqtgraph and matplotlib, so no additional module load is
-required. A graphical display (X) is needed to show the window:
+The launcher at the repository root finds the repository, settles the common
+environment (VIZ_HOME, UDA off, the title's version), and starts the GUI. A
+graphical display (X) is needed to show the window:
 
-    python $VIZ_HOME/imasviz/VizGUI/QtVIZ_GUI.py
+    ./launch.sh
+
+On a node with environment modules, the site script loads the stack and
+delegates to the same launcher:
+
+    ./scripts/run_imasviz.sh           # gateway (this node)
+    ./scripts/iter/run_imasviz.sh      # ITER HPC
+    ./scripts/west/run_imasviz.sh      # WEST
+
+Or, if the stack is already on your path, drive the entry point directly:
+
+    python imasviz/VizGUI/QtVIZ_GUI.py
 
 ### Installing and browsing IMASViz documentation
 
@@ -417,12 +417,14 @@ launches: the case user A opens, user B does not see).
 
 ## Starting from sources (Gateway, ITER HPC, WEST)
 
-Each site has its own launcher pair in `scripts/` — one for the **visible
+`launch.sh` at the repository root is the single launcher: it locates the
+repository from its own path, settles the common environment, and starts the
+GUI. Each site has a pair of wrappers in `scripts/` — one for the **visible
 application** (needs X) and one for the **terminal client** (offscreen, or
-with `--display`). All use `VIZ_PRODUCTION=1` and locate `VIZ_HOME` from the
-script's own path, so they can be run from anywhere. `module` is a shell
-function and is never piped — a pipe would run the load in a subshell and lose
-the environment it sets.
+with `--display`) — that load the site's module stack and delegate to
+`launch.sh` (or hand off to `viz_cli`), so they can be run from anywhere.
+`module` is a shell function and is never piped — a pipe would run the load
+in a subshell and lose the environment it sets.
 
 ### Gateway (EFGW)
 
@@ -463,11 +465,13 @@ re-verified on every run), then loads the IMAS core with `module load IMAS`.
     scripts/west/run_viz_cli.sh                 # the terminal client
     scripts/west/run_viz_cli.sh "one prompt"    # one-shot
 
-All six launchers set, for the production run: `VIZ_HOME`, `VIZ_PRODUCTION=1`,
-`UDA_DISABLED=1` and `IMAS_VIZ_VERSION` (overridable from the environment). They do **not** replace
-the modules' `PYTHONPATH`; the code appends `VIZ_HOME` to `sys.path` itself.
-`run_viz_cli.sh` hands any argument straight to `viz_cli`, so it is the one to
-start a one-shot prompt from the shell.
+For the run, the common environment — `VIZ_HOME`, `UDA_DISABLED=1`,
+`IMAS_VIZ_VERSION` — is settled by `launch.sh` (the `run_viz_cli.sh` wrappers
+set the same three themselves). Each is overridable from the environment.
+Nothing replaces the modules' `PYTHONPATH`; the code appends `VIZ_HOME` to
+`sys.path` itself, and settles `VIZ_HOME` from its own position when it is not
+exported. `run_viz_cli.sh` hands any argument straight to `viz_cli`, so it is
+the one to start a one-shot prompt from the shell.
 
 The web interface keeps no site launcher of its own: it starts with
 `python3 -m viz_web` once the same loading above holds, on the one condition

@@ -38,7 +38,6 @@ module load PySide6/6.6.2-GCCcore-13.2.0
 module load IMAS-Python/2.3.0-…       # la variante que ce node tient
 module load PyQtGraph/0.13.7-…
 export VIZ_HOME=$PWD
-export VIZ_PRODUCTION=1                  # ou 0 pour un mode test
 ```
 
 La **mémoire** est plus serrée que les ports : chaque user local ≈ 150–300 Mo +
@@ -210,7 +209,7 @@ Causes typiques, toutes nommées dans le texte :
 
 - **le processus enfant ne démarre pas** → `died before it was ready, answered
   N` (N = code de sortie). Causes habituelles : `VIZ_HOME` absent dans
-  l'environnement, `VIZ_PRODUCTION` manquant, `IMAS_VERSION` non exporté.
+  l'environnement, `IMAS_VERSION` non exporté.
   Revoir la section *Prérequis*.
 - **le processus démarre mais ne répond pas** → `did not answer /api/health
   within 90 s`. C'est un `Qt_QPA_PLATFORM` manquant, un backend à

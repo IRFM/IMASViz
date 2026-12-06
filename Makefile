@@ -1,9 +1,5 @@
 VIZ_HOME ?= ${PWD}
-# For development and testing purposes, set to 0:
-# VIZ_PRODUCTION = 0
-VIZ_PRODUCTION ?= 1
-HOSTNAME ?= $(shell hostname)
-export VIZ_HOME VIZ_PRODUCTION HOSTNAME
+export VIZ_HOME
 # Check if the source is a git repo
 GITREPO := $(wildcard .git)
 

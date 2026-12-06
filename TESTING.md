@@ -79,9 +79,9 @@ tests that need them are skipped when they are absent.
 | `IMASVIZ_TEST_RANK3_URI` | `imas:hdf5?path=/afs/eufus.eu/g2itmdev/user/g2lfleur/public/imasdb/west/3/55799/0` | second case, the one with a filled rank-3 leaf |
 | `IMASVIZ_TEST_RANK3_DD_VERSION` | `3.35.0` | data dictionary that case was written with |
 
-Everything else the application needs (`VIZ_HOME`, `VIZ_PRODUCTION`,
-`UDA_DISABLED`, `QT_QPA_PLATFORM=offscreen`) is set by `tests/conftest.py`;
-you do not have to export it.
+Everything else the application needs (`VIZ_HOME`, `UDA_DISABLED`,
+`QT_QPA_PLATFORM=offscreen`) is set by `tests/conftest.py`; you do not have
+to export it.
 
 ## 2. Running
 

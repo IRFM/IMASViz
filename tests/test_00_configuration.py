@@ -75,8 +75,41 @@ def test_repository_root_is_used_as_viz_home():
     assert os.path.isdir(os.path.join(os.environ['VIZ_HOME'], 'imasviz'))
 
 
-def test_production_mode_is_selected():
-    assert QVizGlobalValues.TESTING is False
+def test_the_testing_branch_is_gone():
+    # `VIZ_PRODUCTION` used to select a testing branch that forced
+    # WEST=1 and UDA_DISABLED=1, and stopped the process with sys.exit(-1)
+    # on a shell without IMAS_VERSION; every entry point that has ever run
+    # this set the variable to 1, so the 0 path bought an exit, never a
+    # different application. The attribute is gone with it, and a clone of
+    # the repository runs the production path.
+    assert not hasattr(QVizGlobalValues, 'TESTING')
+
+
+@pytest.mark.timeout(60)
+def test_a_zero_production_variable_is_read_by_nobody():
+    # The same shell an old profile hands out -- VIZ_PRODUCTION=0 and no
+    # IMAS_VERSION -- must import and settle: before, the 0 path stopped the
+    # process at import time with sys.exit(-1), which in this suite ends the
+    # run rather than the test, so the answer is asked in a child, the way
+    # the IMAS_VERSION test above does.
+    environment = dict(os.environ)
+    environment['VIZ_PRODUCTION'] = '0'
+    environment.pop('IMAS_VERSION', None)
+    child = subprocess.run(
+        [sys.executable, '-c',
+         'import os;'
+         ' from imasviz.VizUtils import QVizGlobalOperations, QVizGlobalValues;'
+         ' QVizGlobalOperations.checkEnvSettings();'
+         ' assert not hasattr(QVizGlobalValues, "TESTING");'
+         ' print("ZERO IGNORED")'],
+        cwd=REPO_ROOT, env=environment,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        universal_newlines=True)
+    printed = child.stdout + child.stderr
+    assert 'ZERO IGNORED' in printed, (
+        'VIZ_PRODUCTION=0 still refuses a shell without IMAS_VERSION:\n'
+        + printed)
+    assert 'Exiting' not in printed, printed
 
 
 @pytest.mark.dd

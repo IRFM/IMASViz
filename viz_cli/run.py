@@ -133,8 +133,9 @@ def _realSession(args):
             'line above names the variable it lacks. On this node the '
             'profile exports AL_VERSION, not IMAS_VERSION, and the '
             'application runs from the modules: `module load '
-            'IMAS-Python/2.3.0-…` before `python3 -m viz_cli`, or start '
-            'without VIZ_PRODUCTION=1.')
+            'IMAS-Python/2.3.0-…` before `python3 -m viz_cli`. '
+            'VIZ_HOME, if named, points at the repository root; the '
+            'application settles it from its own position otherwise.')
     QVizPreferences().build()
     from imasviz.VizGUI.VizGuiCustomization import QVizStyle
     QVizStyle.applyToApplication(app)

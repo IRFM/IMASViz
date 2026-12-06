@@ -92,83 +92,42 @@ class QVizGlobalOperations:
         return stringToReplace.replace(" ", "_")
 
     @staticmethod
-    def checkEnvSettings_generator():
-        """Check if the mandatory systems variables are set.
-        """
-        if not QVizGlobalValues.TESTING:
-
-            print("IMAS_VIZ production environment.")
-
-            if 'HOME' not in os.environ:
-                print("Environment variable HOME not defined. Exiting.")
-                sys.exit()
-
-            if 'USER' not in os.environ:
-                print("Environment variable USER not defined. Exiting.")
-                sys.exit()
-
-            if 'VIZ_HOME' not in os.environ:
-                print("Environment variable VIZ_HOME not defined. Exiting.")
-                sys.exit()
-
-        else:
-
-            print("IMAS_VIZ testing environment.")
-
-            if 'USER' not in os.environ:
-                os.environ['USER'] = QVizGlobalValues.TESTING_USER
-                print("WARNING: environment variable USER defined from testing environment.")
-
-            if 'VIZ_HOME' not in os.environ:
-                os.environ['VIZ_HOME'] = QVizGlobalValues.TESTING_VIZ_HOME
-
-    @staticmethod
     def checkEnvSettings():
-        """Check if the mandatory systems variables are set.
+        """Settle the environment the session runs in, refusing by name.
+
+        `HOME` and `USER` are the operating system's, and a shell without
+        them is not a shell this runs on. `VIZ_HOME` is settled by
+        `QVizGlobalValues` from the package's own position when it is not
+        exported, so by the time this is asked it is present -- the guard
+        stays for the day that derivation goes, so the refusal is named here
+        and not in the component that dies on it. `IMAS_VERSION` is the
+        version of the *data dictionary*, read by IMAS-Python itself
+        (`imas.dd_zip`), never by imasviz: the read path answers its absence
+        by opening a case at the newest dictionary the distribution bundles
+        (`QVizIMASDataSource.pinToCaseDictionary`), so it is a warning, and
+        not a stop. Node profiles export `AL_VERSION` -- an Access Layer
+        number, never the data dictionary's -- and never this one, which is
+        why a gate here would refuse exactly the shells the launch recipe
+        hands out.
         """
-        if not QVizGlobalValues.TESTING:
+        print("IMAS_VIZ environment.")
 
-            print("IMAS_VIZ production environment.")
+        if 'HOME' not in os.environ:
+            print("Environment variable HOME not defined. Exiting.")
+            sys.exit()
 
-            if 'HOME' not in os.environ:
-                print("Environment variable HOME not defined. Exiting.")
-                sys.exit()
+        if 'IMAS_VERSION' not in os.environ:
+            print("WARNING: environment variable IMAS_VERSION not defined; "
+                  "a case opens at the newest data dictionary the "
+                  "distribution bundles unless its URI pins one.")
 
-            if 'IMAS_VERSION' not in os.environ:
-                # The read path answers the absence: a case without its own
-                # data dictionary in the URI opens at the newest one the
-                # distribution bundles (QVizIMASDataSource.pinToCaseDictionary),
-                # so nothing inside imasviz needs the variable set. Node
-                # profiles export AL_VERSION -- an Access Layer number, never
-                # the data dictionary's -- and never this one, so a gate here
-                # refused on them exactly the shells the launch recipe hands
-                # out. It is named, not fatal.
-                print("WARNING: environment variable IMAS_VERSION not defined; "
-                      "a case opens at the newest data dictionary the "
-                      "distribution bundles unless its URI pins one.")
+        if 'USER' not in os.environ:
+            print("Environment variable USER not defined. Exiting.")
+            sys.exit()
 
-            if 'USER' not in os.environ:
-                print("Environment variable USER not defined. Exiting.")
-                sys.exit()
-
-            if 'VIZ_HOME' not in os.environ:
-                print("Environment variable VIZ_HOME not defined. Exiting.")
-                sys.exit()
-
-        else:
-
-            print("IMAS_VIZ testing environment.")
-
-            if 'IMAS_VERSION' not in os.environ:
-                os.environ["IMAS_VERSION"] = QVizGlobalValues.TESTING_IMAS_VERSION
-                print("WARNING: environment variable IMAS_VERSION defined from testing environment.")
-
-            if 'USER' not in os.environ:
-                os.environ['USER'] = QVizGlobalValues.TESTING_USER
-                print("WARNING: environment variable USER defined from testing environment.")
-
-            if 'VIZ_HOME' not in os.environ:
-                os.environ['VIZ_HOME'] = QVizGlobalValues.TESTING_VIZ_HOME
+        if 'VIZ_HOME' not in os.environ:
+            print("Environment variable VIZ_HOME not defined. Exiting.")
+            sys.exit()
 
     @staticmethod
     def getNextPanelKey(n, ncols):

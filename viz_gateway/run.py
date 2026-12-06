@@ -18,9 +18,8 @@ same shape the run's transport takes, so a gateway that is up and a
 `viz_web` that has not come up are two different refusals, each named.
 
 It is started from a shell that already loaded the modules the run needs
-(`module load IMAS-Python/2.3.0-...`, the `VIZ_HOME`, `VIZ_PRODUCTION`), because
-every child it spawns inherits that environment and isolates itself only by
-its own $HOME.
+(`module load IMAS-Python/2.3.0-...`, the `VIZ_HOME`), because every child it
+spawns inherits that environment and isolates itself only by its own $HOME.
 """
 
 import argparse
