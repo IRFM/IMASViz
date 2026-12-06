@@ -608,3 +608,58 @@ walk plus étroit. (ii) La queue de `list_quantities` — 11 Ko par appel ;
 candidat : un résumé par groupe, les chemins à la demande. (iii) Rien à faire
 sur le préfixe (§6.3) ni sur les refus (§6.5/§6.6 — c'est de l'ancrage, clos).
 Chaque levier est un chantier à part ; l'audit n'engage aucun.
+
+### 6.8 Le mur du load « all », mesuré — aucune modification de code
+
+**Statut :** clos par la mesure, 2026-12-06. Aucune modification de code.
+Levant désigné par §6.7, ouvert sur feu vert explicite.
+
+**Méthode.** La sonde `tests/support/loadAllProfiler.py` passe le geste
+`load_ids_all` — offert `manage_idss(action="load", slices="all")` — du cas de
+référence trois façons :
+un run **brut** (le mur, rien instrumenté) ; le même geste sur une vue fraîche
+sous `cProfile` (le walk court sur le thread appelant — `asynch=False` atteint
+`QVizIDSViewParser.run()` directement ; le mur de ce run porte la surcharge du
+profileur, **les parts sont le livrable**) ; puis les **comptes** de ce que
+l'arbre tient après chargement — nœuds par groupe, remplis contre vides, et le
+recoupement du backend lui-même via `DBEntry.list_filled_paths`. L'instantané
+est épinglé (`tests/fixtures/load_all_profile_2026_12.json`, pris le
+2026-12-06) et `test_210` l'épingle : les comptes sont déterministes pour le
+cas épinglé et épinglés exactement ; les murs et les parts sont épinglés par
+ordre, ratio et marge, pas par valeur.
+
+**Ce que la mesure montre** (run brut : **22,5 s** pour **164 792** signaux —
+les 22,5 s de §6.7 et les 26 s de `test_46` confirmés ; run profilé : 51,9 s,
+parts en %) :
+
+* **La construction d'arbre possède le walk.** `updateView` — la passe qui
+  pose l'ombre sur la vue Qt — vaut **86 %** du temps profilé en cumulé ; le
+  passage de lecture IMAS (`loadIDS` → `walkIDS` → `buildLeaf`) en vaut 14. Le
+  mur n'est pas la lecture du cas, c'est ce qu'IMASViz fait de ce qu'il a lu.
+* **Dedans, la machinerie Python/Qt par nœud.** Premier temps propre :
+  `buildNamedDataElement` (11 %, 350 450 appels), puis `QVizTreeNode.__init__`
+  (8 %, 895 074 appels), `createAttributes` (4 %), `is0D`/`is1D`/`isIDSRoot`
+  (~9 % ensemble). `getDataType` est appelé **24,7 millions de fois** pour un
+  seul chargement ; `dict.get` 37,2 millions ; le `get` d'ElementTree 22,6
+  millions.
+* **La lecture qui règle la couleur de la feuille est le premier coût cumulé
+  dedans.** `updateStyle` : **40 %** du temps profilé en cumulé — son temps
+  propre n'est que 5 %, le temps est dans ses appelées (`resolveIDSPath`,
+  `read_data` d'IMAS, `get_child`).
+* **Et l'arbre est surtout vide.** Sur 164 792 nœuds construits : **23 549
+  remplis (14 %), 141 243 vides (86 %)**. Le groupe `constraints` seul vaut
+  **133 770 nœuds — 81 % de l'arbre** — pour 18 669 remplis ;
+  `coordinate_system` vaut 3 969 nœuds pour **0** rempli. Le backend, lui,
+  répond **133 chemins de structure remplis** en 0,031 s
+  (`list_filled_paths`) — un chemin pour une famille d'éléments de slices, un
+  compte différent de celui des nœuds.
+
+**Leviers désignés, non engagés.** La mesure désigne trois candidats, chacun
+un chantier à part : (i) ne pas construire — ou différer — les nœuds vides dans
+le walk « all » : le plus gros levier sur le papier (86 % des nœuds), mais il
+change ce que l'arbre affiche (les feuilles vides sont aujourd'hui affichées
+grisées) — à peser avec l'utilisateur avant tout ; (ii) la machinerie par nœud
+(`getDataType` à 24,7 M d'appels, `updateStyle` à 40 % du cumulé) ; (iii) le
+chargement asynchrone du geste (le mur reste, la session ne bloque plus —
+l'option (b) de §6.7, non touchée). Aucune n'est engagée : l'audit désigne, le
+chantier décide.
