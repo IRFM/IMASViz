@@ -1,0 +1,117 @@
+{
+  "measured": "2026-12-06",
+  "case": {
+    "uri": "imas:hdf5?path=/afs/eufus.eu/g2itmdev/user/g2lfleur/public/imasdb/west/3/54924/0",
+    "dd_version": "3.35.0"
+  },
+  "stack": {
+    "python": "3.11.5",
+    "numpy": "1.26.2",
+    "PySide6": "6.6.2",
+    "pyqtgraph": "0.13.7",
+    "imas": "2.3.0"
+  },
+  "gesture": "manage_idss(action=\"load\", ids_name=\"equilibrium\", occurrence=0, slices=\"all\")",
+  "baseline_run": {
+    "wall_s": 22.589,
+    "signals": 164792,
+    "note": "a fresh case: open_case then the all load, nothing instrumented. \u00a76.8 pinned 22.5 s and 164 792 signals; test_46 pins 26 s of walking."
+  },
+  "filled_paths": {
+    "method": "DBEntry.list_filled_paths(ids_name, occurrence)",
+    "count": 133,
+    "wall_s": 0.028,
+    "note": "family-granularity: one path names a family of slice elements, arrays of structures written without an index. \u00a76.8 pinned 133 for this occurrence."
+  },
+  "pruning_simulation": {
+    "buckets": {
+      "filled_family_filled": 23549,
+      "filled_family_empty": 0,
+      "empty_family_filled": 268,
+      "empty_family_empty": 140975
+    },
+    "total": 164792,
+    "filled": 23549,
+    "empty": 141243,
+    "survivors": 23817,
+    "pruned": 140975,
+    "no_family_key": 0,
+    "groups": [
+      {
+        "group": "constraints",
+        "nodes": 133770,
+        "filled": 18669,
+        "survivors": 18669
+      },
+      {
+        "group": "profiles_1d",
+        "nodes": 9800,
+        "filled": 2009,
+        "survivors": 2009
+      },
+      {
+        "group": "boundary_separatrix",
+        "nodes": 5733,
+        "filled": 895,
+        "survivors": 1029
+      },
+      {
+        "group": "boundary",
+        "nodes": 5537,
+        "filled": 944,
+        "survivors": 1078
+      },
+      {
+        "group": "global_quantities",
+        "nodes": 5096,
+        "filled": 931,
+        "survivors": 931
+      },
+      {
+        "group": "coordinate_system",
+        "nodes": 3969,
+        "filled": 0,
+        "survivors": 0
+      },
+      {
+        "group": "boundary_secondary_separatrix",
+        "nodes": 784,
+        "filled": 0,
+        "survivors": 0
+      },
+      {
+        "group": "time",
+        "nodes": 50,
+        "filled": 50,
+        "survivors": 50
+      },
+      {
+        "group": "convergence",
+        "nodes": 49,
+        "filled": 49,
+        "survivors": 49
+      },
+      {
+        "group": "vacuum_toroidal_field",
+        "nodes": 3,
+        "filled": 1,
+        "survivors": 1
+      },
+      {
+        "group": "code",
+        "nodes": 1,
+        "filled": 1,
+        "survivors": 1
+      }
+    ]
+  },
+  "wall_projection": {
+    "baseline_wall_s": 22.589,
+    "survivor_ratio": 0.1445,
+    "stage_read_share": 0.14,
+    "stage_build_share": 0.86,
+    "projected_wall_s": 5.97,
+    "formula": "baseline * (stage_read_share + stage_build_share * survivor_ratio)",
+    "note": "a projection, not a measurement: the read pass stays fixed (a pruned load still walks the dictionary) and the construction pass scales by the surviving share. The real pruned wall is measured when the pruning is implemented -- this probe builds no pruned tree."
+  }
+}

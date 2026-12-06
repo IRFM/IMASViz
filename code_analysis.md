@@ -663,3 +663,65 @@ grisées) — à peser avec l'utilisateur avant tout ; (ii) la machinerie par n�
 chargement asynchrone du geste (le mur reste, la session ne bloque plus —
 l'option (b) de §6.7, non touchée). Aucune n'est engagée : l'audit désigne, le
 chantier décide.
+
+### 6.9 Les nœuds vides — mesuré, aucune modification de code
+
+**Statut :** clos par la mesure, 2026-12-06. Aucune modification de code.
+Levant (i) de §6.8 (« ne pas construire les nœuds vides »), ouvert sur feu vert
+explicite et borné d'abord à la mesure : l'utilisateur a tranché l'élagage
+granularité-famille par défaut et « garder l'ossature » en préférence
+utilisateur, mais le livrable de ce chantier est la mesure — l'implémentation
+reste un chantier à part.
+
+**La question que §6.8 laissait ouverte.** §6.8 a mesuré que `load_ids_all`
+construit **164 792** nœuds dont **141 243 vides (86 %)**, et que le backend
+répond **133 chemins de structure remplis** en 0,031 s (`list_filled_paths`).
+Mais cet oracle répond à la granularité **famille** — un chemin nomme une
+famille d'éléments de slices, tableaux de structures écrits sans indice —
+tandis que l'arbre est construit **feuille par feuille, élément par élément**.
+L'élagage à la source sur l'ensemble rempli ne retire donc pas les 141 243
+nœuds vides : il retire les familles *vides* et garde les familles remplies
+entières, éléments vides compris. La question : combien du vide
+l'élagage granularité-famille retire-t-il vraiment, et perd-il des données
+remplies ?
+
+**Méthode.** La sonde `tests/support/emptyNodesProfiler.py` simule cet
+élagage sur le cas de référence : pour chaque feuille de `signalsList`, elle
+calcule la clé famille avec la normalisation propre de l'arbre
+(`QVizDataTreeViewBuilder._tensorKeyOf`, celle que le filtre « tensors » livré
+utilise), et recoupe le drapeau rempli de l'arbre lui-même
+(`hasAvailableData`, réglé par la lecture) contre l'ensemble rempli du backend
+(`list_filled_paths`). L'instantané est épinglé
+(`tests/fixtures/empty_nodes_profile_2026_12.json`, pris le 2026-12-06) et
+`test_211` l'épingle : les comptes sont déterministes pour le cas épinglé et
+épinglés exactement ; le mur est épinglé par ordre et marge. La suite ne
+re-joue pas la sonde.
+
+**Ce que la mesure montre** (run brut : **22,6 s** pour **164 792** nœuds — les
+22,5 s de §6.8 confirmés) :
+
+* **L'oracle est propre.** Sur 164 792 feuilles, **zéro** est remplie dans
+  l'arbre alors que sa famille n'est pas nommée par le backend
+  (`filled_family_empty = 0`) : élaguer sur `list_filled_paths` ne perd
+  **aucune** donnée remplie. C'est le fait qui rend le levier sûr.
+* **Le gain est réel et proche du plafond papier.** **23 817** nœuds survivent
+  à l'élagage granularité-famille (**14,45 %**), **140 975** sont élagués
+  (**85,5 %**) — proche des 86 % que valent les nœuds vides, car sur les
+  141 243 vides, seulement **268** (0,19 %) sont sous une famille *remplie* :
+  la part que la granularité famille ne rattrape pas sans lire chaque élément.
+* **Où ça paie.** `constraints` — 81 % de l'arbre — passe de **133 770** nœuds
+  à **18 669** survivants ; `coordinate_system` (3 969 nœuds, 0 rempli) et
+  `boundary_secondary_separatrix` (784, 0 rempli) passent à **0**.
+* **Le mur projeté** (projection, pas mesure) : la passe de lecture reste fixe
+  (un chargement élagué walk quand même le dictionnaire) et la passe de
+  construction scale avec la part survivante — **5,97 s** contre 22,59 s, soit
+  ≈3,8×. Le mur réel après élagage se mesurera à l'implémentation.
+
+**Levant désigné, non engagé.** La mesure confirme le levier (i) :
+l'élagage granularité-famille retire 85,5 % des nœuds sans perdre de donnée
+remplie. L'implémentation — élagage par défaut + préférence
+`Show_empty_ids_nodes` pour l'ossature — est un chantier à part, sur cette
+mesure, avec les effets de bord que le plan a listés : la réponse de
+`load_ids` passerait de 164 792 au compte rempli, les épingles `test_46` et
+`test_206` se mettraient à jour, et les nœuds vides deviendraient inadressables.
+L'audit désigne, le chantier décide.
