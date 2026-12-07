@@ -36,6 +36,15 @@ until a content word says otherwise.
 
 Same shape as the rest of ``ask``: refused by name, re-anchored once to
 do the work or read it, refused again on a second ungrounded claim.
+
+The marker family was the last shape this guard refused by mistake: a
+phase cut (``find_plasma_phases``) or an event detection
+(``detect_events``) asked with a ``figure_key`` lays its marks on a
+figure that stands, and ``clear_event_marks`` takes them off -- work
+on the figure -- yet none of the three was in the table the loop asks
+when it grounds a claim, so the honest "j'ai tracé les marqueurs de
+phase sur Plot1" after a successful cut was refused twice. They are in
+the table now, and the claims they ground stand.
 """
 
 import pytest
@@ -161,6 +170,47 @@ class Core:
                 'No window holds the key "%s" any more' % figure_key)
         return {'window': figure_key, 'count': 1,
                 'curves': [{'name': 'pressure', 'n': 100}]}
+
+    def find_plasma_phases(self, uri=None, signals=None,
+                           figure_key=None, signal=None, **kwargs):
+        """The phase cut, answering what the real gesture answers on the
+        figure it marked: `figure`, the `markers` laid and the signals
+        they came from. A `figure_key` the session does not hold is
+        refused, the way `_windowForKey` refuses it."""
+        self.calls.append('find_plasma_phases')
+        answer = {'segments': [], 'plateaus': {}, 'window': [0.0, 1.0]}
+        if figure_key is not None:
+            if figure_key not in self._open:
+                raise ValueError(
+                    'No window holds the key "%s" any more' % figure_key)
+            answer['figure'] = figure_key
+            answer['markers'] = 8
+            answer['marker_signals'] = list(signals or [])
+        return answer
+
+    def detect_events(self, uri=None, path=None, kind=None,
+                      figure_key=None, **kwargs):
+        """The detection, answering `figure` and the `markers` laid when
+        a figure is named -- the shape the real gesture answers."""
+        self.calls.append('detect_events')
+        answer = {'kind': kind, 'count': 3,
+                  'period': {'period_mean': 0.01}}
+        if figure_key is not None:
+            if figure_key not in self._open:
+                raise ValueError(
+                    'No window holds the key "%s" any more' % figure_key)
+            answer['figure'] = figure_key
+            answer['markers'] = 3
+        return answer
+
+    def clear_event_marks(self, figure_key=None, signal=None, **kwargs):
+        """The take-off, answering the figure and the number of marks it
+        took off -- safe when the figure holds none, the way it is."""
+        self.calls.append('clear_event_marks')
+        if figure_key not in self._open:
+            raise ValueError(
+                'No window holds the key "%s" any more' % figure_key)
+        return {'figure': figure_key, 'cleared': 4}
 
 
 @pytest.fixture(autouse=True)
@@ -406,6 +456,105 @@ def test_a_plugin_entry_grounds_nothing_on_a_window_it_did_not_draw(qapp):
        'Plot1 ?')
     assert out['finished'][0] is not None
     assert 'Plot1' in out['finished'][0], 'the refusal names the figure'
+
+
+# --------------------------------------------------- the marker gestures
+
+def test_phase_markers_laid_on_a_figure_ground_the_claim(qapp):
+    """The field shape the marker family fell into: the phase cut ran
+    with `figure_key`, the marks went on the figure that stands, and
+    the honest answer -- « j'ai tracé les marqueurs de phase sur
+    Plot1 » -- was refused as work nobody ran, because
+    `find_plasma_phases` was in no set the loop asks. The cut answers
+    the `figure` it marked, and the claim stands on the call."""
+    core = Core()
+    core._open = {'Plot1'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{
+            'name': 'find_plasma_phases',
+            'args': {'uri': 'imas:hdf5?path=x',
+                     'signals': ['summary.global_quantities.ip'],
+                     'figure_key': 'Plot1'}}],
+            content=''),
+        LLMResponse(content='J\'ai tracé les marqueurs de phase sur '
+                            'Plot1.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'marque les phases de décharges sur Plot1')
+    assert out['finished'] == [None], \
+        'a cut that marked the figure and an honest claim must stand: ' \
+        '%r' % (out['finished'],)
+    assert 'REFUSAL' not in ' '.join(out['lines'])
+    assert core.calls == ['find_plasma_phases']
+
+
+def test_event_marks_laid_on_a_figure_ground_the_claim(qapp):
+    """The same shape for the event marks: `analyze_signal(action=
+    "events")` asked with a `figure_key` lays them on the figure, and
+    the claim stands on the `detect_events` that ran -- the gesture
+    behind the action, not the group name."""
+    core = Core()
+    core._open = {'Plot1'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{
+            'name': 'analyze_signal',
+            'args': {'action': 'events', 'uri': 'imas:hdf5?path=x',
+                     'path': 'magnetics.bpol_probe[0].field.data',
+                     'kind': 'elm', 'figure_key': 'Plot1'}}],
+            content=''),
+        LLMResponse(content='J\'ai tracé les marqueurs des ELM sur '
+                            'Plot1.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'détecte les ELM et marque-les sur Plot1')
+    assert out['finished'] == [None], \
+        'a detection that marked the figure and an honest claim must ' \
+        'stand: %r' % (out['finished'],)
+    assert 'REFUSAL' not in ' '.join(out['lines'])
+    assert core.calls == ['detect_events'], \
+        'the bookkeeping must read the gesture behind the action'
+
+
+def test_marks_taken_off_ground_the_removal_claimed(qapp):
+    """`clear_event_marks` is work on the figure too: the claim « j'ai
+    retiré les marqueurs » stands on the call that took them off --
+    `retiré` is a change word of the guard's family, and before the
+    fix the gesture was in no set the loop asks."""
+    core = Core()
+    core._open = {'Plot1'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{
+            'name': 'analyze_signal',
+            'args': {'action': 'clear_events', 'figure_key': 'Plot1'}}],
+            content=''),
+        LLMResponse(content='J\'ai retiré les marqueurs de Plot1.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'retire les marqueurs de Plot1')
+    assert out['finished'] == [None], \
+        'a take-off that ran and an honest claim must stand: %r' \
+        % (out['finished'],)
+    assert 'REFUSAL' not in ' '.join(out['lines'])
+    assert core.calls == ['clear_event_marks']
+
+
+def test_a_marker_claim_on_a_figure_the_call_did_not_touch_is_still_refused(qapp):
+    """Non-vacuity of the three above: the cut marked Plot2, and the
+    answer claims the marks on Plot1 -- a figure that stands but that
+    no call of this request worked on. The guard still refuses it, by
+    name, the way it refuses every ungrounded claim."""
+    core = Core()
+    core._open = {'Plot1', 'Plot2'}
+    claim = 'J\'ai tracé les marqueurs de phase sur Plot1.'
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{
+            'name': 'find_plasma_phases',
+            'args': {'uri': 'imas:hdf5?path=x',
+                     'signals': ['summary.global_quantities.ip'],
+                     'figure_key': 'Plot2'}}],
+            content=''),
+        LLMResponse(content=claim, tool_calls=None, finish_reason='stop'),
+        LLMResponse(content=claim, tool_calls=None, finish_reason='stop'),
+    ], 'marque les phases')
+    assert out['finished'][0] is not None
+    assert 'Plot1' in out['finished'][0], 'the refusal must name the figure'
 
 
 # ------------------------------------------------------------ the detector
