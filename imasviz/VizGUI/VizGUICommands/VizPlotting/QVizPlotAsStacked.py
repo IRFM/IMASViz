@@ -38,7 +38,7 @@ class QVizPlotAsStacked(QVizAbstractCommand):
     FIGURE_TYPE = FigureTypes.STACKEDPLOTTYPE
 
     def __init__(self, dataTreeView, all_DTV=False, plotAxis='TIME',
-                 figureKey=None, rows=None):
+                 figureKey=None, rows=None, intoFigureKey=None):
         """
         Arguments:
             all_DTV   (bool) : draw the selection of this view, or of every
@@ -56,12 +56,26 @@ class QVizPlotAsStacked(QVizAbstractCommand):
                                every row; a `rows` no panel walked is refused
                                by name rather than drawn as every row beside a
                                restriction that did nothing.
+            intoFigureKey (str) : an open Stacked Plot View to add the panels
+                               to, instead of opening one. The quantities are
+                               read from this command's view -- the case the
+                               paths belong to -- and stacked under the ones
+                               the window already holds, which may be panels
+                               of another case: a panel holds its own node.
+                               A refused call takes its panels back out of the
+                               window and leaves it as it was; a window this
+                               command did not draw is never deleted. The
+                               abscissa discipline stands: a quantity read
+                               along another axis is refused by the window,
+                               by name, and costs the rest of the call
+                               nothing.
         """
         self.api = dataTreeView.imas_viz_api
         self.all_DTV = all_DTV
         self.plotAxis = plotAxis
         self.figureKey = figureKey
         self.rows = rows
+        self.intoFigureKey = intoFigureKey
         self.figure = None
         QVizAbstractCommand.__init__(self, dataTreeView, None)
 
@@ -76,10 +90,39 @@ class QVizPlotAsStacked(QVizAbstractCommand):
             raise ValueError('Nothing to plot: no selected node to draw.')
 
         self.figure = self.newFigure()
+        # The panels this call adds: what a merge is judged by, and what a
+        # refused merge takes back out. Zero for a new window, which is why
+        # the two readings below differ only in what a refusal costs.
+        addedFrom = self.figure.panelCount()
+        addedCurves = 0
         for dtv, node, entry in quantities:
-            self.plotNode(dtv, node, entry)
+            addedCurves += self.plotNode(dtv, node, entry)
+        added = self.figure.panels()[addedFrom:]
 
-        self.refuseUnusedRows()
+        # The window is the user's: a call that added no curve to it is
+        # refused and takes its panels back out, leaving the window the state
+        # it had. This is judged before `rows` -- a call whose quantities all
+        # raised was refused for those reasons, named in the log (a stacked
+        # window refuses a quantity read along another abscissa that way), and
+        # a `rows` verdict on panels that never drew would name the wrong
+        # fault. `isDrawing` cannot judge the merge -- the window was already
+        # drawing before it -- so the count of what this call drew is the
+        # answer.
+        if self.intoFigureKey is not None:
+            if addedCurves == 0:
+                self.figure.takeBack(added)
+                frame, self.figure = self.figure, None
+                raise ValueError(
+                    'Nothing to add: none of the quantities named gave a '
+                    'value along an axis a panel can draw (the reason is in '
+                    'the log of the case). The window "%s" is left as it was.'
+                    % self.intoFigureKey)
+
+        self.refuseUnusedRows(added)
+
+        if self.intoFigureKey is not None:
+            self.figure.show()
+            return self.figure
 
         if not self.figure.isDrawing():
             self.api.DeleteFigure(figureKey=self.figure.figureKey)
@@ -89,7 +132,7 @@ class QVizPlotAsStacked(QVizAbstractCommand):
         self.figure.show()
         return self.figure
 
-    def refuseUnusedRows(self):
+    def refuseUnusedRows(self, added=None):
         """A `rows` restriction no drawn panel walked is refused by name.
 
         The ask said "draw these rows and no others"; if no panel walks the
@@ -101,16 +144,33 @@ class QVizPlotAsStacked(QVizAbstractCommand):
         already named in it and in the log, and the window is short for that
         reason, not for a `rows` nothing answered. Only the panels that drew
         and walked no named axis are the silent no-op this refuses.
+
+        `added` is the panels this call drew -- a merge is judged by those
+        alone, the panels the window already held belonging to an earlier
+        call. A refused merge takes them back out (`QVizStackedPlot.takeBack`):
+        the window is the user's, and a call that is refused owes it its state
+        back, not a deletion.
         """
         if not self.rows:
             return
-        panels = self.figure.panels()
+        panels = self.figure.panels() if added is None else added
         if any(getattr(p, 'rowsApplied', None) for p in panels):
             return
         if any(getattr(p, 'refusalText', None) for p in panels):
             return
         walked = sorted({p.rowAxis for p in panels
                          if getattr(p, 'rowAxis', None)})
+        if self.intoFigureKey is not None:
+            self.figure.takeBack(panels)
+            frame, self.figure = self.figure, None
+            raise ValueError(
+                '"rows" names %s, but no panel drawn walks it: the panels of '
+                'this window walk %s. Name the axis the rows walk, or leave '
+                '"rows" out to draw every row. The window "%s" is left as it '
+                'was.'
+                % (sorted(str(key) for key in self.rows),
+                   walked or ['a single curve each -- no row axis'],
+                   self.intoFigureKey))
         self.api.DeleteFigure(figureKey=self.figure.figureKey)
         frame, self.figure = self.figure, None
         raise ValueError(
@@ -160,6 +220,8 @@ class QVizPlotAsStacked(QVizAbstractCommand):
         return True if self.plotAxis == 'TIME' else None
 
     def newFigure(self):
+        if self.intoFigureKey is not None:
+            return self.intoFigure()
         # The key is the name the *Windows* menu and its *Delete* sub-menu address
         # by, so a session that names one gets it: handing out the next key would
         # put the window of a restored session somewhere else than where its file
@@ -170,4 +232,33 @@ class QVizPlotAsStacked(QVizAbstractCommand):
         frame.dataTreeView = self.dataTreeView
         frame.setPlotAxis(self.plotAxis if self.plotAxis == 'TIME' else 'DEFAULT')
         self.api.figureframes[figureKey] = frame
+        return frame
+
+    def intoFigure(self):
+        """The open window this call adds its panels to.
+
+        The window is the user's, drawn by an earlier call or by hand: it is
+        answered as it stands -- its view and its abscissa are not overwritten
+        by this call's arguments -- and a refusal of this call takes its
+        panels back out instead of deleting the window
+        (`QVizStackedPlot.takeBack`).
+
+        A key no window answers, and a key that answers a window of another
+        kind, are both refused by name: the first names what the *Windows*
+        menu lists, the second says which gesture the window it named takes.
+        """
+        frame = self.api.figureframes.get(self.intoFigureKey)
+        if frame is None:
+            raise ValueError(
+                'No open figure "%s" to add these panels to: name a window '
+                'the *Windows* menu lists (list_windows answers them), e.g. '
+                'StackedPlotView:1.' % self.intoFigureKey)
+        if not isinstance(frame, QVizStackedPlot):
+            raise ValueError(
+                '"%s" is not a stacked window: it is a %s. Stacked panels are '
+                'added to a StackedPlotView (list_windows answers which are '
+                'open), and the curves of a %s are added with '
+                'plot(mode="single", into_figure_key=...).'
+                % (self.intoFigureKey, type(frame).__name__,
+                   type(frame).__name__))
         return frame

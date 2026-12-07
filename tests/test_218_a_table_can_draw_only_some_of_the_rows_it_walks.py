@@ -186,6 +186,7 @@ def command_without_a_view(command_class, rows, panels, api):
     made.rows = rows
     made.figure = StubFigure(panels)
     made.api = api
+    made.intoFigureKey = None  # the merge field the reading now asks too
     return made
 
 

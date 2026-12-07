@@ -1142,7 +1142,7 @@ class PlotOps:
                 if hasattr(frame, 'panels') else []}
 
     def plot_table(self, uri, paths, columns=None, plot_axis=None,
-                   rows=None):
+                   rows=None, into_figure_key=None):
         """The named paths, one panel per quantity, in a Table Plot View.
 
         The window fills its panels from the case's selection, the way the
@@ -1158,6 +1158,15 @@ class PlotOps:
         not walk the named axis draws every row, and a `rows` no panel
         walked is refused by name rather than drawn as every row beside a
         restriction that did nothing.
+
+        `into_figure_key` adds the panels to an open Table Plot View instead
+        of opening one -- the merge "compare these two shots in one table"
+        asks for. The quantities are read from the case `uri` names and laid
+        in the free cells of that window, which may be a window of another
+        case: a panel holds its own node, so a table of two shots is one
+        table. A refused call takes the panels it added back out of the
+        window and leaves it as it was; a key no window answers, and a key
+        that answers a window of another kind, are refused by name.
         """
         view = self._viewForUri(uri)
         self.select_signals(uri, paths)
@@ -1165,9 +1174,12 @@ class PlotOps:
             import QVizPlotAsTable
         command = QVizPlotAsTable(view, all_DTV=False,
                                   plotAxis=plot_axis, columns=columns,
-                                  rows=rows)
+                                  rows=rows, intoFigureKey=into_figure_key)
         frame = command.execute()
-        if frame is not None:
+        if frame is not None and into_figure_key is None:
+            # A merged window is already embedded and on screen -- it was
+            # drawn by an earlier call; embedding it again would wrap the
+            # same widget in a second subwindow.
             self.api.addPlotWidgetToMDI(frame)
         if frame is None:
             raise ValueError(
@@ -1176,7 +1188,8 @@ class PlotOps:
                                             'value the panels can draw'))
         return self._windowReport(frame)
 
-    def plot_stacked(self, uri, paths, plot_axis='TIME', rows=None):
+    def plot_stacked(self, uri, paths, plot_axis='TIME', rows=None,
+                     into_figure_key=None):
         """The named paths, stacked one panel per quantity.
 
         The selection is what `QVizPlotAsStacked` reads, so the paths are
@@ -1186,15 +1199,25 @@ class PlotOps:
         `rows` restricts which rows a two-axis panel draws, exactly as it
         does for the table -- the axis its rows walk, named at the 0-based
         indices to keep (`{"energy_band": [0, 1, 2]}`).
+
+        `into_figure_key` adds the panels to an open Stacked Plot View
+        instead of opening one, stacked under the panels it already holds --
+        which may be panels of another case. The abscissa discipline stands:
+        a quantity read along another axis is refused by the window, by
+        name, and costs the rest of the call nothing. A refused call takes
+        the panels it added back out and leaves the window as it was.
         """
         view = self._viewForUri(uri)
         from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotAsStacked \
             import QVizPlotAsStacked
         self.select_signals(uri, paths)
         command = QVizPlotAsStacked(view, all_DTV=False, plotAxis=plot_axis,
-                                    rows=rows)
+                                    rows=rows, intoFigureKey=into_figure_key)
         frame = command.execute()
-        if frame is not None:
+        if frame is not None and into_figure_key is None:
+            # A merged window is already embedded and on screen -- it was
+            # drawn by an earlier call; embedding it again would wrap the
+            # same widget in a second subwindow.
             self.api.addPlotWidgetToMDI(frame)
         if frame is None:
             raise ValueError(

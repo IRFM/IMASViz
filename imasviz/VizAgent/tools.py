@@ -424,7 +424,9 @@ TOOLS = [
         'names what each panel drew -- its path with the indices spelled, '
         'how many curves it holds, and the axis those curves run along '
         '(one curve per element of a leaf coordinate). "table" and "stacked" '
-        'take `rows` to draw only some of a two-axis panel\'s rows.',
+        'take `rows` to draw only some of a two-axis panel\'s rows, and '
+        '`into_figure_key` to add their panels to an open window of the same '
+        'kind -- one table of two cases is one table.',
         {'type': 'object', 'properties': {
             'mode': {'type': 'string',
                      'enum': ['single', 'slice', 'slices', 'selection',
@@ -456,7 +458,13 @@ TOOLS = [
                 'type': ['string', 'null'],
                 'description': 'The key of an open window to add this to; '
                                'left out, a new window. "sur la même '
-                               'figure", "superposées" ask for it.'},
+                               'figure", "superposées" ask for it. The '
+                               'window must be of the same kind as the '
+                               'mode: curves go to a curve window, "table" '
+                               'and "stacked" panels to a TablePlotView / '
+                               'StackedPlotView -- which is what makes "compare '
+                               'these two shots in one table" one table: the '
+                               'window may be of another case.'},
             'time': {'type': ['number', 'null'],
                      'description': SHARED_NOTES['time']},
             'time_interp': {'type': ['boolean', 'null'],

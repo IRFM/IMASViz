@@ -401,6 +401,7 @@ ACTION_PARAMETERS = {
         'rows': {'type': ['object', 'null'],
                  'additionalProperties': {'type': 'array',
                                           'items': {'type': 'integer'}}},
+        'into_figure_key': {'type': ['string', 'null']},
     }, ('uri', 'paths')),
     'plot_stacked': ({
         'uri': {'type': 'string'},
@@ -409,6 +410,7 @@ ACTION_PARAMETERS = {
         'rows': {'type': ['object', 'null'],
                  'additionalProperties': {'type': 'array',
                                           'items': {'type': 'integer'}}},
+        'into_figure_key': {'type': ['string', 'null']},
     }, ('uri', 'paths')),
     # The two reads of the equilibrium. `uri` and `occurrence` are common --
     # the group requires the first -- and the instant is not: a list of them

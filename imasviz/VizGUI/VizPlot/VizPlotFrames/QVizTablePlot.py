@@ -180,6 +180,29 @@ class QVizTablePlot(QWidget):
         self.layoutTable()
         return drawn
 
+    def takeBack(self, panels):
+        """Take the named panels back out, and leave the window as it was.
+
+        What a refused merge owes: the call that added them is refused, and
+        the window -- which the user drew before the call -- goes back to the
+        state it had, not to the state the refused call left. The panels leave
+        the bookkeeping, the grid and the screen with them, and the relayout
+        closes the cells they held.
+
+        A new window is never taken back this way: a call that drew nothing
+        into one deletes it whole (`QVizPlotAsTable.execute`), because there
+        is no earlier state to go back to.
+        """
+        for panel in panels:
+            if panel in self._panels:
+                self._panels.remove(panel)
+            self._places.pop(panel, None)
+            slot = self.grid.indexOf(panel)
+            if slot >= 0:
+                self.grid.removeWidget(panel)
+            panel.deleteLater()
+        self.layoutTable()
+
     def setSignalData(self, treeNode, signalData):
         """Record the selection entry a panel answers for.
 

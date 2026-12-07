@@ -207,6 +207,30 @@ class QVizStackedPlot(QWidget):
             panel.plotItem().getAxis('bottom').setStyle(
                 showValues=everywhere or index == bottom)
 
+    def takeBack(self, panels):
+        """Take the named panels back out, restack the column, links included.
+
+        What a refused merge owes: the window goes back to the state it had
+        before the call that is being refused, not to the state that call left
+        it in. The panels leave the bookkeeping and the grid, and the column
+        is restacked from the top -- a stack with a hole in it is not a stack
+        -- with the link and label policies reapplied to what is left.
+        """
+        for panel in panels:
+            if panel in self._panels:
+                self._panels.remove(panel)
+            slot = self.grid.indexOf(panel)
+            if slot >= 0:
+                self.grid.removeWidget(panel)
+            panel.deleteLater()
+        for index, panel in enumerate(self._panels):
+            slot = self.grid.indexOf(panel)
+            if slot >= 0:
+                self.grid.removeWidget(panel)
+            self.grid.addWidget(panel, index, 0)
+        self.applyLinkPolicy()
+        self.applyXLabelsPolicy()
+
     def setSignalData(self, treeNode, signalData):
         """Record the selection entry a panel answers for.
 
