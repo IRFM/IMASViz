@@ -559,16 +559,39 @@ class QVizTreeNode(QTreeWidgetItem):
             # Set tree item text color
             self.setStyleForIDS(False)
 
+    def _boldSuppressedByTheme(self):
+        """True when the theme in force drops the bold of this node.
+
+        The dark theme drops the bold of the IDS roots and of the occurrence
+        entries -- the two kinds of node that read as "the IDS" in the shot
+        view. The blue they wear is ``#0000ff``, which sits at about 2:1 against
+        the dark tree ground (``#181d22``) and the bold only made the clash
+        worse; the light theme keeps it, where the same blue reads at about
+        8.6:1 on white. The question is asked of ``QVizStyle`` so the theme
+        stays the one place it is written, and a leaf or a structure node is
+        never suppressed -- only the nodes that name the IDS.
+        """
+        if not (self.isIDSRoot() or self.isOccurrenceEntry()):
+            return False
+        from imasviz.VizGUI.VizGuiCustomization import QVizStyle
+        return QVizStyle.name() == 'dark'
+
     def setStyleForIDS(self, containsData):
         if containsData:
             self.setForeground(0, QVizPreferences.ColorOfNodesContainingData)
-            self.setFontBold()
+            if not self._boldSuppressedByTheme():
+                self.setFontBold()
         else:
             self.setForeground(0, GlobalColors.BLACK)
 
     def setStyleWhenContainingData(self):
         self.setForeground(0, QVizPreferences.ColorOfNodesContainingData)
-        if self.isDynamicData():  # set dynamic data to bold (0D and 1D nodes)
+        # Dynamic data is bold (0D and 1D nodes) -- except the occurrence entry
+        # of a dynamic IDS under the dark theme, which drops its bold together
+        # with the IDS root above it. A leaf and a structure node keep their
+        # bold in both themes: ``_boldSuppressedByTheme`` only ever answers for
+        # a node that names the IDS.
+        if self.isDynamicData() and not self._boldSuppressedByTheme():
             self.setFontBold()
 
     def setStyleForWhenNotContainingData(self):
