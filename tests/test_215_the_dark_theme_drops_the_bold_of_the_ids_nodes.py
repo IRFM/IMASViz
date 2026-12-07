@@ -28,12 +28,17 @@ What the dark theme drops, and what it keeps, is a decision asked of the node
 * a **dynamic leaf** (and a structure node) keeps its bold in both themes: the
   suppression only ever answers for a node that names the IDS.
 
-The blue is not touched in either theme -- only the weight is -- and the theme
-is the one ``QVizStyle`` writes, so this file pins the weight against the theme
-and nothing about the colour.
+And the colour follows the same ground, by the node's own rule
+(``QVizTreeNode._dataColourForTheme``): the dark theme paints the **stock** blue
+with its accent (``#5fd4e4``) -- the contrast is the same wherever the blue
+sits, so leaves and structures wear it too -- while a colour chosen by hand
+(``Colour_of_data_nodes_containing_data=``) is respected in both themes. The
+light theme wears the blue, which answers about 8.6:1 on white.
 """
 
 import pytest
+
+from PySide6.QtGui import QBrush, QColor
 
 from imasviz.VizGUI.VizGuiCustomization import QVizStyle
 from imasviz.VizGUI.VizTreeView.QVizTreeNode import QVizTreeNode
@@ -112,9 +117,36 @@ def test_a_static_node_is_not_bold_in_either_theme(qapp, theme):
     assert node.font(0).bold() is False
 
 
-def test_the_blue_is_worn_in_both_themes(qapp, theme):
-    """Only the weight moves: the IDS nodes keep their colour in the dark
-    theme, so the change is the bold and nothing else."""
+def test_the_stock_blue_wears_the_accent_only_in_the_dark(qapp, theme):
+    """The colour rule (``_dataColourForTheme``): the dark theme paints the
+    stock blue with its accent -- about 2:1 against the dark ground for the
+    blue, about 9.6:1 for the accent -- and the light theme wears the blue."""
     node = _node(isIDSRoot=1)
     node.setStyleForIDS(True)
-    assert node.foreground(0).color().name() == '#0000ff'
+    if theme == 'dark':
+        assert node.foreground(0).color().name() == '#5fd4e4'
+    else:
+        assert node.foreground(0).color().name() == '#0000ff'
+
+
+def test_a_leaf_wears_the_accent_too_in_the_dark(qapp, theme):
+    """The contrast is the same wherever the blue sits: the rule is about the
+    colour, not the kind of node, so a leaf wears the accent in the dark."""
+    node = _node(isSignal=1)
+    node.setStyleWhenContainingData()
+    if theme == 'dark':
+        assert node.foreground(0).color().name() == '#5fd4e4'
+    else:
+        assert node.foreground(0).color().name() == '#0000ff'
+
+
+def test_a_chosen_colour_is_respected_in_both_themes(qapp, theme, monkeypatch):
+    """The theme replaces the stock blue and nothing else: a colour chosen by
+    hand (``Colour_of_data_nodes_containing_data=``) is what the node wears,
+    in either theme -- the accent is the answer for the stock blue, not an
+    override of the preference."""
+    monkeypatch.setattr(QVizPreferences, 'ColorOfNodesContainingData',
+                        QBrush(QColor('#ff8800')))
+    node = _node(isIDSRoot=1)
+    node.setStyleForIDS(True)
+    assert node.foreground(0).color().name() == '#ff8800'
