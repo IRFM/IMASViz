@@ -17,7 +17,10 @@ rule that a thread that does not own a widget must not touch one.
 Refusals are named and surfaced in the transcript, the style of this
 repository: a ``ValueError`` from a gesture, a truncated LLM response,
 an empty answer, or the ``max_turns`` limit is all emitted as a
-``REFUSAL`` line, and ``askFinished`` carries the reason.
+``REFUSAL`` line, and ``askFinished`` carries the reason. A work call
+refused ``REPEAT_REFUSAL_LIMIT`` times with the same arguments ends the
+request there with the reason named -- the dead end the repeat guard
+makes is escaped by name, not by burning the turn budget on it.
 """
 
 import json
@@ -331,6 +334,19 @@ from imasviz.VizAgent.agent_guards import (
     reportClaimed,
     unperformedWorkOn,
 )
+
+
+# How many refusals of the SAME work call end the request. A model with
+# nothing left to change its call into burns the turn budget on the
+# identical refusal -- the field shape is nine identical `plot` refusals
+# ending the run at `max_turns` on a refusal line and no answer to the
+# user at all. The repeat guard refuses the repeat but owes an escape
+# hatch from the dead end it makes; this is it: after the limit, the
+# same call refused again ends the request with the reason named, rather
+# than spending another turn on the same refusal. Counted per call
+# (`_workCallKey`), so a request that refuses two different calls twice
+# each is two calls' worth of patience, not one call's.
+REPEAT_REFUSAL_LIMIT = 3
 
 
 # A numeric array a gesture reads back -- a curve, a coordinate, a profile
@@ -706,6 +722,15 @@ class AgentLoop(QObject):
         # identical Table Plot Views from three identical `plot_table`
         # calls). Empty while no work call ran -- the state the guard keys on.
         ran_work = {}
+        # How many times each work call has been refused in this request,
+        # keyed by the same identity the repeat guard keys on. The guard
+        # refuses the repeat but has no way out of the dead end it makes: a
+        # model that cannot change its call into anything else refuses the
+        # same call until `max_turns`, and the run ends on a refusal line
+        # with no answer to the user. The counter is the way out -- after
+        # `REPEAT_REFUSAL_LIMIT` refusals of the same call the request ends
+        # with the reason named, in the refusal handler below.
+        refused_work = {}
         # The re-anchor messages the loop appends to pull a refused answer
         # back on to the request, tracked by object identity: the
         # acceptance keeps the turn in `self.history` without them -- a
@@ -910,6 +935,34 @@ class AgentLoop(QObject):
                             '  ← %s: REFUSAL — %s' % (name, e))
                         tool_result = {'result': None, 'error': str(e)}
                         last_action = '%s: REFUSAL — %s' % (name, e)
+                        # The escape hatch the repeat guard owes. Every
+                        # refusal of the same work call counts, whether the
+                        # guard made it or the gesture did: a model that
+                        # cannot change its call into anything else ends the
+                        # same way either way -- the identical refusal until
+                        # the turns are gone. After the limit, the request
+                        # ends here with the reason named, rather than
+                        # spending another turn on the same dead end.
+                        if gesture in _WORK_GESTURES:
+                            key = _workCallKey(gesture, args)
+                            refused_work[key] = \
+                                refused_work.get(key, 0) + 1
+                            if refused_work[key] >= REPEAT_REFUSAL_LIMIT:
+                                stopped = (
+                                    'Stopped: %s was refused %d times with '
+                                    'the same arguments -- the model kept '
+                                    'asking for the same call and was '
+                                    'refused each time; it cannot do what '
+                                    'you asked with the tool it has. Last '
+                                    'refusal: %s'
+                                    % (name, refused_work[key], e))
+                                self._emit(stopped)
+                                self.askFinished.emit(
+                                    'the model kept asking for the same '
+                                    'call and was refused %d times; it '
+                                    'cannot do what you asked with the '
+                                    'tool it has' % refused_work[key])
+                                return
                     messages.append({
                         'role': 'tool',
                         'tool_call_id': 'call_%d' % i,

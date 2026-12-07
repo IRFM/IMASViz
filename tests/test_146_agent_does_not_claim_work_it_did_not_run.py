@@ -851,6 +851,112 @@ def test_a_repeated_read_still_runs(qapp):
     assert 'REFUSAL' not in ' '.join(out['lines'])
 
 
+# ------------------------------------------------- the dead end's exit
+
+def test_the_same_call_refused_three_times_ends_the_request(qapp):
+    """The escape hatch the repeat guard owes. A model that cannot change
+    its call into anything else refuses the same call until the turns are
+    gone -- the field run burned nine of them and ended at `max_turns` on
+    a refusal line, with no answer to the user at all. After the limit,
+    the request ends with the reason named: `askFinished` carries it, the
+    transcript says why, and the turns that remain are not spent."""
+    core = Core()
+    args = {'mode': 'single', 'uri': 'imas:hdf5?path=x',
+            'path': 'core.temperature', 'into_figure_key': 'Ghost9'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(content='this answer must never be reached',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'ajoute la température sur Ghost9')
+    assert len(out['finished']) == 1, \
+        'the request ends once, with a reason: %r' % (out['finished'],)
+    reason = out['finished'][0]
+    assert isinstance(reason, str) and 'refused 3 times' in reason, \
+        'the reason names the count: %r' % (reason,)
+    assert 'cannot do what you asked' in reason
+    assert core.calls == ['plot_one', 'plot_one', 'plot_one'], \
+        'the limit-th refusal is the last call the core sees'
+    lines = ' '.join(out['lines'])
+    assert 'Stopped:' in lines and 'Last refusal:' in lines, \
+        'the transcript says why the request ended'
+    assert 'this answer must never be reached' not in lines, \
+        'the loop ends at the refusal, not at another turn'
+
+
+def test_the_field_shape_stops_after_the_third_repeat(qapp):
+    """The field run's own shape: the table draws once, the model then
+    repeats the identical call -- nine refusals in the field, ending at
+    `max_turns`. With the exit in place the third repeat refusal ends the
+    request: one window stands, the reason is named, and six of the nine
+    turns the field spent are not spent."""
+    core = Core()
+    args = {'mode': 'table', 'uri': 'imas:hdf5?path=x',
+            'paths': ['hard_x_rays.channel[0].radiance.data']}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(content='this answer must never be reached',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'fais une table du canal 0')
+    assert core.calls == ['plot_table'], \
+        'the repeat never reaches the core again'
+    assert 'TablePlotView:2' not in core._open, \
+        'the one window the first call drew is the one that stands'
+    reason = out['finished'][0]
+    assert isinstance(reason, str) and 'refused 3 times' in reason, \
+        'the run ends with the reason named, not at max_turns: %r' \
+        % (out['finished'],)
+    refusals = [line for line in out['lines'] if 'REFUSAL' in line]
+    assert len(refusals) == 3, \
+        'three repeats, three named refusals, then the exit: %r' \
+        % (refusals,)
+
+
+def test_the_limit_is_per_call_not_per_request(qapp):
+    """Two different calls refused twice each is four refusals and no
+    stop: the patience is one call's, keyed by `_workCallKey`, so a model
+    correcting one ask while failing another is not cut off by the other
+    call's refusals."""
+    core = Core()
+    first = {'mode': 'single', 'uri': 'imas:hdf5?path=x',
+             'path': 'core.temperature', 'into_figure_key': 'Ghost9'}
+    second = {'mode': 'single', 'uri': 'imas:hdf5?path=x',
+              'path': 'core.pressure', 'into_figure_key': 'Ghost8'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(first)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(first)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(second)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(second)}],
+                    content=''),
+        LLMResponse(content='Les deux ajouts ont été refusés: les fenêtres '
+                            'Ghost9 et Ghost8 n\'existent pas.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'ajoute la température sur Ghost9 et la pression sur Ghost8')
+    assert out['finished'] == [None], \
+        'four refusals of two calls are two calls\' worth of patience: %r' \
+        % (out['finished'],)
+    assert core.calls == ['plot_one'] * 4
+    assert 'Stopped:' not in ' '.join(out['lines'])
+
+
 def test_workCallKey_is_the_gesture_and_sorted_arguments():
     """The identity of a work call, at the helper: the gesture and the
     arguments with sorted keys, so the order a model spells them in is
