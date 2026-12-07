@@ -38,7 +38,7 @@ class QVizPlotAsStacked(QVizAbstractCommand):
     FIGURE_TYPE = FigureTypes.STACKEDPLOTTYPE
 
     def __init__(self, dataTreeView, all_DTV=False, plotAxis='TIME',
-                 figureKey=None):
+                 figureKey=None, rows=None):
         """
         Arguments:
             all_DTV   (bool) : draw the selection of this view, or of every
@@ -49,11 +49,19 @@ class QVizPlotAsStacked(QVizAbstractCommand):
                                strategy, answered per quantity by the read.
             figureKey (str)  : the key the window is to carry, for a session put
                                back under the names its file gave its windows.
+            rows       (dict) : restricts which rows a two-axis panel draws --
+                               the axis its rows walk, named at the 0-based
+                               indices to keep (`{"energy_band": [0, 1, 2]}`).
+                               A panel that does not walk the named axis draws
+                               every row; a `rows` no panel walked is refused
+                               by name rather than drawn as every row beside a
+                               restriction that did nothing.
         """
         self.api = dataTreeView.imas_viz_api
         self.all_DTV = all_DTV
         self.plotAxis = plotAxis
         self.figureKey = figureKey
+        self.rows = rows
         self.figure = None
         QVizAbstractCommand.__init__(self, dataTreeView, None)
 
@@ -71,6 +79,8 @@ class QVizPlotAsStacked(QVizAbstractCommand):
         for dtv, node, entry in quantities:
             self.plotNode(dtv, node, entry)
 
+        self.refuseUnusedRows()
+
         if not self.figure.isDrawing():
             self.api.DeleteFigure(figureKey=self.figure.figureKey)
             frame, self.figure = self.figure, None
@@ -78,6 +88,37 @@ class QVizPlotAsStacked(QVizAbstractCommand):
                              'gave a value along an axis a panel can draw.')
         self.figure.show()
         return self.figure
+
+    def refuseUnusedRows(self):
+        """A `rows` restriction no drawn panel walked is refused by name.
+
+        The ask said "draw these rows and no others"; if no panel walks the
+        axis `rows` names, the window would silently draw every row beside a
+        restriction that did nothing -- a misspelled axis the user cannot see.
+        Name the axes the panels actually walk so the ask can be corrected.
+
+        A panel the read refused for its own reason is not this: its refusal is
+        already named in it and in the log, and the window is short for that
+        reason, not for a `rows` nothing answered. Only the panels that drew
+        and walked no named axis are the silent no-op this refuses.
+        """
+        if not self.rows:
+            return
+        panels = self.figure.panels()
+        if any(getattr(p, 'rowsApplied', None) for p in panels):
+            return
+        if any(getattr(p, 'refusalText', None) for p in panels):
+            return
+        walked = sorted({p.rowAxis for p in panels
+                         if getattr(p, 'rowAxis', None)})
+        self.api.DeleteFigure(figureKey=self.figure.figureKey)
+        frame, self.figure = self.figure, None
+        raise ValueError(
+            '"rows" names %s, but no panel drawn walks it: the panels of this '
+            'window walk %s. Name the axis the rows walk, or leave "rows" out '
+            'to draw every row.'
+            % (sorted(str(key) for key in self.rows),
+               walked or ['a single curve each -- no row axis']))
 
     def quantities(self):
         """[(view, node, selection entry)] for the quantities to draw."""
@@ -99,7 +140,8 @@ class QVizPlotAsStacked(QVizAbstractCommand):
         """Add one quantity to the column. Returns how many curves it holds."""
         try:
             drawn = self.figure.plot(treeNode,
-                                     as_function_of_time=self.alongTime())
+                                     as_function_of_time=self.alongTime(),
+                                     rows=self.rows)
         except Exception as e:
             # A quantity this window cannot share must not cost the user the
             # rest of the selection, and must not be drawn wrong either: the

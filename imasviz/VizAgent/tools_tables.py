@@ -398,11 +398,17 @@ ACTION_PARAMETERS = {
         'paths': {'type': 'array', 'items': {}},
         'columns': {'type': ['integer', 'null']},
         'plot_axis': {'type': ['string', 'null']},
+        'rows': {'type': ['object', 'null'],
+                 'additionalProperties': {'type': 'array',
+                                          'items': {'type': 'integer'}}},
     }, ('uri', 'paths')),
     'plot_stacked': ({
         'uri': {'type': 'string'},
         'paths': {'type': 'array', 'items': {}},
         'plot_axis': {'type': ['string', 'null']},
+        'rows': {'type': ['object', 'null'],
+                 'additionalProperties': {'type': 'array',
+                                          'items': {'type': 'integer'}}},
     }, ('uri', 'paths')),
     # The two reads of the equilibrium. `uri` and `occurrence` are common --
     # the group requires the first -- and the instant is not: a list of them

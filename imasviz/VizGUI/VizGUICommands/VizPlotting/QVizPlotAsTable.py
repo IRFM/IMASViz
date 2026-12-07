@@ -52,7 +52,7 @@ class QVizPlotAsTable(QVizAbstractCommand):
 
     def __init__(self, dataTreeView, all_DTV=False, plotAxis=None,
                  configFile=None, configuration=None, figureKey=None,
-                 columns=None):
+                 columns=None, rows=None):
         """
         Arguments:
             all_DTV   (bool) : draw the selection of this view, or of every
@@ -82,6 +82,13 @@ class QVizPlotAsTable(QVizAbstractCommand):
                                the width the page size gives it, which is what
                                a window drawn without a choice has always had,
                                and keeps it for the callers who pass nothing.
+            rows       (dict) : restricts which rows a two-axis panel draws --
+                               the axis its rows walk, named at the 0-based
+                               indices to keep (`{"energy_band": [0, 1, 2]}`).
+                               A panel that does not walk the named axis draws
+                               every row; a `rows` no panel walked is refused
+                               by name rather than drawn as every row beside a
+                               restriction that did nothing.
         """
         self.api = dataTreeView.imas_viz_api
         self.all_DTV = all_DTV
@@ -90,6 +97,7 @@ class QVizPlotAsTable(QVizAbstractCommand):
         self.configuration = configuration
         self.figureKey = figureKey
         self.columns = columns
+        self.rows = rows
         self.figure = None
         QVizAbstractCommand.__init__(self, dataTreeView, None)
 
@@ -112,6 +120,8 @@ class QVizPlotAsTable(QVizAbstractCommand):
         for dtv, node, entry, place in quantities:
             self.plotNode(dtv, node, entry, place)
 
+        self.refuseUnusedRows()
+
         if not self.figure.isDrawing():
             self.api.DeleteFigure(figureKey=self.figure.figureKey)
             frame, self.figure = self.figure, None
@@ -119,6 +129,37 @@ class QVizPlotAsTable(QVizAbstractCommand):
                              'gave a value along an axis a panel can draw.')
         self.figure.show()
         return self.figure
+
+    def refuseUnusedRows(self):
+        """A `rows` restriction no drawn panel walked is refused by name.
+
+        The ask said "draw these rows and no others"; if no panel walks the
+        axis `rows` names, the window would silently draw every row beside a
+        restriction that did nothing -- a misspelled axis the user cannot see.
+        Name the axes the panels actually walk so the ask can be corrected.
+
+        A panel the read refused for its own reason is not this: its refusal is
+        already named in it and in the log, and the window is short for that
+        reason, not for a `rows` nothing answered. Only the panels that drew
+        and walked no named axis are the silent no-op this refuses.
+        """
+        if not self.rows:
+            return
+        panels = self.figure.panels()
+        if any(getattr(p, 'rowsApplied', None) for p in panels):
+            return
+        if any(getattr(p, 'refusalText', None) for p in panels):
+            return
+        walked = sorted({p.rowAxis for p in panels
+                         if getattr(p, 'rowAxis', None)})
+        self.api.DeleteFigure(figureKey=self.figure.figureKey)
+        frame, self.figure = self.figure, None
+        raise ValueError(
+            '"rows" names %s, but no panel drawn walks it: the panels of this '
+            'window walk %s. Name the axis the rows walk, or leave "rows" out '
+            'to draw every row.'
+            % (sorted(str(key) for key in self.rows),
+               walked or ['a single curve each -- no row axis']))
 
     def namesQuantities(self):
         return self.configFile is not None or self.configuration is not None
@@ -219,7 +260,7 @@ class QVizPlotAsTable(QVizAbstractCommand):
         try:
             drawn = self.figure.plot(treeNode,
                                      as_function_of_time=self.alongTime(),
-                                     place=place)
+                                     place=place, rows=self.rows)
         except Exception as e:
             # The refusal of the read is held in the panel by the frame itself,
             # where the user is looking. This net is for a failure outside the

@@ -423,7 +423,8 @@ TOOLS = [
         'answer names the figure key; for "table" and "stacked" it also '
         'names what each panel drew -- its path with the indices spelled, '
         'how many curves it holds, and the axis those curves run along '
-        '(one curve per element of a leaf coordinate).',
+        '(one curve per element of a leaf coordinate). "table" and "stacked" '
+        'take `rows` to draw only some of a two-axis panel\'s rows.',
         {'type': 'object', 'properties': {
             'mode': {'type': 'string',
                      'enum': ['single', 'slice', 'slices', 'selection',
@@ -481,6 +482,15 @@ TOOLS = [
                           'description': '"table" and "stacked": the '
                                          'abscissa every quantity is read '
                                          'along, "TIME" the clock'},
+            'rows': {'type': ['object', 'null'],
+                     'description': '"table" and "stacked": restrict which '
+                                    'rows of a two-axis panel are drawn -- '
+                                    'the axis its rows walk, named at the '
+                                    '0-based indices to keep, e.g. '
+                                    '{"energy_band": [0, 1, 2]}. A panel '
+                                    'that does not walk the named axis is '
+                                    'left whole; if no panel walks it, the '
+                                    'ask is refused by name.'},
         }, 'required': ['mode', 'uri'], 'additionalProperties': False},
     ),
     # One name for the two reads of the equilibrium the plugin offers: the

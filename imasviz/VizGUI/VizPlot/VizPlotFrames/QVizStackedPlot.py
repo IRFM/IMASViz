@@ -113,15 +113,21 @@ class QVizStackedPlot(QWidget):
     def setPlotAxis(self, plotAxis):
         self.plotAxis = plotAxis
 
-    def plot(self, treeNode, as_function_of_time=None):
+    def plot(self, treeNode, as_function_of_time=None, rows=None):
         """Add one quantity to the column and draw it there.
 
         Returns how many curves the panel holds. A quantity this window cannot
         show raises, naming it: the caller keeps going with the rest of the
         selection.
+
+        `rows` restricts which rows a two-axis panel draws -- the axis its rows
+        walk, named at the 0-based indices to keep. A panel that does not walk
+        the named axis draws every row; the window refuses a `rows` no panel
+        walked (see `QVizPlotAsStacked.refuseUnusedRows`).
         """
         panel = QVizPanel(self)
-        drawn = panel.plot(treeNode, len(self._panels), as_function_of_time)
+        drawn = panel.plot(treeNode, len(self._panels), as_function_of_time,
+                           rows=rows)
         if self.abscissa is not None and panel.abscissa[0] != self.abscissa[0]:
             # Not drawn, not titled, not registered: the panel has no parent yet,
             # so dropping it here leaves nothing on screen. Drawing it anyway

@@ -71,6 +71,14 @@ class QVizPanel(QWidget):
         # with, so whoever has to say what the panel holds can name the axis
         # without reading the plan back out of it.
         self.rowAxis = None
+        # The row indices this panel drew when a `rows` restriction named its
+        # axis, or None when every row was drawn (no restriction, or one this
+        # panel's axis does not answer). Two readers: `refresh`, which re-reads
+        # the band a curve stands for by its real index and not by its position
+        # among the drawn curves, and the window, which refuses a `rows` no
+        # panel walked. Filled by `plot`.
+        self.rowsApplied = None
+        self._drawnRows = None
 
         self.pgPlotWidget = pg.PlotWidget(self)
         self.pgPlotWidget.showGrid(x=True, y=True)
@@ -135,8 +143,17 @@ class QVizPanel(QWidget):
         self.refusalLabel = words
         self.layout.insertWidget(0, words)
 
-    def plot(self, treeNode, row, as_function_of_time=None):
-        """Draw one quantity here. Returns how many curves were drawn."""
+    def plot(self, treeNode, row, as_function_of_time=None, rows=None):
+        """Draw one quantity here. Returns how many curves were drawn.
+
+        `rows` restricts which rows a two-axis panel draws -- the axis its
+        rows walk, named at the 0-based indices to keep (`{"energy_band":
+        [0, 1, 2]}`). A panel that does not walk the named axis draws every
+        row and says so through `rowsApplied` staying None: the restriction is
+        a window-level ask, and a sibling panel may be the one it is for. The
+        window refuses a `rows` no panel walked, so a name nothing answers is
+        not a silent no-op.
+        """
         self.treeNode = treeNode
         self.row = row
         self.asFunctionOfTime = as_function_of_time
@@ -209,8 +226,20 @@ class QVizPanel(QWidget):
         # row number is what keeps it readable beside a channel index.
         rowAxis = rowAxisLabel(axesSpec)
         self.rowAxis = rowAxis or None
+        # The rows this panel draws: every one, or the subset `rows` picked
+        # for this panel's axis. `rowsApplied` is what the window refuses on
+        # (a `rows` no panel walked) and `_drawnRows` what `refresh` re-reads
+        # by -- the real band a curve stands for, not its position here.
+        self.rowsApplied = None
+        drawn_rows = range(y.shape[0])
+        if rows:
+            chosen = self._selectRows(rows, rowAxis, y.shape[0])
+            if chosen is not None:
+                drawn_rows = chosen
+                self.rowsApplied = chosen
+        self._drawnRows = list(drawn_rows)
         self.pgPlotWidget.addLegend()
-        for index in range(y.shape[0]):
+        for index in drawn_rows:
             if y.shape[0] == 1:
                 suffix = ''
             elif rowAxis:
@@ -228,7 +257,47 @@ class QVizPanel(QWidget):
         self.setAxisLabels(treeNode, axesSpec, alongTime)
         self.sliceControls.setSlices(access.slicesFor(treeNode, plotWidget=self,
                                                       as_function_of_time=as_function_of_time))
-        return y.shape[0]
+        return len(self._drawnRows)
+
+    def _selectRows(self, rows, rowAxis, n_rows):
+        """The row indices `rows` picks for this panel, or None when it does
+        not name this panel's row axis.
+
+        None means "draw every row", and it is the answer for two shapes that
+        are not this restriction's: a single curve (no row axis to walk) and a
+        panel whose axis `rows` does not name -- a window-level ask a sibling
+        panel may be the one it is for, so this panel is left whole rather
+        than refused. The window refuses a `rows` no panel walked, which is
+        what keeps a name nothing answers from being a silent no-op.
+
+        An index past the rows the quantity holds is refused by name, before a
+        curve is drawn -- a band 10 of an eight-band leaf is an ask the case
+        cannot answer, not a curve off the end of the array.
+        """
+        if not rowAxis:
+            return None
+        want = None
+        for key, value in (rows or {}).items():
+            if str(key).strip().lower() == str(rowAxis).strip().lower():
+                want = value
+                break
+        if want is None:
+            return None
+        chosen = []
+        for index in want:
+            index = int(index)
+            if index < 0 or index >= n_rows:
+                raise ValueError(
+                    '"rows" asks for %s at index %d, but this quantity holds '
+                    '%d row(s), 0..%d: name an index it holds, or leave '
+                    '"rows" out to draw every row.'
+                    % (rowAxis, index, n_rows, n_rows - 1))
+            chosen.append(index)
+        if not chosen:
+            raise ValueError(
+                '"rows" asks for no %s: name the indices to draw, or leave '
+                '"rows" out to draw every row.' % rowAxis)
+        return chosen
 
     def plotRaw(self, x, y, name, name_units='', x_label='', x_units=''):
         """Draw a raw (x, y) pair here.
@@ -274,7 +343,16 @@ class QVizPanel(QWidget):
         """
         if not getattr(self, '_curves', None) or getattr(self, 'treeNode', None) is None:
             return
-        for row, curve in enumerate(self._curves):
+        drawn = getattr(self, '_drawnRows', None)
+        for position, curve in enumerate(self._curves):
+            # The band this curve stands for: the real row index when a
+            # `rows` restriction drew a subset of the rows, the position when
+            # every row was drawn (the two are then the same). Reading
+            # y[position] under a restricted panel would re-read band 0 into
+            # the curve that draws band 2 -- the restriction would come off on
+            # the first re-read.
+            row = (drawn[position] if drawn is not None
+                   and position < len(drawn) else position)
             x, y = self.accessFor(self.treeNode).GetSignal(
                 treeNode=self.treeNode, plotWidget=self,
                 as_function_of_time=self.asFunctionOfTime)

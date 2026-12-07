@@ -140,11 +140,16 @@ class QVizTablePlot(QWidget):
         except ValueError as e:
             logging.getLogger(self.dataTreeView.uri).error(str(e))
 
-    def plot(self, treeNode, as_function_of_time=None, place=None):
+    def plot(self, treeNode, as_function_of_time=None, place=None, rows=None):
         """Give this quantity its panel, and the reason in it when it cannot draw.
 
         `place` is the (row, column) a saved configuration said this panel sat
         at; left out, the panel goes where the next free slot of the table is.
+
+        `rows` restricts which rows a two-axis panel draws -- the axis its rows
+        walk, named at the 0-based indices to keep. A panel that does not walk
+        the named axis draws every row; the window refuses a `rows` no panel
+        walked (see `QVizPlotAsTable.refuseUnusedRows`).
 
         Returns how many curves the panel holds -- zero when the read of this
         quantity raised, the panel kept with the refusal in it, the reason
@@ -160,7 +165,8 @@ class QVizTablePlot(QWidget):
         panel = QVizPanel(self)
         drawn = 0
         try:
-            drawn = panel.plot(treeNode, len(self._panels), as_function_of_time)
+            drawn = panel.plot(treeNode, len(self._panels),
+                               as_function_of_time, rows=rows)
         except Exception as e:
             # The read of this quantity raised; the page keeps its cell, with
             # the reason holding it -- not a hole in the grid and a hole in

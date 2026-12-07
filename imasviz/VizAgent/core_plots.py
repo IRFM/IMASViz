@@ -1117,6 +1117,13 @@ class PlotOps:
                     rows = getattr(panel, 'rowAxis', None)
                     if rows:
                         entry['rows'] = rows
+                # The rows this panel drew when a `rows` restriction named its
+                # axis -- the indices kept, so "did my bands 0 to 5 get drawn"
+                # is answered by the answer and not by a re-read. Left out
+                # when every row was drawn.
+                applied = getattr(panel, 'rowsApplied', None)
+                if applied is not None:
+                    entry['rows_drawn'] = list(applied)
             drawn.append(entry)
         return drawn
 
@@ -1134,7 +1141,8 @@ class PlotOps:
                 'drawn': self._drawnReport(frame)
                 if hasattr(frame, 'panels') else []}
 
-    def plot_table(self, uri, paths, columns=None, plot_axis=None):
+    def plot_table(self, uri, paths, columns=None, plot_axis=None,
+                   rows=None):
         """The named paths, one panel per quantity, in a Table Plot View.
 
         The window fills its panels from the case's selection, the way the
@@ -1142,13 +1150,22 @@ class PlotOps:
         and left selected, `plot_stacked`'s reading of its own paths; a
         path the tree does not hold is refused by the selection with its
         name, before the window is opened.
+
+        `rows` restricts which rows a two-axis panel draws -- the axis its
+        rows walk, named at the 0-based indices to keep
+        (`{"energy_band": [0, 1, 2]}`) -- which is how "compare the bands 0
+        to 5" is answered with six curves and not eight. A panel that does
+        not walk the named axis draws every row, and a `rows` no panel
+        walked is refused by name rather than drawn as every row beside a
+        restriction that did nothing.
         """
         view = self._viewForUri(uri)
         self.select_signals(uri, paths)
         from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotAsTable \
             import QVizPlotAsTable
         command = QVizPlotAsTable(view, all_DTV=False,
-                                  plotAxis=plot_axis, columns=columns)
+                                  plotAxis=plot_axis, columns=columns,
+                                  rows=rows)
         frame = command.execute()
         if frame is not None:
             self.api.addPlotWidgetToMDI(frame)
@@ -1159,18 +1176,23 @@ class PlotOps:
                                             'value the panels can draw'))
         return self._windowReport(frame)
 
-    def plot_stacked(self, uri, paths, plot_axis='TIME'):
+    def plot_stacked(self, uri, paths, plot_axis='TIME', rows=None):
         """The named paths, stacked one panel per quantity.
 
         The selection is what `QVizPlotAsStacked` reads, so the paths are
         selected first and left selected: the window's panels are filled
         from that state, and clearing it would take the panels with it.
+
+        `rows` restricts which rows a two-axis panel draws, exactly as it
+        does for the table -- the axis its rows walk, named at the 0-based
+        indices to keep (`{"energy_band": [0, 1, 2]}`).
         """
         view = self._viewForUri(uri)
         from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotAsStacked \
             import QVizPlotAsStacked
         self.select_signals(uri, paths)
-        command = QVizPlotAsStacked(view, all_DTV=False, plotAxis=plot_axis)
+        command = QVizPlotAsStacked(view, all_DTV=False, plotAxis=plot_axis,
+                                    rows=rows)
         frame = command.execute()
         if frame is not None:
             self.api.addPlotWidgetToMDI(frame)
