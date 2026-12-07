@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -105,9 +106,14 @@ class QVizPromptManager(QDialog):
         layout.addLayout(row)
 
         # --- the catalogue itself --------------------------------------
+        # The list takes the window's stretch: it is the one widget with
+        # nothing to say of its own, and the one that can give space back
+        # when the form below it opens. A fixed height everywhere else and
+        # a list that grows is what keeps the buttons at the bottom of the
+        # window on screen -- the form used to push them off.
         self.listBox = QListWidget()
         self.listBox.currentItemChanged.connect(self._onPick)
-        layout.addWidget(self.listBox)
+        layout.addWidget(self.listBox, 1)
 
         self.bodyView = QPlainTextEdit()
         self.bodyView.setReadOnly(True)
@@ -146,6 +152,19 @@ class QVizPromptManager(QDialog):
         layout.addLayout(actions)
 
         # --- the form of a prompt: new one, or the one on show ---------
+        # The form is a widget of its own, in a scroll area with a ceiling
+        # on its height. Stacked below the action row it used to be able
+        # to push it off the bottom of the window: the form is the one
+        # part that grows -- a prompt filed by hand runs to dozens of
+        # lines, and the body edit grew with it, unbounded -- so on a
+        # screen that does not fit the whole window the *Put in the box*,
+        # *Run*, *Edit*, *Delete* and *New* buttons went out of sight and
+        # the window could not be closed from its own form. The list above
+        # gives that space back (it holds the stretch), and a form taller
+        # than the ceiling scrolls inside its area instead.
+        self.formWidget = QWidget()
+        formLayout = QVBoxLayout(self.formWidget)
+        formLayout.setContentsMargins(0, 0, 0, 0)
         self.formTitle = QLabel('')
         self.nameEdit = QLineEdit()
         self.categoryEdit = QLineEdit()
@@ -153,6 +172,7 @@ class QVizPromptManager(QDialog):
         self.bodyEdit = QPlainTextEdit()
         self.bodyEdit.setPlaceholderText(
             'the prompt, with its holes written {shot}, {figure}, {rho}…')
+        self.bodyEdit.setMaximumHeight(160)
         self.variablesEdit = QLineEdit()
         self.variablesEdit.setPlaceholderText(
             'default values (optional): shot=54924; rho=0.8')
@@ -160,23 +180,44 @@ class QVizPromptManager(QDialog):
         self.saveButton.clicked.connect(self._saveForm)
         self.cancelButton = QPushButton('Cancel')
         self.cancelButton.clicked.connect(self.hideForm)
-        self.hideForm()
-        layout.addWidget(self.formTitle)
-        layout.addWidget(QLabel('name'))
-        layout.addWidget(self.nameEdit)
-        layout.addWidget(QLabel('category'))
-        layout.addWidget(self.categoryEdit)
-        layout.addWidget(QLabel('description'))
-        layout.addWidget(self.descriptionEdit)
-        layout.addWidget(QLabel('the prompt'))
-        layout.addWidget(self.bodyEdit)
-        layout.addWidget(QLabel('defaults'))
-        layout.addWidget(self.variablesEdit)
+        formLayout.addWidget(self.formTitle)
+        formLayout.addWidget(QLabel('name'))
+        formLayout.addWidget(self.nameEdit)
+        formLayout.addWidget(QLabel('category'))
+        formLayout.addWidget(self.categoryEdit)
+        formLayout.addWidget(QLabel('description'))
+        formLayout.addWidget(self.descriptionEdit)
+        formLayout.addWidget(QLabel('the prompt'))
+        formLayout.addWidget(self.bodyEdit)
+        formLayout.addWidget(QLabel('defaults'))
+        formLayout.addWidget(self.variablesEdit)
         formRow = QHBoxLayout()
         formRow.addWidget(self.saveButton)
         formRow.addWidget(self.cancelButton)
         formRow.addStretch(1)
-        layout.addLayout(formRow)
+        formLayout.addLayout(formRow)
+        self.formArea = QScrollArea()
+        self.formArea.setWidgetResizable(True)
+        self.formArea.setFrameShape(QScrollArea.NoFrame)
+        self.formArea.setMaximumHeight(320)
+        self.formArea.setWidget(self.formWidget)
+        self.formArea.setVisible(False)
+        layout.addWidget(self.formArea)
+        # The form starts closed -- and it can only be closed once every
+        # widget it closes over exists: ``hideForm`` walks the area too, so
+        # an earlier call here would answer an AttributeError inside the
+        # constructor and leave the panel holding no window at all.
+        self.hideForm()
+
+    def _formWidgets(self):
+        """The widgets the form owns: what ``showForm`` and ``hideForm``
+        show and take away, the area included -- a form that is hidden but
+        whose area still stands would leave a blank strip above the
+        buttons, and one whose area is shown with its widgets hidden would
+        leave a scrollable nothing."""
+        return (self.formTitle, self.nameEdit, self.categoryEdit,
+                self.descriptionEdit, self.bodyEdit, self.variablesEdit,
+                self.saveButton, self.cancelButton, self.formArea)
 
     # ------------------------------------------------------------------ list
 
@@ -196,19 +237,13 @@ class QVizPromptManager(QDialog):
         self.status.setText('REFUSAL — %s' % e)
 
     def hideForm(self):
-        for widget in (self.formTitle, self.nameEdit, self.categoryEdit,
-                       self.descriptionEdit, self.bodyEdit,
-                       self.variablesEdit, self.saveButton,
-                       self.cancelButton):
+        for widget in self._formWidgets():
             widget.setVisible(False)
         self._editing = None
 
     def showForm(self, title):
         self.formTitle.setText(title)
-        for widget in (self.formTitle, self.nameEdit, self.categoryEdit,
-                       self.descriptionEdit, self.bodyEdit,
-                       self.variablesEdit, self.saveButton,
-                       self.cancelButton):
+        for widget in self._formWidgets():
             widget.setVisible(True)
 
     def refresh(self):
