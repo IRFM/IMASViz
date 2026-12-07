@@ -42,6 +42,8 @@ from imasviz.VizGUI.VizGUICommands.QVizAbstractCommand import QVizAbstractComman
 from imasviz.VizDataAccess.QVizNodePlotting import QVizNodePlotting
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot import QVizCurvePlot
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizImagePlot import QVizImagePlot
+from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizStackedPlot import QVizStackedPlot
+from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizTablePlot import QVizTablePlot
 
 
 class QVizPlotOneNode(QVizAbstractCommand):
@@ -141,6 +143,22 @@ class QVizPlotOneNode(QVizAbstractCommand):
             if frame is None:
                 raise ValueError('No open figure "' + self.intoFigureKey +
                                  '" to add "' + self.path() + '" to.')
+            if isinstance(frame, (QVizTablePlot, QVizStackedPlot)):
+                # A curve asked of a window of panels used to reach `draw`,
+                # which calls `frame.plot(...)` with the curve kwargs a panel
+                # window does not take -- a TypeError out of a Qt call, not a
+                # refusal with a way out in it. The window says what it is
+                # and which gesture fills it: its panels are added with
+                # plot(mode="table"/"stacked", into_figure_key=...), the
+                # merge of its own kind.
+                kind = ('table' if isinstance(frame, QVizTablePlot)
+                        else 'stacked')
+                raise ValueError(
+                    '"%s" is a %s window, not a window of curves: its panels '
+                    'are added with plot(mode="%s", into_figure_key=...). A '
+                    'curve is added to a curve window (see list_windows), '
+                    'e.g. Plot1.'
+                    % (self.intoFigureKey, kind, kind))
             return frame
 
         plotting = QVizNodePlotting(self.treeNode)
