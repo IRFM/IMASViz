@@ -325,6 +325,7 @@ from imasviz.VizAgent.agent_guards import (
     _groundedFigureKeys,
     _READ_GESTURES,
     _WORK_GESTURES,
+    _workCallKey,
     fabricatedFigureKeys,
     noteClaimed,
     reportClaimed,
@@ -697,6 +698,14 @@ class AgentLoop(QObject):
         # the figure's existence, which this one does not.
         acted_on = set()
         read_from = set()
+        # The work calls this request already ran, by the identity of the
+        # call (`_workCallKey`), to the figure keys each drew. A work call
+        # repeated with the same arguments is a repeat, not new work: the
+        # window the first call drew holds the answer, and a second identical
+        # window is the field shape the dedup guard below refuses (three
+        # identical Table Plot Views from three identical `plot_table`
+        # calls). Empty while no work call ran -- the state the guard keys on.
+        ran_work = {}
         # The re-anchor messages the loop appends to pull a refused answer
         # back on to the request, tracked by object identity: the
         # acceptance keeps the turn in `self.history` without them -- a
@@ -818,6 +827,29 @@ class AgentLoop(QObject):
                         name, json.dumps(args)[:80]),
                         live=tools_mode == 'verbose')
                     try:
+                        if gesture in _WORK_GESTURES:
+                            # A work call this request already ran with the
+                            # same arguments is a repeat, not new work: the
+                            # window the first call drew holds the answer, and
+                            # a second identical window is the field shape the
+                            # dedup guard refuses (three identical Table Plot
+                            # Views from three identical `plot_table` calls).
+                            # Refuse before dispatching, so the repeat opens
+                            # nothing.
+                            key = _workCallKey(gesture, args)
+                            prior = ran_work.get(key)
+                            if prior is not None:
+                                held = ', '.join(sorted(prior))
+                                raise ValueError(
+                                    '%s already ran for this request with the '
+                                    'same arguments -- it is a repeat, not new '
+                                    'work.%s The window it drew holds the '
+                                    'answer: read it back with read_figure('
+                                    'action="stats"), or change what you ask '
+                                    'for, rather than run it again.'
+                                    % (name,
+                                       (' It drew %s.' % held) if held
+                                       else ''))
                         result = self.dispatcher.call(
                             lambda n=name, a=args: self._dispatch(
                                 n, a, user_prompt=user_prompt))
@@ -863,8 +895,9 @@ class AgentLoop(QObject):
                         # the way the report path is: a refused call
                         # grounds nothing.
                         if gesture in _WORK_GESTURES:
-                            acted_on.update(
-                                _groundedFigureKeys(args, result))
+                            keys = _groundedFigureKeys(args, result)
+                            acted_on.update(keys)
+                            ran_work[_workCallKey(gesture, args)] = keys
                         elif gesture in _READ_GESTURES:
                             read_from.update(
                                 _groundedFigureKeys(args, result))

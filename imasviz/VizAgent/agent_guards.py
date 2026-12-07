@@ -17,6 +17,7 @@ every other refusal in this repository. The loop itself lives in
 and the sets behind them stay private to this module.
 """
 
+import json
 import re
 
 from imasviz.VizAgent.tools import TOOLS, memberNames, offeredNames
@@ -393,6 +394,21 @@ def _groundedFigureKeys(args, result):
             if isinstance(entry, dict) and isinstance(entry.get('key'), str):
                 keys.append(entry['key'])
     return set(keys)
+
+
+def _workCallKey(gesture, args):
+    """The identity of a work call: the gesture and its arguments.
+
+    Two calls of one request that answer the same key did the same work --
+    the second is a repeat, not new work, and opening a second identical
+    window for it is the field shape the dedup guard refuses (three
+    identical Table Plot Views from three identical `plot_table` calls).
+    The arguments are JSON with sorted keys, so a call spelled
+    {a: 1, b: 2} and one spelled {b: 2, a: 1} are the same call;
+    `default=str` keeps a value no JSON encoder knows from raising inside
+    the guard.
+    """
+    return (gesture, json.dumps(args or {}, sort_keys=True, default=str))
 
 
 def _changeClaimNear(text, start, end):

@@ -48,6 +48,17 @@ of them was in the table the loop asks when it grounds a claim, so the
 honest "j'ai tracé les marqueurs de phase sur Plot1" after a
 successful cut was refused twice. They are in the table now, and the
 claims they ground stand.
+
+The other half of the same field run -- three identical Table Plot
+Views from three identical ``plot(mode="table")`` calls -- is the
+repeat guard: a work call this request already ran with the same
+arguments is refused **before it dispatches**, naming the gesture, the
+windows the first call drew, and ``read_figure(action="stats")`` as
+the way back to the answer. The record is grounded on the success, the
+way every deliverable here is: a refused call drew nothing, and
+repeating it is not a repeat of work that never happened. A read is
+not work and never enters the record; different arguments are
+different work and run.
 """
 
 import pytest
@@ -153,6 +164,24 @@ class Core:
                             'drawn': 101,
                             'samples': 101}
                            for t in times]}
+
+    def plot_table(self, uri=None, paths=None, columns=None,
+                   plot_axis=None, **kwargs):
+        """One panel per path, in a Table Plot View of its own -- the
+        field shape the repeat guard refuses: the same call three times
+        opened three identical windows. The answer names the figure it
+        drew and the panels it holds, the way the real gesture does."""
+        self.calls.append('plot_table')
+        if not paths:
+            raise ValueError(
+                'Nothing to plot: no path named a quantity the panels '
+                'can draw.')
+        number = max([int(k[len('TablePlotView:'):])
+                      for k in self._open
+                      if k.startswith('TablePlotView:')] or [0]) + 1
+        key = 'TablePlotView:%d' % number
+        self._open.add(key)
+        return {'figure': key, 'panels': len(paths)}
 
     def scale_curve(self, figure_key, factor, curve=None, **kwargs):
         self.calls.append('scale_curve')
@@ -675,6 +704,169 @@ def test_a_moved_slider_grounds_the_claimed_index(qapp):
         % (out['finished'],)
     assert 'REFUSAL' not in ' '.join(out['lines'])
     assert core.calls == ['set_slice_index']
+
+
+# ------------------------------------------------------------- the repeat
+
+def test_a_repeated_identical_work_call_is_refused_by_name(qapp):
+    """The field shape this guard exists for: the model calls
+    ``plot(mode="table")`` twice with the same arguments and the second
+    call opens a second identical Table Plot View -- the run the user
+    reported drew three of them. The repeat is refused **before it
+    dispatches**: the core ran the draw once, the refusal names the
+    window the first call drew and points at ``read_figure`` instead of
+    the second window, and the honest answer that follows stands -- the
+    figure it claims on is the one the successful call grounded."""
+    core = Core()
+    args = {'mode': 'table', 'uri': 'imas:hdf5?path=x',
+            'paths': ['hard_x_rays.channel[0].radiance.data',
+                      'hard_x_rays.channel[1].radiance.data']}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(content='J\'ai tracé la table des deux canaux sur '
+                            'TablePlotView:1: un panneau par canal.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'fais une table pour comparer la radiance des deux canaux')
+    assert out['finished'] == [None], \
+        'the refusal is a tool answer, not the end of the ask: %r' \
+        % (out['finished'],)
+    assert core.calls == ['plot_table'], \
+        'the repeat must not reach the core -- it is refused before it ' \
+        'dispatches'
+    assert 'TablePlotView:2' not in core._open, \
+        'the second identical window must never open'
+    refusals = [line for line in out['lines'] if 'REFUSAL' in line]
+    assert refusals, 'the repeat is refused by name, in the transcript'
+    text = ' '.join(refusals)
+    assert 'TablePlotView:1' in text, \
+        'the refusal names the window the first call drew'
+    assert 'read_figure' in text, \
+        'the refusal points at the read that holds the answer'
+
+
+def test_a_repeat_with_different_arguments_still_runs(qapp):
+    """Non-vacuity of the guard: a second table over a different set of
+    paths is different work, not a repeat -- it runs and opens its own
+    window. The identity of a call is its arguments, not its gesture."""
+    core = Core()
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': {
+            'mode': 'table', 'uri': 'imas:hdf5?path=x',
+            'paths': ['hard_x_rays.channel[0].radiance.data']}}],
+            content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': {
+            'mode': 'table', 'uri': 'imas:hdf5?path=x',
+            'paths': ['hard_x_rays.channel[0].radiance.data',
+                      'hard_x_rays.channel[1].radiance.data']}}],
+            content=''),
+        LLMResponse(content='J\'ai tracé les deux tables sur '
+                            'TablePlotView:1 et TablePlotView:2.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'fais deux tables, une par canal puis les deux')
+    assert out['finished'] == [None], \
+        'different work must stand: %r' % (out['finished'],)
+    assert 'REFUSAL' not in ' '.join(out['lines']), \
+        'a different set of paths is not a repeat'
+    assert core.calls == ['plot_table', 'plot_table']
+    assert 'TablePlotView:1' in core._open
+    assert 'TablePlotView:2' in core._open
+
+
+def test_the_argument_order_does_not_defeat_the_guard(qapp):
+    """The identity of a call is sorted arguments: ``{a: 1, b: 2}`` and
+    ``{b: 2, a: 1}`` are the same call, and the guard refuses the second
+    spelling of the first just as it refuses the copy."""
+    core = Core()
+    first = {'mode': 'table', 'uri': 'imas:hdf5?path=x',
+             'paths': ['hard_x_rays.channel[0].radiance.data']}
+    second = {'paths': ['hard_x_rays.channel[0].radiance.data'],
+              'uri': 'imas:hdf5?path=x', 'mode': 'table'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': first}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': second}],
+                    content=''),
+        LLMResponse(content='La table est sur TablePlotView:1.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'fais une table du canal 0')
+    assert core.calls == ['plot_table'], \
+        'the same call in another order is the same call'
+    assert 'TablePlotView:2' not in core._open
+
+
+def test_a_refused_work_call_is_not_recorded_as_run(qapp):
+    """The record is grounded on the success, the way the report path is:
+    a call that was refused drew no window, and repeating the identical
+    call is not a repeat of work that never happened. Both calls reach
+    the core and both are refused by the core's own reason -- not the
+    second one by the repeat guard."""
+    core = Core()
+    args = {'mode': 'single', 'uri': 'imas:hdf5?path=x',
+            'path': 'core.temperature', 'into_figure_key': 'Ghost9'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'plot', 'args': dict(args)}],
+                    content=''),
+        LLMResponse(content='L\'ajout sur Ghost9 a été refusé: la '
+                            'fenêtre n\'existe pas.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'ajoute la température sur Ghost9')
+    assert out['finished'] == [None]
+    assert core.calls == ['plot_one', 'plot_one'], \
+        'a refused call grounds no repeat: both ran and were refused by ' \
+        'the core itself'
+    text = ' '.join(out['lines'])
+    assert 'No window holds the key' in text, \
+        'the core\'s own refusal is what stands'
+    assert 'already ran for this request' not in text, \
+        'the repeat guard must not fire on a call that drew nothing'
+
+
+def test_a_repeated_read_still_runs(qapp):
+    """The guard is on work, not on reads: reading the same figure back
+    twice is two reads of the state it holds, and ``curve_stats`` is in
+    no set the record asks."""
+    core = Core()
+    core._open = {'Plot1'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{'name': 'read_figure',
+                                 'args': {'figure_key': 'Plot1',
+                                          'action': 'stats'}}],
+                    content=''),
+        LLMResponse(tool_calls=[{'name': 'read_figure',
+                                 'args': {'figure_key': 'Plot1',
+                                          'action': 'stats'}}],
+                    content=''),
+        LLMResponse(content='Plot1 est là: la pression y est tracée, '
+                            '100 points.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'relis Plot1 deux fois')
+    assert out['finished'] == [None]
+    assert core.calls == ['curve_stats', 'curve_stats'], \
+        'a read is not work: it runs again'
+    assert 'REFUSAL' not in ' '.join(out['lines'])
+
+
+def test_workCallKey_is_the_gesture_and_sorted_arguments():
+    """The identity of a work call, at the helper: the gesture and the
+    arguments with sorted keys, so the order a model spells them in is
+    not the identity; a value no JSON encoder knows does not raise
+    inside the guard (``default=str``)."""
+    from imasviz.VizAgent.agent_guards import _workCallKey
+    a = _workCallKey('plot_table', {'uri': 'u', 'paths': ['x']})
+    b = _workCallKey('plot_table', {'paths': ['x'], 'uri': 'u'})
+    assert a == b, 'the argument order is not the identity of the call'
+    assert _workCallKey('plot_table',
+                        {'uri': 'u', 'paths': ['x', 'y']}) != a
+    assert _workCallKey('plot_stacked',
+                        {'uri': 'u', 'paths': ['x']}) != a, \
+        'the gesture is part of the identity'
+    assert _workCallKey('plot_table', {'tags': {'a', 'b'}}) is not None, \
+        'a value no JSON encoder knows must not raise inside the guard'
 
 
 # ------------------------------------------------------------ the detector
