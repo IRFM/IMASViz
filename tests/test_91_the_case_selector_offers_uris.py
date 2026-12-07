@@ -214,12 +214,18 @@ def test_the_selected_row_opens_its_uri(imasdb, qapp, monkeypatch, qtbot):
     assert emitted == [first, sel.listView.item(0).data(Qt.UserRole)]
 
 
-def test_a_pasted_uri_opens_as_typed(qapp, qtbot):
-    """The free line is a URI and opens as typed -- UDA, remote, or local."""
+def test_a_pasted_uri_opens_as_typed(qapp, qtbot, tmp_path, monkeypatch):
+    """The free line is a URI and opens as typed -- UDA, remote, or local.
+
+    The history the free line now keeps is pointed at a temporary home: the
+    suite does not isolate ``$HOME``, and a test must not leave a URI in the
+    machine's own history.
+    """
+    monkeypatch.setenv('HOME', str(tmp_path))
     sel = QVizCaseSelector()
     emitted = []
     sel.uriOpened.connect(lambda u: emitted.append(u))
-    sel.freeText.setText('imas:uda?user=g2lfleur;database=JT60SA;shot=957;run=0')
+    sel.freeText.setEditText('imas:uda?user=g2lfleur;database=JT60SA;shot=957;run=0')
     sel.openFree()
     assert emitted == ['imas:uda?user=g2lfleur;database=JT60SA;shot=957;run=0']
 

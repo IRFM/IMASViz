@@ -154,6 +154,12 @@ class GUIFrame(QTabWidget):
         self.modeCombo = QComboBox()
         self.modeCombo.addItems(['Local shots (list)', 'Free entry (URI)',
                                  'Legacy (5 fields)'])
+        # Free entry (URI) is the mode the panel opens in: the URI is the
+        # thing the selection is, and a run starts on the presentation that
+        # names it. The local list stays one switch away at index 0, and the
+        # free line remembers the URIs it has been opened with (see
+        # QVizCaseSelector.rememberUri).
+        self.modeCombo.setCurrentIndex(1)
         self.modeCombo.currentIndexChanged.connect(self.onModeChanged)
         header.addWidget(self.modeCombo)
         header.addStretch(1)
@@ -355,17 +361,19 @@ class GUIFrame(QTabWidget):
         try:
             try:
                 self.CheckInputsFromTab2()
-                self.mainMenuController.openShotView.Open(evt, self.URI.text())
+                # The URI line is the selector's free combo: what it holds is
+                # the text of its line edit, not the item under it.
+                self.mainMenuController.openShotView.Open(evt, self.URI.lineEdit().text())
 
             except Exception as e:
                 raise ValueError(str(e))
 
         except ValueError as e:
-            logging.getLogger('logPanel').error('Unable to open URI ' + self.URI.text() + ': ' + str(e))
+            logging.getLogger('logPanel').error('Unable to open URI ' + self.URI.lineEdit().text() + ': ' + str(e))
 
     def CheckInputsFromTab2(self):
 
-        if self.URI.text() == '':
+        if self.URI.lineEdit().text() == '':
             raise ValueError("'URI' field is empty.")
 
 
