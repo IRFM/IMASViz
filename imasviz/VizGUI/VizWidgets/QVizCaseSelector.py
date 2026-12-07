@@ -8,9 +8,10 @@
 # ****************************************************
 
 import logging
+import os
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog,
-                               QHBoxLayout, QLabel, QLineEdit,
+                               QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QPushButton,
                                QVBoxLayout, QWidget)
 
@@ -33,7 +34,9 @@ class QVizCaseSelector(QWidget):
     reach), and *Folder…* turns a chosen folder of ``*.h5`` into the ``path=``
     URI. The whole thing emits URIs and never the five derived parameters --
     that is the point of a URI-first selection: what the user chose is the
-    string the shot is opened with.
+    string the shot is opened with. The free line is an editable combo: the
+    ten most recent URIs opened through it are remembered under
+    :file:`~/.imasviz/free_uri_history` and offered in its dropdown.
     """
 
     uriOpened = Signal(str)
@@ -139,9 +142,25 @@ class QVizCaseSelector(QWidget):
             'The sort and the filter apply to this list.')
         layout.addWidget(self.listView)
 
-        self.freeText = QLineEdit(self)
-        self.freeText.setPlaceholderText(
+        # The free line is an editable combo: the ten most recent URIs the
+        # user opened through it are kept under $HOME/.imasviz/free_uri_history
+        # and offered in the dropdown, most recent first. Typing stays the
+        # gesture; the history is what the dropdown adds. The line itself
+        # starts empty -- the placeholder is what a first run sees, and the
+        # history is one click away rather than a URI opened by accident.
+        self.freeText = QComboBox(self)
+        self.freeText.setEditable(True)
+        self.freeText.setInsertPolicy(QComboBox.NoInsert)
+        self.freeText.lineEdit().setPlaceholderText(
             'imas:hdf5?path=…   or   imas:uda?user=…;database=…;shot=…;run=…')
+        self.freeText.setToolTip(
+            'Any URI the Access Layer takes -- a UDA shot, a remote shot, or '
+            'one the local walk does not reach. The dropdown holds the most '
+            'recent URIs opened through this line.')
+        history = self.readUriHistory()
+        if history:
+            self.freeText.addItems(history)
+            self.freeText.setEditText('')
         layout.addWidget(self.freeText)
 
         buttons = QHBoxLayout()
@@ -154,7 +173,7 @@ class QVizCaseSelector(QWidget):
         layout.addLayout(buttons)
 
         self.listView.itemDoubleClicked.connect(self.openRow)
-        self.freeText.returnPressed.connect(self.openFree)
+        self.freeText.lineEdit().returnPressed.connect(self.openFree)
         self.openButton.clicked.connect(self.openCurrent)
         self.copyButton.clicked.connect(self.copyUri)
         self.folderButton.clicked.connect(self.pickFolder)
@@ -463,14 +482,85 @@ class QVizCaseSelector(QWidget):
 
         Refused, not sent empty: an empty line is an answer the user did not
         give, and opening one would spend a gesture on a shot that was never
-        named.
+        named. A URI that is opened is remembered -- the free line keeps the
+        ten most recent ones for the dropdown (``rememberUri``); the history
+        is the history's own affair and never costs the open.
         """
-        text = self.freeText.text().strip()
+        # The text of an editable combo is what the line holds, not what the
+        # current item says: a URI typed and not (yet) remembered is in the
+        # line edit, and `currentText` would answer the item under it.
+        text = self.freeText.lineEdit().text().strip()
         if not text:
             logging.getLogger('logPanel').error(
                 'No URI to open: type a URI in the free line.')
             return
+        self.rememberUri(text)
         self.uriOpened.emit(text)
+
+    # The free line's history: the ten most recent URIs, most recent first.
+    #
+    # Runtime state, under $HOME/.imasviz/free_uri_history -- beside the
+    # preferences and the plot configurations, never in the repository. The
+    # file holds one URI per line; the reader is what turns it back into the
+    # list, so a line the writer never spelled costs nothing.
+
+    FREE_URI_HISTORY = 10
+
+    @staticmethod
+    def freeUriHistoryPath():
+        home = os.environ.get('HOME', os.getcwd())
+        return os.path.join(home, '.imasviz', 'free_uri_history')
+
+    @staticmethod
+    def readUriHistory():
+        """The remembered URIs, most recent first, at most ``FREE_URI_HISTORY``.
+
+        A file that cannot be read is named in the log of the session and
+        answered as an empty history: the dropdown starts empty, and the free
+        line still opens whatever is typed into it.
+        """
+        path = QVizCaseSelector.freeUriHistoryPath()
+        if not os.path.exists(path):
+            return []
+        uris = []
+        try:
+            with open(path) as f:
+                for line in f:
+                    uri = line.strip()
+                    if uri and uri not in uris:
+                        uris.append(uri)
+        except OSError as bad:
+            logging.getLogger('logPanel').warning(
+                'The free URI history could not be read (%s): the dropdown '
+                'starts empty.' % bad)
+            return []
+        return uris[:QVizCaseSelector.FREE_URI_HISTORY]
+
+    def rememberUri(self, uri):
+        """Record `uri` as the most recent one, and refill the dropdown.
+
+        A URI already remembered moves to the front instead of being written
+        twice, and the list never grows past ``FREE_URI_HISTORY``. The write
+        is the history's own affair: a file that cannot be written costs the
+        remembering, named in the log of the session, and never the open the
+        gesture is about.
+        """
+        uris = [uri] + [one for one in self.readUriHistory() if one != uri]
+        uris = uris[:QVizCaseSelector.FREE_URI_HISTORY]
+        path = QVizCaseSelector.freeUriHistoryPath()
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w') as f:
+                f.write(''.join(one + '\n' for one in uris))
+        except OSError as bad:
+            logging.getLogger('logPanel').warning(
+                'The free URI history could not be written to %s: %s'
+                % (path, bad))
+            return
+        self.freeText.clear()
+        self.freeText.addItems(uris)
+        self.freeText.setCurrentIndex(0)
+        self.freeText.setEditText(uri)
 
     def openCurrent(self):
         """*Open*: the selected row if there is one, else the free line.
@@ -494,7 +584,7 @@ class QVizCaseSelector(QWidget):
         """
         uri = self.selectedUri()
         if uri is None:
-            uri = self.freeText.text().strip()
+            uri = self.freeText.lineEdit().text().strip()
         if not uri:
             logging.getLogger('logPanel').error(
                 'No URI to copy: choose a shot, or type a URI.')
@@ -514,4 +604,4 @@ class QVizCaseSelector(QWidget):
             self, "Folder holding the shot's *.h5 files")
         if not folder:
             return
-        self.freeText.setText(hdf5PathUri(folder))
+        self.freeText.setEditText(hdf5PathUri(folder))
