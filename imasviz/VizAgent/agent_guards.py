@@ -325,11 +325,22 @@ _CLAIM_NEGATION_RE = re.compile(r'\bnot\b|\bpas\b|\bnever\b')
 # Plot1 » after a successful `find_plasma_phases(figure_key="Plot1")`
 # met the unperformed-work guard twice: the call had done the work,
 # and the table had never heard of the gesture that did it.
+#
+# The coupling and the window moves join them the same way:
+# `windowed_coupling` draws its curves on the figure a `figure_key`
+# names -- its own `CouplingImage:` window for coherence -- and
+# `set_image_window` / `set_slice_index` move the window of pictures or
+# the slider of a band: work on the window, answered as the `window`
+# key the transforms answer. Same field shape as the markers -- an
+# honest « j'ai borné la fenêtre d'image » after a successful
+# `configure_axes(operation="image_window")` meets a guard whose table
+# had never told the gesture belongs to the draws.
 _WORK_GESTURES = frozenset((
     'plot_one', 'plot_slice', 'plot_slices', 'plot_selection',
     'plot_table', 'plot_stacked', 'equilibrium_surfaces',
     'equilibrium_at_time', 'run_plugin', 'find_plasma_phases',
-    'detect_events', 'clear_event_marks', 'scale_curve', 'shift_curve',
+    'detect_events', 'clear_event_marks', 'windowed_coupling',
+    'set_image_window', 'set_slice_index', 'scale_curve', 'shift_curve',
     'normalize_curve', 'reset_curve', 'remove_curve', 'set_axis_range',
     'set_log_scale', 'invert_axis'))
 # `list_windows` is a read of the session's own figures: the answer is

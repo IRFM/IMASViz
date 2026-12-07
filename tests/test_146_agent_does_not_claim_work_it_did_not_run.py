@@ -37,14 +37,17 @@ until a content word says otherwise.
 Same shape as the rest of ``ask``: refused by name, re-anchored once to
 do the work or read it, refused again on a second ungrounded claim.
 
-The marker family was the last shape this guard refused by mistake: a
-phase cut (``find_plasma_phases``) or an event detection
-(``detect_events``) asked with a ``figure_key`` lays its marks on a
-figure that stands, and ``clear_event_marks`` takes them off -- work
-on the figure -- yet none of the three was in the table the loop asks
-when it grounds a claim, so the honest "j'ai tracé les marqueurs de
-phase sur Plot1" after a successful cut was refused twice. They are in
-the table now, and the claims they ground stand.
+The marker family and the window moves were the shapes this guard
+refused by mistake: a phase cut (``find_plasma_phases``) or an event
+detection (``detect_events``) asked with a ``figure_key`` lays its
+marks on a figure that stands, ``clear_event_marks`` takes them off,
+``windowed_coupling`` draws its curves on a figure a ``figure_key``
+names, and ``set_image_window`` / ``set_slice_index`` move the window
+of pictures or the slider of a band -- work on the figure -- yet none
+of them was in the table the loop asks when it grounds a claim, so the
+honest "j'ai tracé les marqueurs de phase sur Plot1" after a
+successful cut was refused twice. They are in the table now, and the
+claims they ground stand.
 """
 
 import pytest
@@ -211,6 +214,47 @@ class Core:
             raise ValueError(
                 'No window holds the key "%s" any more' % figure_key)
         return {'figure': figure_key, 'cleared': 4}
+
+    def windowed_coupling(self, uri=None, path=None, path_b=None,
+                          method='rolling', figure_key=None, **kwargs):
+        """The coupling, answering `figure` when a window is named -- the
+        curve figure for rolling/lag, the picture window for coherence --
+        the way the real gesture answers. A `figure_key` the session does
+        not hold is refused, the way `_windowForKey` refuses it."""
+        self.calls.append('windowed_coupling')
+        answer = {'method': method, 'valid_fraction': 0.9}
+        if figure_key is not None:
+            if figure_key not in self._open:
+                raise ValueError(
+                    'No window holds the key "%s" any more' % figure_key)
+            answer['figure'] = figure_key
+        return answer
+
+    def set_image_window(self, figure_key=None, start=None, count=None,
+                         **kwargs):
+        """The window move, answering the state the window holds after
+        the call -- the `window` key the transforms answer. An ask that
+        names neither bound is refused, the way the real gesture is."""
+        self.calls.append('set_image_window')
+        if figure_key not in self._open:
+            raise ValueError(
+                'No window holds the key "%s" any more' % figure_key)
+        if start is None and count is None:
+            raise ValueError(
+                'A window moved, or resized: `start` is where it sits on '
+                'the axis it reads across, `count` how many pictures it '
+                'holds.')
+        return {'window': figure_key, 'start': start, 'count': count}
+
+    def set_slice_index(self, figure_key=None, axis=None, index=None,
+                        **kwargs):
+        """The slider move, answering the state the band holds after the
+        call -- the `window` key the transforms answer."""
+        self.calls.append('set_slice_index')
+        if figure_key not in self._open:
+            raise ValueError(
+                'No window holds the key "%s" any more' % figure_key)
+        return {'window': figure_key, 'axis': axis, 'index': index}
 
 
 @pytest.fixture(autouse=True)
@@ -555,6 +599,82 @@ def test_a_marker_claim_on_a_figure_the_call_did_not_touch_is_still_refused(qapp
     ], 'marque les phases')
     assert out['finished'][0] is not None
     assert 'Plot1' in out['finished'][0], 'the refusal must name the figure'
+
+
+# --------------------------------------- the coupling and the moves
+
+def test_coupling_drawn_on_a_figure_grounds_the_claim(qapp):
+    """`analyze_signal(action="coupling")` asked with a `figure_key`
+    draws its curves on the figure that stands and answers the `figure`
+    they went on: the honest « j'ai tracé le couplage sur Plot1 » stands
+    on the call, the marker family's field shape one gesture over."""
+    core = Core()
+    core._open = {'Plot1'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{
+            'name': 'analyze_signal',
+            'args': {'action': 'coupling', 'uri': 'imas:hdf5?path=x',
+                     'path': 'magnetics.bpol_probe[0].field.data',
+                     'path_b': 'magnetics.flux_loop[0].flux.data',
+                     'method': 'rolling', 'figure_key': 'Plot1'}}],
+            content=''),
+        LLMResponse(content='J\'ai tracé le couplage des deux signaux '
+                            'sur Plot1.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'trace le couplage des deux signaux sur Plot1')
+    assert out['finished'] == [None], \
+        'a coupling drawn on the figure and an honest claim must stand: ' \
+        '%r' % (out['finished'],)
+    assert 'REFUSAL' not in ' '.join(out['lines'])
+    assert core.calls == ['windowed_coupling']
+
+
+def test_a_moved_image_window_grounds_the_claimed_bounds(qapp):
+    """`configure_axes(operation="image_window")` moves the window of
+    pictures and answers the state it holds: the honest « j'ai borné la
+    fenêtre d'image » -- `borné` is a change word of the guard's family
+    -- stands on the call, where before the fix the gesture was in no
+    set the loop asks."""
+    core = Core()
+    core._open = {'Image1'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{
+            'name': 'configure_axes',
+            'args': {'operation': 'image_window', 'figure_key': 'Image1',
+                     'start': 4, 'count': 6}}],
+            content=''),
+        LLMResponse(content='J\'ai borné la fenêtre d\'image Image1 à '
+                            'partir de 4, six pictures.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'borne la fenêtre d\'image Image1')
+    assert out['finished'] == [None], \
+        'a window moved and an honest claim must stand: %r' \
+        % (out['finished'],)
+    assert 'REFUSAL' not in ' '.join(out['lines'])
+    assert core.calls == ['set_image_window']
+
+
+def test_a_moved_slider_grounds_the_claimed_index(qapp):
+    """`configure_axes(operation="slice_index")` poses the band's slider
+    and answers the state the band holds: the honest « j'ai décalé le
+    curseur » -- `décalé` is a change word -- stands on the call."""
+    core = Core()
+    core._open = {'Plot1'}
+    out = runTurn(core, [
+        LLMResponse(tool_calls=[{
+            'name': 'configure_axes',
+            'args': {'operation': 'slice_index', 'figure_key': 'Plot1',
+                     'axis': 'time_slice', 'index': 42}}],
+            content=''),
+        LLMResponse(content='J\'ai décalé le curseur de Plot1 à l\'index '
+                            '42 de la ligne time_slice.',
+                    tool_calls=None, finish_reason='stop'),
+    ], 'déplace le curseur de Plot1')
+    assert out['finished'] == [None], \
+        'a slider moved and an honest claim must stand: %r' \
+        % (out['finished'],)
+    assert 'REFUSAL' not in ' '.join(out['lines'])
+    assert core.calls == ['set_slice_index']
 
 
 # ------------------------------------------------------------ the detector
