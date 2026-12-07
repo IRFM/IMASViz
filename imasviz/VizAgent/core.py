@@ -526,13 +526,48 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps,
                 spellings.append(value)
         return spellings
 
-    def _nodeForPath(self, view, path, occurrence=None):
+    def _resolvePathNode(self, view, path, occurrence=None):
+        """The node `path` names, or the family it names -- never both.
+
+        Answers `(node, None)` when a node holds the path concretely -- as
+        its display path or its data name -- the one quantity the path
+        names. Answers `(None, spellings)` when no node holds it concretely
+        but one or more hold it as their parametrized data path: the path is
+        then the name of a whole array of structures, and `spellings` are
+        the data names of its members. Resolving such a path to the first
+        node it matches would answer element 0 of the family for whatever
+        element the caller meant, silently -- the field run that drew
+        "channel 0" three times because every path it sent was
+        `channel[i]`, and the first node that spelling matches is channel 0.
+        Answers `(None, None)` when no node holds the path in any spelling.
+        """
+        family = set()
         for node in view.signalsList:
-            if path not in self._aliasesOf(node):
-                continue
             if occurrence is not None and node.getOccurrence() != occurrence:
                 continue
+            if path == node.getPath() or path == node.getDataName():
+                return node, None
+            if path == node.getParametrizedDataPath():
+                family.add(node.getDataName())
+        if family:
+            return None, sorted(family)
+        return None, None
+
+    def _nodeForPath(self, view, path, occurrence=None):
+        node, family = self._resolvePathNode(view, path, occurrence)
+        if node is not None:
             return node
+        if family is not None:
+            # The parametrized spelling of an array of structures names the
+            # whole family, not one element: refuse it by name rather than
+            # let it resolve to element 0 (the field run's silent channel 0).
+            raise ValueError(
+                '"%s" is the name of a whole family, not of one quantity: '
+                'the case holds %d nodes under that spelling -- for example '
+                '%s. Name the element you mean, the way the tree spells it '
+                'with its own index, or ask for the family with the gesture '
+                'that draws it whole.'
+                % (path, len(family), ', '.join(family[:3])))
         if occurrence is not None:
             # The node is not in this occurrence's tree: say so, and name
             # the occurrences the case does hold for this IDS, so the

@@ -232,13 +232,27 @@ class CaseOps:
             command.unselectAll()
         resolved = []
         missing = []
+        families = []
         for path in paths:
-            node = next((candidate for candidate in view.signalsList
-                         if path in self._aliasesOf(candidate)), None)
-            if node is None:
-                missing.append(path)
-            else:
+            node, family = self._resolvePathNode(view, path)
+            if node is not None:
                 resolved.append(node)
+            elif family is not None:
+                families.append((path, family))
+            else:
+                missing.append(path)
+        if families:
+            # The parametrized spelling of an array of structures names the
+            # whole family, not one element: refuse it by name rather than
+            # select element 0 of it (the field run's silent channel 0).
+            detail = '; '.join(
+                '"%s" names %d nodes under that spelling -- for example %s'
+                % (path, len(family), ', '.join(family[:2]))
+                for path, family in families)
+            raise ValueError(
+                '%s. A parametrized path is the name of a whole array of '
+                'structures, not of one element: name the element you mean, '
+                'the way the tree spells it with its own index.' % detail)
         if missing:
             raise ValueError(
                 'Not found in the tree of %s: %s -- inspect_tree('
