@@ -420,7 +420,10 @@ TOOLS = [
         '`time`. "slices": one `path` at several `times`, one trace per '
         'instant. "selection": what the selection holds. "table": one '
         'panel per `paths`. "stacked": `paths` in one window. The '
-        'answer names the figure key.',
+        'answer names the figure key; for "table" and "stacked" it also '
+        'names what each panel drew -- its path with the indices spelled, '
+        'how many curves it holds, and the axis those curves run along '
+        '(one curve per element of a leaf coordinate).',
         {'type': 'object', 'properties': {
             'mode': {'type': 'string',
                      'enum': ['single', 'slice', 'slices', 'selection',

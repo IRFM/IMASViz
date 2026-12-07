@@ -1083,6 +1083,57 @@ class PlotOps:
             self.api.addPlotWidgetToMDI(frame)
         return {'figures': [frame.figureKey for frame in frames]}
 
+    def _drawnReport(self, frame):
+        """What the panels of a table or stacked window drew, one entry each.
+
+        The field shape this answers (west 54924, `hard_x_rays`, "une table
+        pour comparer la radiance du canal 0 et du canal 1 pour
+        energy_band=0 à energy_band=4"): the answer named the figure and the
+        panel count and said nothing about what the panels held, so a model
+        that asked for one band could not tell whether the window drew that
+        band or every band -- and retried the identical call into further
+        identical windows. Each entry carries the panel's own words: the
+        path with the indices it pins spelled (`displayedPath`, the title's
+        reading), how many curves it holds, the axis its curves run along,
+        and -- when it holds several -- the axis those curves walk one per
+        element of: a two-axis leaf draws one curve per band, and
+        "curves: 8, rows: energy_band" is the sentence that says a band
+        cannot be pinned in a table and every band is drawn instead. A read
+        the window refused keeps its panel and says why: `refused` carries
+        the words the panel holds in its place.
+        """
+        drawn = []
+        for panel in frame.panels():
+            entry = {'path': panel.displayedPath(),
+                     'curves': panel.curveCount()}
+            refused = getattr(panel, 'refusalText', None)
+            if refused:
+                entry['refused'] = refused
+            else:
+                along = getattr(panel, 'abscissa', (None, None))
+                if along and along[1]:
+                    entry['along'] = along[1]
+                if entry['curves'] > 1:
+                    rows = getattr(panel, 'rowAxis', None)
+                    if rows:
+                        entry['rows'] = rows
+            drawn.append(entry)
+        return drawn
+
+    def _windowReport(self, frame):
+        """The answer a table or stacked window gives: the figure, the panel
+        count, the abscissa strategy the window was asked for, and what each
+        panel drew (`_drawnReport`). Read through the same `hasattr` guard
+        the panel count already wears, so a frame that answers none of them
+        leaves the answer with what it does answer."""
+        return {'figure': frame.figureKey,
+                'panels': int(frame.panelCount())
+                if hasattr(frame, 'panelCount') else None,
+                'axis': frame.getPlotAxis()
+                if hasattr(frame, 'getPlotAxis') else None,
+                'drawn': self._drawnReport(frame)
+                if hasattr(frame, 'panels') else []}
+
     def plot_table(self, uri, paths, columns=None, plot_axis=None):
         """The named paths, one panel per quantity, in a Table Plot View.
 
@@ -1106,9 +1157,7 @@ class PlotOps:
                 'Nothing to plot: %s' % (self.lastLogLine(view)
                                          or 'the named quantities gave no '
                                             'value the panels can draw'))
-        return {'figure': frame.figureKey,
-                'panels': int(frame.panelCount())
-                if hasattr(frame, 'panelCount') else None}
+        return self._windowReport(frame)
 
     def plot_stacked(self, uri, paths, plot_axis='TIME'):
         """The named paths, stacked one panel per quantity.
@@ -1130,7 +1179,7 @@ class PlotOps:
                 'Nothing to plot: %s' % (self.lastLogLine(view)
                                          or 'the named quantities gave no '
                                             'value the panels can draw'))
-        return {'figure': frame.figureKey}
+        return self._windowReport(frame)
 
     def get_signal(self, uri, path, as_function_of_time=None,
                    coordinate_index=0, time_index=None,

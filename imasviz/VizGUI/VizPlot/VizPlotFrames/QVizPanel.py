@@ -65,6 +65,12 @@ class QVizPanel(QWidget):
         self._frame = frame
         # (key, name) of the axis the curve runs along, filled by plot().
         self.abscissa = (None, None)
+        # Short name of the axis a two-axis read's rows walk -- "energy_band"
+        # in the field shape -- or None while nothing is drawn or the rows are
+        # one. Filled by plot() beside the legend suffixes it names the curves
+        # with, so whoever has to say what the panel holds can name the axis
+        # without reading the plan back out of it.
+        self.rowAxis = None
 
         self.pgPlotWidget = pg.PlotWidget(self)
         self.pgPlotWidget.showGrid(x=True, y=True)
@@ -202,6 +208,7 @@ class QVizPanel(QWidget):
         # each has to say which element -- naming the axis rather than a bare
         # row number is what keeps it readable beside a channel index.
         rowAxis = rowAxisLabel(axesSpec)
+        self.rowAxis = rowAxis or None
         self.pgPlotWidget.addLegend()
         for index in range(y.shape[0]):
             if y.shape[0] == 1:
