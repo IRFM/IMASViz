@@ -236,7 +236,7 @@ the same descriptions. The tools, in the order the faces group them:
        not hold -- naming the rows it does.
    * - the physics of a signal
      - ``analyze_signal``
-     - one tool, and ``action`` says which of the seven reads is meant:
+     - one tool, and ``action`` says which of the eight reads is meant:
        ``events`` finds the events of a leaf's series (``elm`` an excursion
        up, ``sawtooth`` a crash down, ``lh`` a threshold crossing),
        optionally marked on the window named: one vertical per event on
@@ -254,7 +254,12 @@ the same descriptions. The tools, in the order the faces group them:
        ``method`` chooses the read: ``rolling`` (how tightly the two track
        one another), ``lag`` (the shift that makes them most alike), or
        ``coherence`` (the shared oscillation per frequency, drawn as its own
-       picture and publishable with ``name``).
+       picture and publishable with ``name``). ``derivative`` is the slope
+       of the leaf's series -- central differences on the grid the series
+       carries -- answered as its minimum, maximum, mean and root-mean-square,
+       each extreme at the abscissa it happens at; the slope series itself is
+       not in the answer: ``figure_key`` draws it on a curve figure, and
+       ``curve_stats`` and ``export_curve`` read numbers off the drawn curve.
        The signal is the one
        ``get_signal`` answers, so what is measured and what a figure of the same
        leaf draws are one read; see :ref:`physical_bricks`. A mark is an

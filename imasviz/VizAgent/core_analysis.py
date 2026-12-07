@@ -698,6 +698,69 @@ class AnalysisOps:
                         answer['dominant_shared_frequency']))
         return answer
 
+    def derivative(self, uri, path, along=None, indices=None,
+                   figure_key=None):
+        """The slope of one leaf's signal, and where it is steepest.
+
+        The read is the one `get_signal` answers for the leaf -- the value a
+        figure of the same leaf draws -- so the slope and the curve it is
+        read off are one computation (`VizAnalysis.derivatives`). The answer
+        carries the facts: the min, max, mean and rms of the slope, each
+        extreme at the abscissa it happens at, the span and the sample count.
+        The slope series itself is not in the answer -- `figure_key` names a
+        curve figure and the slope is drawn on it, wearing the one palette the
+        curve figures use; `curve_stats` and `export_curve` read numbers off
+        the drawn curve. `along` and `indices` address the leaf the way
+        `plot_one` and `get_signal` do.
+
+        A series too short, or not on an increasing clock, is refused the way
+        the analysis layer says it, never a plausible-looking number.
+        """
+        from imasviz.VizAnalysis.derivatives import derivative as ask
+
+        x, y = self._readCurveSignal(uri, path, along, indices)
+        block = ask(x, y)
+        answer = {'path': path, 'method': block['method'],
+                  'samples': block['samples'], 'span': block['span'],
+                  'min': block['min'], 'at_min': block['at_min'],
+                  'max': block['max'], 'at_max': block['at_max'],
+                  'mean': block['mean'], 'rms': block['rms']}
+        if figure_key is not None:
+            answer['figure'] = self._drawDerivativeCurve(uri, x, y, path,
+                                                         figure_key)
+        self._logFor([uri], 'derivative: %s slopes from %g to %g per unit of '
+                     'its axis (mean %g, rms %g), steepest at %g.'
+                     % (path, block['min'], block['max'], block['mean'],
+                        block['rms'], block['at_max']))
+        return answer
+
+    def _drawDerivativeCurve(self, uri, x, y, path, figure_key):
+        """The slope of `path` drawn as a curve on the figure named, and the
+        key it sits under.
+
+        A figure that is not a curve figure is refused by name, because a
+        slope is drawn on the axis it runs along and a picture window has no
+        such axis; the trace wears the one palette the curve figures use,
+        continuing the cycle where the figure left it, the way a slice draws
+        and the way the coupling curves draw.
+        """
+        from imasviz.VizAnalysis.derivatives import slope
+        from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
+        _record, frame = self._windowForKey(figure_key)
+        plot = getattr(frame, 'pgPlotWidget', None)
+        if plot is None or not hasattr(plot, 'plot'):
+            raise ValueError(
+                'the window named "%s" is not a curve figure: a slope is '
+                'drawn on the axis the series runs along, so name the figure '
+                'a curve was drawn in.' % figure_key)
+        xs, dy = slope(x, y)
+        existing = len(getattr(getattr(plot, 'getPlotItem', lambda: None)()
+                               , 'listDataItems', lambda: [])())
+        plot.plot(xs, dy, name='d/dx of %s' % path, pen=penFor(existing))
+        self._logFor([uri], 'derivative: the slope of %s is on %s.'
+                     % (path, figure_key))
+        return figure_key
+
     # ----------------------------------------------------------------- coupling
     #
     # windowed_coupling is the same question cross_correlation answers -- how
