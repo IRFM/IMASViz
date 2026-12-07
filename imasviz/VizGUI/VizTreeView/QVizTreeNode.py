@@ -12,7 +12,7 @@ import logging
 import re
 from imasviz.VizUtils import (QVizGlobalOperations, QVizGlobalValues,
                               QVizPreferences, GlobalColors)
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QTreeWidgetItem
 
 # What a path segment looks like: a node name of the dictionary, then the
@@ -569,26 +569,73 @@ class QVizTreeNode(QTreeWidgetItem):
             # Set tree item text color
             self.setStyleForIDS(False)
 
+    def _boldSuppressedByTheme(self):
+        """True when the theme in force drops the bold of this node.
+
+        The dark theme drops the bold of the IDS roots and of the occurrence
+        entries -- the two kinds of node that read as "the IDS" in the shot
+        view. The blue they wear is ``#0000ff``, which sits at about 2:1 against
+        the dark tree ground (``#181d22``) and the bold only made the clash
+        worse; the light theme keeps it, where the same blue reads at about
+        8.6:1 on white. The question is asked of ``QVizStyle`` so the theme
+        stays the one place it is written, and a leaf or a structure node is
+        never suppressed -- only the nodes that name the IDS.
+        """
+        if not (self.isIDSRoot() or self.isOccurrenceEntry()):
+            return False
+        from imasviz.VizGUI.VizGuiCustomization import QVizStyle
+        return QVizStyle.name() == 'dark'
+
+    def _dataColourForTheme(self):
+        """The colour this node's data is painted with, under the theme in
+        force.
+
+        The stock blue of the data nodes -- ``#0000ff``, the default of
+        ``Colour_of_data_nodes_containing_data`` -- sits at about 2:1 against
+        the dark tree ground (``#181d22``), so the dark theme paints it with its
+        own accent (``#5fd4e4``), the colour of that ground that reads. The
+        light theme wears the blue, which answers about 8.6:1 on white. A colour
+        chosen by hand is respected in both themes: the theme replaces the stock
+        blue and nothing else -- every node the tree paints with the data colour
+        wears it, leaves and structures included, because the contrast is the
+        same wherever the blue sits.
+        """
+        colour = QVizPreferences.ColorOfNodesContainingData
+        from imasviz.VizGUI.VizGuiCustomization import QVizStyle
+        # The preference holds a QBrush -- the stock default and the reader of
+        # ``Colour_of_data_nodes_containing_data=`` both hand one -- so the
+        # comparison unwraps it; a colour set by hand is what the node wears.
+        if (QVizStyle.name() == 'dark' and colour is not None
+                and colour.color().rgb() == GlobalColors.BLUE.color().rgb()):
+            return QColor(QVizStyle.TOKENS['dark']['accent'])
+        return colour
+
     def setStyleForIDS(self, containsData):
         if containsData:
-            self.setForeground(0, QVizPreferences.ColorOfNodesContainingData)
-            self.setFontBold()
+            self.setForeground(0, self._dataColourForTheme())
+            if not self._boldSuppressedByTheme():
+                self.setFontBold()
         else:
             self.setForeground(0, GlobalColors.BLACK)
 
     def setStyleWhenContainingData(self):
-        self.setForeground(0, QVizPreferences.ColorOfNodesContainingData)
-        if self.isDynamicData():  # set dynamic data to bold (0D and 1D nodes)
+        self.setForeground(0, self._dataColourForTheme())
+        # Dynamic data is bold (0D and 1D nodes) -- except the occurrence entry
+        # of a dynamic IDS under the dark theme, which drops its bold together
+        # with the IDS root above it. A leaf and a structure node keep their
+        # bold in both themes: ``_boldSuppressedByTheme`` only ever answers for
+        # a node that names the IDS.
+        if self.isDynamicData() and not self._boldSuppressedByTheme():
             self.setFontBold()
 
     def setStyleForWhenNotContainingData(self):
         self.setForeground(0, GlobalColors.BLACK)
 
     def setStyleForAOSContainingData(self):
-        self.setForeground(0, QVizPreferences.ColorOfNodesContainingData)
+        self.setForeground(0, self._dataColourForTheme())
 
     def setStyleForElementAOS(self):
-        self.setForeground(0, QVizPreferences.ColorOfNodesContainingData)
+        self.setForeground(0, self._dataColourForTheme())
 
     def setStyleForAOSNotContainingData(self):
         self.setForeground(0, GlobalColors.BLACK)

@@ -14,7 +14,7 @@ Few user preferences options are available:
 - parsing of GGD nodes structures can be ignored (default) or not
 - plot of data with different units can be plotted on the same plot (not allowed by default)
 - the color of selected nodes can be customized (default color is red)
-- the color of nodes containing data (default color is blue) can be customized (not available currently for UDA; this is because UDA does not provide the information to know if a remote IMAS field contains data)
+- the color of nodes containing data (default color is blue) can be customized (not available currently for UDA; this is because UDA does not provide the information to know if a remote IMAS field contains data); under the dark theme the stock blue -- the one this option answers when it names no color -- is painted with the theme's accent instead, because the blue is barely readable on the dark ground; a color chosen here is worn in both themes
 - the session a run is closed with can be kept automatically, and offered back at the next start (not kept by default)
 - the theme the application is dressed with can be set to light (default) or dark
 - the tree can be kept to the tensors of rank 1 and over, hiding the plain scalars (not filtered by default)
@@ -172,6 +172,10 @@ Colour_of_data_nodes_containing_data option
 
 Change Colour_of_data_nodes_containing_data option value to change the color of nodes which contain data. It takes the
 same three spellings as the option above.
+
+Under the dark theme the stock blue -- the one this option answers when it names
+no color -- is painted with the theme's accent instead, because the blue is barely
+readable on the dark ground; a color chosen here is worn in both themes.
 
 Auto_save_session option
 ~~~~~~~~~~~~~~~~~~~~~~~~
