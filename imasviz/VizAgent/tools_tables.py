@@ -143,7 +143,7 @@ FAMILIES = (
     ('the physics of a signal', ('detect_events', 'clear_event_marks',
                                  'events_report', 'spectrum',
                                  'cross_correlation', 'spectrum_report',
-                                 'windowed_coupling'), (
+                                 'windowed_coupling', 'derivative'), (
         ('analyze_signal', 'action', (
             ('events', 'detect_events'),
             ('clear_events', 'clear_event_marks'),
@@ -151,7 +151,8 @@ FAMILIES = (
             ('spectrum', 'spectrum'),
             ('correlate', 'cross_correlation'),
             ('spectrum_report', 'spectrum_report'),
-            ('coupling', 'windowed_coupling'))),
+            ('coupling', 'windowed_coupling'),
+            ('derivative', 'derivative'))),
     )),
     ('what a case says', ('greenwald', 'beta_normal', 'total_pressure'), (
         ('derived_quantity', 'quantity', (
@@ -626,10 +627,11 @@ ACTION_PARAMETERS = {
     'reindex_journals': ({
         'scope': {'type': ['string', 'null']},
     }, ()),
-    # The six reads of one leaf's signal. `figure_key` is the parameter the
-    # group is named for: four actions take it, for three different things
-    # (mark them, take the marks off, put the picture on the page), which is
-    # why its description on the offer spells which action means which.
+    # The reads of one leaf's signal. `figure_key` is the parameter the
+    # group is named for: several actions take it, for different things
+    # (mark them, take the marks off, put the picture on the page, draw the
+    # coupling or the derivative curve), which is why its description on
+    # the offer spells which action means which.
     'detect_events': ({
         'uri': {'type': 'string'},
         'path': {'type': 'string'},
@@ -680,6 +682,17 @@ ACTION_PARAMETERS = {
         'indices': {'type': ['object', 'null']},
         'indices_b': {'type': ['object', 'null']},
     }, ('uri', 'path', 'path_b')),
+    # The slope of one leaf's series. `figure_key` is optional here and means
+    # one thing only: the curve figure the slope is drawn on (the group's
+    # other actions read that key as marks, a page or a coherence -- the
+    # description on the offer says which action means which).
+    'derivative': ({
+        'uri': {'type': 'string'},
+        'path': {'type': 'string'},
+        'along': {'type': ['string', 'null']},
+        'indices': {'type': ['object', 'null']},
+        'figure_key': {'type': ['string', 'null']},
+    }, ('uri', 'path')),
     # The same pair of series, in the window that resolves how they are
     # coupled. `method` is the read ("rolling" the track, "lag" the shift,
     # "coherence" the shared oscillation) and gates the parameters it takes,

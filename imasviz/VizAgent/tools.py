@@ -757,10 +757,12 @@ TOOLS = [
     # then what to do with the answer. The discriminant is `action`: no
     # member of this group takes an `action` of its own (test_175 refuses a
     # discriminant a member already answers for itself), and what sets the
-    # six apart is the read, not a window or a case. `figure_key` is the one
-    # parameter four actions share for three different reasons, so the
-    # sentence says which is which; the note on the word is the group's,
-    # shared with every other tool that takes it.
+    # actions apart is the read, not a window or a case. `figure_key` is the
+    # one parameter several actions share for different reasons -- the event
+    # marks go on it, the marks are taken off it, a report's picture comes
+    # off it, the coupling curves and the derivative curve are drawn on it --
+    # so the sentence says which is which; the note on the word is the
+    # group's, shared with every other tool that takes it.
     #
     # What the sentence no longer has room for, and what the answers say
     # anyway: an `elm` is an excursion up, a `sawtooth` a crash down, an
@@ -778,6 +780,15 @@ TOOLS = [
     # and the frequency the two share. A report is self-contained HTML in
     # ``~/.imasviz/reports``, taking the figure's picture only when one is
     # named.
+    #
+    # "derivative" answers the slope of the leaf's series -- central
+    # differences on the grid the series carries, so a non-uniform clock is
+    # read as it is -- as the min, max, mean and rms, each extreme at the
+    # abscissa it happens at, plus the span and the sample count. The slope
+    # series itself is not in the answer (the windowed coupling keeps the
+    # same contract): `figure_key` names a curve figure and the slope is
+    # drawn on it wearing the figure's own palette, and `curve_stats` /
+    # `export_curve` read numbers off the drawn curve.
     _tool(
         'analyze_signal',
         'What one leaf\'s signal says, and `action` says which ask. '
@@ -791,6 +802,7 @@ TOOLS = [
         '"lag" (the delay), '
         '"coherence" (a shared oscillation, a picture, publishable with '
         '`name`). '
+        '"derivative": the slope of `path` and its extremes. '
         '"events_report" / "spectrum_report": the same as a page in '
         '~/.imasviz/reports. `figure_key` is the window the answer '
         'goes on.',
@@ -798,7 +810,7 @@ TOOLS = [
             'action': {'type': 'string',
                        'enum': ['events', 'clear_events', 'events_report',
                                 'spectrum', 'correlate', 'spectrum_report',
-                                'coupling']},
+                                'coupling', 'derivative']},
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},
             'path': {'type': 'string',
