@@ -270,6 +270,18 @@ FAMILIES = (
             ('edit', 'edit_prompt'),
             ('delete', 'delete_prompt'))),
     )),
+    # The three asks about the intermediate-data store the analysis gestures
+    # keep their results in (`VizAgent/data_cache.py`). The discriminant is
+    # `action`: no member takes one of its own, and the group is offered one
+    # name because the three asks answer one question -- what does the
+    # session keep -- at three depths: the keys, one key, the store.
+    ('the intermediate cache', ('cache_list', 'cache_info',
+                                'cache_stats'), (
+        ('inspect_cache', 'action', (
+            ('list', 'cache_list'),
+            ('info', 'cache_info'),
+            ('stats', 'cache_stats'))),
+    )),
 )
 
 
@@ -941,6 +953,19 @@ ACTION_PARAMETERS = {
     }, ('rel',)),
     'reindex_documents': ({}, ()),
     'documents_stats': ({}, ()),
+    # The intermediate-data store. "list" takes nothing it must have -- an
+    # empty listing is an answer, the count of zero among them -- while
+    # "info" is nothing without the key it asks about, and the refusal
+    # names the count of the keys the store does hold.
+    'cache_list': ({
+        'operation': {'type': ['string', 'null']},
+        'shot': {'type': ['string', 'null']},
+        'limit': {'type': ['integer', 'null']},
+    }, ()),
+    'cache_info': ({
+        'key': {'type': ['string', 'null']},
+    }, ('key',)),
+    'cache_stats': ({}, ()),
 }
 
 

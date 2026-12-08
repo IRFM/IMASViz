@@ -480,12 +480,13 @@ from imasviz.VizAgent.core_cases import CaseOps
 from imasviz.VizAgent.core_plots import PlotOps
 from imasviz.VizAgent.core_curves import CurveOps
 from imasviz.VizAgent.core_analysis import AnalysisOps
+from imasviz.VizAgent.core_cache import CacheOps
 from imasviz.VizAgent.core_windows import WindowOps
 from imasviz.VizAgent.core_journals_prompts import JournalOps
 from imasviz.VizAgent.core_export import ExportOps
 
 
-class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, WindowOps, JournalOps, ExportOps):
+class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, CacheOps, WindowOps, JournalOps, ExportOps):
     """One application session: its cases, its selection, its windows.
 
     `main_window` is the `QVizMainWindow` of the running GUI when there is

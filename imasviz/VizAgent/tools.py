@@ -1664,6 +1664,54 @@ TOOLS = [
                                      'left out'},
         }, 'required': ['action'], 'additionalProperties': False},
     ),
+    # The inspection of the intermediate-data store (`VizAgent/data_cache.py`,
+    # LMDB under ~/.imasviz/cache, $IMASVIZ_CACHE_HOME when named). The
+    # analysis gestures that COMPUTE -- correlate, spectrum, events, align,
+    # coupling, greenwald, the campaign trend -- keep their results there
+    # under a deterministic key, <operation>_<signals>_<shot> plus a hash of
+    # the parameters, so a second ask of the same computation is a read and
+    # not a recomputation; the case's own numbers (beta, pressure) are reads,
+    # not computations, and are not kept. The store is kept under a capacity
+    # (512 MiB by default, $IMASVIZ_CACHE_MAX_MB) that evicts the least
+    # recently used entries, and a read moves an entry out of the way.
+    #
+    # What the short sentence leaves out is what the answers say anyway:
+    # "list" answers the registry, never the payloads -- each entry carries
+    # the arrays of its key with shape and dtype, the parameters of the
+    # computation and the dates, which is what lets the next computation be
+    # chosen without any of them being loaded; "info" is that registry entry
+    # for one key, and a key the store does not hold is refused naming the
+    # count of the entries it does hold. The two asks refuse by name when
+    # the store is not there (lmdb not installed, folder refused), while
+    # "stats" answers the state either way: "it is not there, here is why"
+    # is the state. The gestures run without the store whenever it is
+    # missing -- a cache refused for an analysis is a refusal the user did
+    # not ask for -- and the session names the absence once in its log.
+    _tool(
+        'inspect_cache',
+        'The intermediate data the analysis reads keep between runs; '
+        '`action` says which ask. "list": the keys held, most recently '
+        'used first, `operation` or `shot` narrowing. "info": one key\'s '
+        'metadata -- arrays, shape, dtype, parameters, dates -- without '
+        'loading the data. "stats": the state of the store.',
+        {'type': 'object', 'properties': {
+            'action': {'type': 'string',
+                       'enum': ['list', 'info', 'stats']},
+            'operation': {'type': ['string', 'null'],
+                          'description': '"list": narrow to one '
+                                         'operation, e.g. correlation, '
+                                         'spectrum, events_elm'},
+            'shot': {'type': ['string', 'null'],
+                     'description': '"list": narrow to the shot or case '
+                                    'the entry was made on'},
+            'key': {'type': ['string', 'null'],
+                    'description': '"info": the cache key, as "list" '
+                                   'answered it'},
+            'limit': {'type': ['integer', 'null'],
+                      'description': '"list": how many entries come back; '
+                                     '100 left out'},
+        }, 'required': ['action'], 'additionalProperties': False},
+    ),
 ]
 
 TOOL_PARAMETERS = {

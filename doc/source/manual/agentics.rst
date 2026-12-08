@@ -506,6 +506,28 @@ the same descriptions. The tools, in the order the faces group them:
        shared one. Filling is not running: no face offers a ``run_prompt``
        gesture, so the text comes back and the face asks the turn with it
        (:ref:`agentics_prompts`).
+   * - the intermediate cache
+     - ``inspect_cache``
+     - one tool for the data the analysis reads keep between runs, and
+       ``action`` says which ask: ``list`` answers the keys held -- most
+       recently used first, ``operation`` or ``shot`` narrowing -- each
+       with the registry of its key, the arrays it holds with their shape
+       and dtype, the parameters of the computation and the dates;
+       ``info`` answers that registry for one key, **without the payload
+       being loaded**, which is what lets the next computation be chosen
+       by name rather than read; ``stats`` answers the state of the store,
+       the absence of one named among them. The gestures that **compute**
+       -- ``correlate``, ``spectrum``, ``events``, ``align``, ``coupling``,
+       ``greenwald``, the campaign trend -- keep their results in an LMDB
+       store under :file:`~/.imasviz/cache` (:code:`IMASVIZ_CACHE_HOME`
+       when named) under a deterministic key, ``<operation>_<signals>_
+       <shot>`` plus a hash of the parameters, so a second ask of the same
+       computation is a read and not a recomputation; the store is kept
+       under a capacity (512 MiB by default,
+       :code:`IMASVIZ_CACHE_MAX_MB`) that evicts the least recently used
+       entries, a read moving an entry out of the way. A session runs
+       without the store whenever it is missing -- the analysis is never
+       refused for it -- and names the absence once in its log.
 
 .. _agentics_documents:
 
