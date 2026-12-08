@@ -236,7 +236,7 @@ the same descriptions. The tools, in the order the faces group them:
        not hold -- naming the rows it does.
    * - the physics of a signal
      - ``analyze_signal``
-     - one tool, and ``action`` says which of the eight reads is meant:
+     - one tool, and ``action`` says which of the nine reads is meant:
        ``events`` finds the events of a leaf's series (``elm`` an excursion
        up, ``sawtooth`` a crash down, ``lh`` a threshold crossing),
        optionally marked on the window named: one vertical per event on
@@ -249,7 +249,13 @@ the same descriptions. The tools, in the order the faces group them:
        frequency and period, the leading peaks with their share of the
        power, the share inside a named band; ``correlate`` is how far one
        leaf **lags or leads** another and at what the two oscillate
-       together; ``spectrum_report`` is the same spectral facts on a page.
+       together; ``align`` is that pair when the two leaves are **not on
+       one clock**: both are resampled on a single uniform grid over the
+       window they overlap -- the slower of the two native steps, or
+       ``dt_ms``, and a series significantly faster than that grid is
+       low-passed first unless ``anti_alias`` is off -- and the lag and
+       the correlation are read on the common clock; ``spectrum_report``
+       is the same spectral facts on a page.
        ``coupling`` is how two leaves are coupled **window by window**, and
        ``method`` chooses the read: ``rolling`` (how tightly the two track
        one another), ``lag`` (the shift that makes them most alike), or

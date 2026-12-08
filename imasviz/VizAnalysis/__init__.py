@@ -16,6 +16,7 @@ timing. It is driven by a test on a synthetic signal, and the agent core
 already gives, so what is detected and what is plotted are the same read.
 """
 
+from .align import align_signals
 from .coupling import (rolling_correlation, wavelet_coherence,
                        windowed_lag)
 from .phases import find_plateaus, segment_phases
@@ -27,4 +28,5 @@ __all__ = ['detect', 'peaks', 'transitions', 'period_stats',
            'spectrum', 'band_power', 'cross_correlation',
            'greenwald_fraction', 'trend',
            'find_plateaus', 'segment_phases',
-           'rolling_correlation', 'windowed_lag', 'wavelet_coherence']
+           'rolling_correlation', 'windowed_lag', 'wavelet_coherence',
+           'align_signals']

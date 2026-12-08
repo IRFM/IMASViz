@@ -142,14 +142,16 @@ FAMILIES = (
     )),
     ('the physics of a signal', ('detect_events', 'clear_event_marks',
                                  'events_report', 'spectrum',
-                                 'cross_correlation', 'spectrum_report',
-                                 'windowed_coupling', 'derivative'), (
+                                 'cross_correlation', 'align_signals',
+                                 'spectrum_report', 'windowed_coupling',
+                                 'derivative'), (
         ('analyze_signal', 'action', (
             ('events', 'detect_events'),
             ('clear_events', 'clear_event_marks'),
             ('events_report', 'events_report'),
             ('spectrum', 'spectrum'),
             ('correlate', 'cross_correlation'),
+            ('align', 'align_signals'),
             ('spectrum_report', 'spectrum_report'),
             ('coupling', 'windowed_coupling'),
             ('derivative', 'derivative'))),
@@ -681,6 +683,24 @@ ACTION_PARAMETERS = {
         'along': {'type': ['string', 'null']},
         'indices': {'type': ['object', 'null']},
         'indices_b': {'type': ['object', 'null']},
+    }, ('uri', 'path', 'path_b')),
+    # The two series of `correlate` on one clock before the lag is read off
+    # them. `dt_ms`, `t_start` and `t_end` are the grid's own words -- the
+    # step, and the window narrowed -- and `anti_alias` is the one switch
+    # the resampling answers for; all four are strangers to every other
+    # member of the group, which is why the row says which action takes
+    # them.
+    'align_signals': ({
+        'uri': {'type': 'string'},
+        'path': {'type': 'string'},
+        'path_b': {'type': 'string'},
+        'along': {'type': ['string', 'null']},
+        'indices': {'type': ['object', 'null']},
+        'indices_b': {'type': ['object', 'null']},
+        'dt_ms': {'type': ['number', 'null']},
+        't_start': {'type': ['number', 'null']},
+        't_end': {'type': ['number', 'null']},
+        'anti_alias': {'type': ['boolean', 'null']},
     }, ('uri', 'path', 'path_b')),
     # The slope of one leaf's series. `figure_key` is optional here and means
     # one thing only: the curve figure the slope is drawn on (the group's

@@ -698,6 +698,63 @@ class AnalysisOps:
                         answer['dominant_shared_frequency']))
         return answer
 
+    def align_signals(self, uri, path, path_b, along=None, indices=None,
+                      indices_b=None, dt_ms=None, t_start=None, t_end=None,
+                      anti_alias=True):
+        """Two leaves on one clock, and what they say of each other there.
+
+        The pair `correlate` refuses when the two series are not on one
+        clock: both are resampled on a single uniform grid -- the slower of
+        the two native steps, or `dt_ms` when a step is named -- over the
+        window they overlap (`t_start` / `t_end` narrow it, clamped to the
+        overlap), a series significantly faster than that grid low-passed
+        first unless `anti_alias` is off. The answer is the alignment's own
+        facts (the span, the step, the point count, which series was
+        filtered) plus the `correlate` read taken on the aligned pair, so
+        the lag and the correlation are the ones of the common clock and
+        not of either native one.
+
+        Both reads are the ones a figure draws (`get_signal`, the value the
+        two curves carry), so a pair the case does not hold is refused the
+        way the rest of this group refuses it. The aligned arrays are not
+        in the answer: what comes back is the grid and the numbers measured
+        on it, and the curves themselves stay the two leaves' own, which a
+        figure of either draws.
+        """
+        from imasviz.VizAnalysis.align import align_signals as align
+        from imasviz.VizAnalysis.spectra import cross_correlation as ask
+
+        x, y = self._readCurveSignal(uri, path, along, indices)
+        xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
+        block = align(x, y, xb, yb,
+                      dt=None if dt_ms is None else float(dt_ms) / 1000.0,
+                      t_start=t_start, t_end=t_end,
+                      anti_alias=True if anti_alias is None else bool(
+                          anti_alias))
+        answer = {'path': path, 'path_b': path_b,
+                  't_start_s': block['t_start_s'],
+                  't_end_s': block['t_end_s'],
+                  'dt_ms': block['dt_s'] * 1000.0,
+                  'fs_hz': block['fs_hz'],
+                  'num_points': block['num_points'],
+                  'native_fs_hz': block['native_fs_hz'],
+                  'anti_aliased': block['anti_aliased'],
+                  'correlation': ask(block['time'], block['y1'],
+                                     block['time'], block['y2'])}
+        self._logFor(
+            [uri], 'align_signals: %s and %s aligned on one clock '
+            '[%g, %g] s at %g Hz (%d points, %s filtered); %s lags %s by '
+            '%d sample(s) (%g s), correlation %g.'
+            % (path, path_b, answer['t_start_s'], answer['t_end_s'],
+               answer['fs_hz'], answer['num_points'],
+               'both series' if all(block['anti_aliased'])
+               else 'one series' if any(block['anti_aliased'])
+               else 'no series',
+               path_b, path, answer['correlation']['lag_samples'],
+               answer['correlation']['lag_time'],
+               answer['correlation']['correlation']))
+        return answer
+
     def derivative(self, uri, path, along=None, indices=None,
                    figure_key=None):
         """The slope of one leaf's signal, and where it is steepest.

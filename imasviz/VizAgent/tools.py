@@ -752,7 +752,7 @@ TOOLS = [
            'additionalProperties': False},
     ),
 
-    # One name for what a leaf's signal is doing, because the six asks are
+    # One name for what a leaf's signal is doing, because the asks are
     # one question about that signal -- « qu'est-ce que ce signal dit », and
     # then what to do with the answer. The discriminant is `action`: no
     # member of this group takes an `action` of its own (test_175 refuses a
@@ -781,6 +781,26 @@ TOOLS = [
     # ``~/.imasviz/reports``, taking the figure's picture only when one is
     # named.
     #
+    # "coupling" reads the same pair window by window: `method` picks the
+    # read -- "rolling" (how tightly the two track one another), "lag" (the
+    # shift that makes them most alike, `max_lag_ms` banding it) or
+    # "coherence" (the shared oscillation per frequency, `freq_low` /
+    # `freq_high` banding it), drawn as its own picture window and
+    # publishable as a report page with `name`.
+    #
+    # "align" is the pair "correlate" refuses when the two series are not
+    # on one clock (``VizAnalysis.align``): both leaves are resampled on a
+    # single uniform grid -- the slower of the two native steps, or `dt_ms`
+    # when a step is named -- over the window they overlap (`t_start` /
+    # `t_end` narrow it, clamped to the overlap), a series more than 2.5
+    # times faster than that grid low-passed first (4th-order Butterworth,
+    # zero-phase) unless `anti_alias` is off, and the answer carries the
+    # grid's facts (span, step, point count, which series was filtered)
+    # plus the "correlate" read taken on the aligned pair. The aligned
+    # arrays are not in the answer -- a surface that wants them draws
+    # them -- and a window the two series do not overlap is refused by the
+    # two spans, never a flat line.
+    #
     # "derivative" answers the slope of the leaf's series -- central
     # differences on the grid the series carries, so a non-uniform clock is
     # read as it is -- as the min, max, mean and rms, each extreme at the
@@ -797,11 +817,11 @@ TOOLS = [
         '"spectrum": the dominant frequency, the leading peaks, a band\'s '
         'power. "correlate": how far `path_b` lags `path`, and at what '
         'the two ring. '
+        '"align": the two on one clock, resampled over their overlap and '
+        'correlated there. '
         '"coupling": the windowed coupling of `path` and `path_b`, '
         '`method` the read -- "rolling" (a co-moving ramp), '
-        '"lag" (the delay), '
-        '"coherence" (a shared oscillation, a picture, publishable with '
-        '`name`). '
+        '"coherence" (a shared oscillation, a picture). '
         '"derivative": the slope of `path` and its extremes. '
         '"events_report" / "spectrum_report": the same as a page in '
         '~/.imasviz/reports. `figure_key` is the window the answer '
@@ -809,18 +829,19 @@ TOOLS = [
         {'type': 'object', 'properties': {
             'action': {'type': 'string',
                        'enum': ['events', 'clear_events', 'events_report',
-                                'spectrum', 'correlate', 'spectrum_report',
-                                'coupling', 'derivative']},
+                                'spectrum', 'correlate', 'align',
+                                'spectrum_report', 'coupling',
+                                'derivative']},
             'uri': {'type': 'string',
                     'description': SHARED_NOTES['uri']},
             'path': {'type': 'string',
-                     'description': 'the leaf; for "correlate" and '
-                                    '"coupling", the first of the two '
+                     'description': 'the leaf; for "correlate", "align" '
+                                    'and "coupling", the first of the two '
                                     'series.'},
             'path_b': {'type': 'string',
-                       'description': '"correlate" and "coupling": the '
-                                      'second series, lagged against the '
-                                      'first.'},
+                       'description': '"correlate", "align" and '
+                                      '"coupling": the second series, '
+                                      'lagged against the first.'},
             'method': {'type': ['string', 'null'],
                        'enum': ['rolling', 'lag', 'coherence'],
                        'description': '"coupling": which ask; '
@@ -883,8 +904,23 @@ TOOLS = [
             'indices': {'type': ['object', 'null'],
                         'description': SHARED_NOTES['indices']},
             'indices_b': {'type': ['object', 'null'],
-                          'description': '"correlate": the element of the '
-                                         'second series fixed by name.'},
+                          'description': '"correlate" and "align": the '
+                                         'element of the second series '
+                                         'fixed by name.'},
+            'dt_ms': {'type': ['number', 'null'],
+                      'description': '"align": the common step, in ms; '
+                                     'left out, the slower series sets '
+                                     'it.'},
+            't_start': {'type': ['number', 'null'],
+                        'description': '"align": the window start, in s; '
+                                       'left out, the two overlap.'},
+            't_end': {'type': ['number', 'null'],
+                      'description': '"align": the window end, in s; left '
+                                     'out, the two overlap.'},
+            'anti_alias': {'type': ['boolean', 'null'],
+                           'description': '"align": low-pass the faster '
+                                          'series before resampling; true '
+                                          'left out.'},
             'figure_key': {'type': ['string', 'null'],
                            'description': SHARED_NOTES['figure_key']},
             'name': {'type': ['string', 'null'],
