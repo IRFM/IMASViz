@@ -9,9 +9,9 @@
 
 import logging
 import os
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog,
-                               QHBoxLayout, QLabel,
+from PySide6.QtCore import Qt, Signal, QEvent
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter,
+                               QFileDialog, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QPushButton,
                                QVBoxLayout, QWidget)
 
@@ -36,7 +36,10 @@ class QVizCaseSelector(QWidget):
     that is the point of a URI-first selection: what the user chose is the
     string the shot is opened with. The free line is an editable combo: the
     ten most recent URIs opened through it are remembered under
-    :file:`~/.imasviz/free_uri_history` and offered in its dropdown.
+    :file:`~/.imasviz/free_uri_history` and offered in its dropdown -- and
+    offered **as the URI is typed**, the ones that start with what is typed
+    under the line, so the field can be filled with a value already typed
+    before (:meth:`eventFilter` is what Tab and Enter take).
     """
 
     uriOpened = Signal(str)
@@ -156,11 +159,31 @@ class QVizCaseSelector(QWidget):
         self.freeText.setToolTip(
             'Any URI the Access Layer takes -- a UDA shot, a remote shot, or '
             'one the local walk does not reach. The dropdown holds the most '
-            'recent URIs opened through this line.')
+            'recent URIs opened through this line, and as the URI is typed '
+            'the remembered ones that start with what is typed are offered '
+            'under the line: Tab fills the line with the offered URI.')
         history = self.readUriHistory()
         if history:
             self.freeText.addItems(history)
             self.freeText.setEditText('')
+        # What the user types offers the remembered URIs that start with it,
+        # in a popup under the line. The combo's own built-in completer is
+        # not what this wants: an editable combo wears one in
+        # ``InlineCompletion`` mode, and measured on this PySide6 6.6.3 it
+        # completes nothing visible while typing -- the line stayed as typed
+        # against a unique match. The popup completer below is what answers
+        # the ask, and it is set over the built-in one (``setCompleter``
+        # takes the built-in down, measured: the combo keeps this one only).
+        # Its model is the combo's own, so the refill ``rememberUri`` does
+        # after an open is offered without any rewiring.
+        self.uriCompleter = QCompleter(self.freeText.model(), self.freeText)
+        self.uriCompleter.setCompletionMode(QCompleter.PopupCompletion)
+        self.uriCompleter.setFilterMode(Qt.MatchStartsWith)
+        self.uriCompleter.setCaseSensitivity(Qt.CaseInsensitive)
+        self.freeText.setCompleter(self.uriCompleter)
+        # Tab and Enter take the offer while the popup is in front -- see
+        # `eventFilter` for why the filter is owed to them.
+        self.freeText.lineEdit().installEventFilter(self)
         layout.addWidget(self.freeText)
 
         buttons = QHBoxLayout()
@@ -561,6 +584,34 @@ class QVizCaseSelector(QWidget):
         self.freeText.addItems(uris)
         self.freeText.setCurrentIndex(0)
         self.freeText.setEditText(uri)
+
+    def eventFilter(self, watched, event):
+        """Tab or Enter in the free line takes the completion on screen.
+
+        The completer's popup is answered by the hand that is typing it:
+        while the popup is in front, Tab and Enter fill the line with the
+        URI the completer offers and close the popup, and the keystroke is
+        taken -- the focus stays in the line, because the point of the
+        gesture is to finish a URI, not to leave the field. Enter is taken
+        too so that an open is never spent on a URI the line has not
+        settled on: the popup in front means the typed text matches a
+        remembered URI, and the next Enter -- with the popup gone -- is the
+        open itself. Tab with no popup in front is not taken: it moves the
+        focus as it always did.
+        """
+        if (watched is self.freeText.lineEdit()
+                and event.type() == QEvent.KeyPress
+                and event.key() in (Qt.Key_Tab, Qt.Key_Backtab,
+                                    Qt.Key_Return, Qt.Key_Enter)):
+            popup = self.uriCompleter.popup()
+            if popup.isVisible():
+                text = self.uriCompleter.currentCompletion()
+                if text:
+                    watched.setText(text)
+                    watched.setCursorPosition(len(text))
+                popup.hide()
+                return True
+        return super(QVizCaseSelector, self).eventFilter(watched, event)
 
     def openCurrent(self):
         """*Open*: the selected row if there is one, else the free line.

@@ -45,7 +45,11 @@ width serves is the URI of its list.
 - :guilabel:`Saisie libre (URI)`: a free line for a case the local walk does
   not reach -- a UDA case, a remote case, or a URI pasted from elsewhere.
   :guilabel:`Ouvrir` opens it as typed, :guilabel:`Copier l'URI` and
-  :guilabel:`Dossier…` stay at hand. The list's controls --
+  :guilabel:`Dossier…` stay at hand. The line remembers the ten most recent
+  URIs opened through it: its dropdown holds them all, and as the URI is
+  typed, the remembered ones that start with what is typed are offered under
+  the line -- :kbd:`Tab` (or :kbd:`Return`) fills the line with the offered
+  URI, and the next :kbd:`Return` opens it. The list's controls --
   :guilabel:`Affichage`, :guilabel:`Trier par` and :guilabel:`Afficher` --
   are not shown in this mode, because a free URI is subject to none of them;
   choosing :guilabel:`Cas locaux (liste)` again puts the list and its
