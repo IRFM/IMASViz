@@ -163,6 +163,14 @@ FAMILIES = (
             ('beta_normal', 'beta_normal'),
             ('total_pressure', 'total_pressure'))),
     )),
+    # A standalone: the card is read off the code that computes the read,
+    # and the one ask it answers is "how is this number made" -- no case,
+    # no window, no signal. The names it answers are the vocabulary the
+    # groups above already speak, which is what makes the card addressable
+    # by the word the user used.
+    ('how a number is made', ('describe_method',), (
+        ('describe_method', None, ()),
+    )),
     ('a campaign of shots', ('campaign', 'campaign_report'), (
         # Not `campaign`: the group holds a tool of that name, and one name
         # answering two things is the confusion this table exists to end.

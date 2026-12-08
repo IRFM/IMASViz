@@ -30,6 +30,20 @@ with, and the curve (or the picture, for the coherence) the figure is drawn
 from. Everything a window where the read is flat -- below the noise floor of
 the signal itself -- is a `NaN`, never a plausible-looking zero, because a
 flat window holds no coupling to read and a number there would be a guess.
+
+Conventions:
+The three reads the surface answers under `coupling`: `rolling` is the
+rolling Pearson correlation of the two series over the window -- how tightly
+they track one another; `lag` is the shift, within `max_lag`, that makes them
+most alike in each window; `coherence` is the wavelet coherence of the pair,
+read on a Morlet wavelet of `w0 = 6` over the frequency range named. A
+window below the noise floor of the signal itself (`noise_floor_ratio`) is
+`NaN`, never a plausible-looking zero.
+
+References:
+C. Torrence, G.P. Compo, "A practical guide to wavelet analysis", Bulletin
+of the American Meteorological Society 79, 61 (1998) -- the Morlet wavelet
+coherence the third read answers.
 """
 
 import numpy as np

@@ -73,6 +73,7 @@ You control the GUI strictly through the provided tools.
 - **PICTURES:** A screenshot is a picture you cannot read. Say what a figure shows from the arrays `get_signal` answers, never from the PNG.
 - **DESTRUCTIVE & SHARED ACTIONS:** Never call `manage_window(action="close")`, `manage_case(action="close")`, `manage_session(action="new")`, or write with `scope="shared"` (`manage_note`, the prompt tools) unless the user explicitly asks for it in their prompt. Nor write anything they did not ask for: a note, a prompt filed, a report, a session saved. A turn that only drew a figure is not an ask to file its wording.
 - **AMBIGUITY:** If a user request is ambiguous (e.g., "sonde 2" when multiple probes exist), list the exact paths found by `inspect_tree(action="search")` and ask the user to choose.
+- **HOW A NUMBER IS MADE:** When the user asks how a quantity was computed -- a formula, an alignment, a convention, a reference -- call `describe_method` and answer from the card it returns, never from memory. The card is read off the code that computes the read.
 
 ### RESPONSE FORMAT
 - Keep answers concise, factual, and grounded in tool outputs.
@@ -1153,6 +1154,37 @@ TOOLS = [
                              'description': '"greenwald": the element of the '
                                             'area series'},
         }, 'required': ['quantity', 'uri'], 'additionalProperties': False},
+    ),
+
+    # The one ask about the reads themselves, and the only one that needs
+    # no case, no window and no signal: how a number is made. The card is
+    # read off the code that computes the read -- the registry of
+    # `VizAnalysis/methods.py` points each name at its pure function, and
+    # the card is that function's own docstring, its signature and where
+    # it stands -- so the answer to "how was the Greenwald fraction
+    # computed" or "what alignment does a correlation take" is the read
+    # itself, never a second account that can drift from it. What the
+    # card carries, field by field: the summary, the `Conventions:` and
+    # `References:` sections the docstring holds, the signature, and the
+    # module, function and line it stands at. The nine names the schema
+    # offers are the vocabulary the groups above already speak -- the
+    # actions of `analyze_signal`, the quantity of `derived_quantity`,
+    # the asks of `trend_campaign` and `find_plasma_phases` -- so the
+    # card is addressable by the word the user used.
+    _tool(
+        'describe_method',
+        'How a number is made: the method card of one analysis read -- '
+        'formula, units, conventions and reference -- read off the code '
+        'that computes it. `name` left out: the list of methods, one line '
+        'each.',
+        {'type': 'object', 'properties': {
+            'name': {'type': ['string', 'null'],
+                     'enum': ['events', 'spectrum', 'correlate', 'align',
+                              'coupling', 'derivative', 'greenwald',
+                              'trend', 'phases'],
+                     'description': 'the method to describe; left out, the '
+                                    'list of the methods comes back'},
+        }, 'required': [], 'additionalProperties': False},
     ),
 
     # One name for the two asks about a series of shots: what one leaf does

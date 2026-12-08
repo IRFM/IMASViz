@@ -107,6 +107,23 @@ def align_signals(t1, y1, t2, y2, dt=None, t_start=None, t_end=None,
     (`native_fs_hz`) and which of them was filtered (`anti_aliased`). The
     arrays are numpy: a surface that answers JSON reads the scalars and
     leaves the arrays to a figure.
+
+    Conventions:
+    The grid is uniform, over the intersection of the two spans (a named
+    window is clamped to it), at the slower of the two native steps unless
+    `dt` names one -- the fast series is the one resampled, and resampled it
+    is **filtered first**: a 4th-order Butterworth low-pass at 0.8 of the
+    target Nyquist, zero-phase (`sosfiltfilt`), applied only where the
+    native rate is more than 2.5 times the target and the series is long
+    enough for the filter to settle (30 samples). Skipping that step is the
+    aliasing trap -- interpolating an unfiltered fast series onto a slow
+    grid folds its high frequencies into the low ones, and a correlation
+    read off the folded series is a number that means nothing. The
+    resampling itself is linear interpolation.
+
+    References:
+    The Nyquist-Shannon sampling theorem: what the anti-alias filter exists
+    to keep true before the interpolation.
     """
     t1, y1, fs1 = _clean(t1, y1, 'the first series')
     t2, y2, fs2 = _clean(t2, y2, 'the second series')

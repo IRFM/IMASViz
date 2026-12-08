@@ -348,6 +348,15 @@ def detect(kind, t, y, **parameters):
     `t`, its `value`, and what gated it), the `count`, and the `period` of
     the event times. A parameter the kind does not take is refused by name,
     not silently dropped, the way the surface refuses a stray argument.
+
+    Conventions:
+    `elm` and `sawtooth` are the one peak read, gated by **prominence** --
+    how far the excursion rises above the nearest lower contour -- with an
+    optional value `threshold` and a minimum sample spacing between two
+    events; `lh` is the threshold crossing with an optional hysteresis band,
+    so a wobbling signal does not re-trigger on the same edge. The period
+    statistics are the gaps between the event times. No scipy: prominence is
+    the contour the walk answers, the way `get_signal` keeps to the read.
     """
     kind = (kind or '').strip().lower()
     if kind in ('elm', 'e'):

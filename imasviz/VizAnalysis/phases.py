@@ -274,6 +274,18 @@ def segment_phases(signals, disruption_time=None,
     caller named would be a cut the caller did not ask for. The answer is the
     `segments` in time order (each `t0`, `t1`, `labels`, and the `states` of
     every signal on it), the per-signal `plateaus`, and the `window`.
+
+    Conventions:
+    A plateau is a held value, read in time and not over the values: a run of
+    samples that stays within `error_plateau` of the level it holds, for at
+    least `min_plateau` (the module's floor when left out, a twentieth of the
+    shot's window), bounded by the signal leaving that level -- a level held
+    for a long stretch is a plateau even when a slow drift piles more samples
+    against another level. A level is spoken in the signal's **amplitude**
+    (`max(|min|, |max|)`), not `|max|` alone: a WEST current is negative and
+    starts at zero, where `|max|` is zero and the tolerance would die. The
+    shot is cut at every plateau's edges and each interval is labelled from
+    the states of the signals on it.
     """
     if not isinstance(signals, (list, tuple)) or not signals:
         raise ValueError('`signals` is the list of {name, t, v} the shot is '

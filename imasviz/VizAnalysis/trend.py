@@ -33,6 +33,14 @@ def trend(values, labels=None):
     hold at least two finite numbers -- or that holds all the same one --
     is refused by name: one shot is a value, and an equal-valued campaign
     is the same answer repeated, not a trend to say rising or falling.
+
+    Conventions:
+    The slope is the least-squares line over the shot index in the order the
+    campaign gave, and the first-to-last change is the last value less the
+    first; the min and max name the shots they came from through `labels`.
+    Nothing is weighted and nothing is smoothed: the trend is the line the
+    per-shot values make, and the direction -- rising, falling, flat -- is
+    read off the first and the last, not off the slope.
     """
     if values is None:
         raise ValueError('a trend is asked of the values it runs on: '

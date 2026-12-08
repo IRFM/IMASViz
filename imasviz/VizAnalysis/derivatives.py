@@ -94,6 +94,15 @@ def derivative(x, y):
     it on is, and `curve_stats` / `export_curve` read numbers off a drawn
     curve. A series too short, not on an increasing clock, or flat to a point
     is refused by the reason it is, never a plausible-looking number.
+
+    Conventions:
+    The slope is central differences on the grid the series itself carries
+    (`numpy.gradient`): second-order accurate between samples, first-order at
+    the two ends, and correct on a non-uniform clock -- which a time slice of
+    a real case is. No smoothing is done: a derivative of a noisy signal
+    amplifies the noise, and pretending otherwise with a hidden window would
+    be worse than saying nothing. The units are the ones the case gives -- a
+    derivative of a temperature in seconds answers K/s.
     """
     x, y = _arrays(x, y)
     slope = np.gradient(y, x)

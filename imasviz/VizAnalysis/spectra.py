@@ -129,6 +129,15 @@ def spectrum(t, y, n_peaks=5):
     power first) with their power and share of the total, and the total. A
     series that is flat, or too short, or not on an increasing clock is refused
     by the reason it is.
+
+    Conventions:
+    The spectrum is the one-sided FFT of the series with its mean taken out
+    -- a flat series carries no oscillation, and is refused, not answered
+    with a zero; the clock comes from the series' own abscissae and its step
+    is the median gap, so one gap the read left out does not move the grid
+    every later bin sits on; a peak is a bin of local maxima ordered by
+    power, and its share is its power over the total. No window is applied:
+    the series is read as it stands.
     """
     if n_peaks is None or int(n_peaks) < 1:
         raise ValueError('how many peaks is a number from 1; it was %s.'
@@ -191,6 +200,22 @@ def cross_correlation(t1, y1, t2, y2):
     rings loudest. Two clocks that do not match -- length, or the spacing of
     the samples -- are a refusal, not a pair to correlate, because a lag read
     off a mis-spaced clock is a number that means nothing.
+
+    Conventions:
+    Both series are detrended by their own mean before the shift, the lags
+    are -n/2 .. n/2 taken by FFT so a long series does not cost n*n, and the
+    sign is the one the product carries: `B * conj(A)` reads a positive lag
+    as "bring series 2 left to land it on series 1", so a series 2 that
+    trails series 1 by k samples answers +k (`A * conj(B)` is the mirror and
+    would report the same alignment the wrong way round). The correlation is
+    the peak of the lag series over the normalised product, in -1 .. 1, and
+    the shared frequency is the loudest bin of the cross-spectrum magnitude,
+    the DC left out.
+
+    References:
+    J.S. Bendat, A.G. Piersol, "Random Data: Analysis and Measurement
+    Procedures" -- the cross-correlation, the lag it reads and the
+    normalised coefficient it answers.
     """
     if not (len(y1) == len(y2)):
         raise ValueError('the two series answer %d and %d points: a lag is read '
@@ -252,6 +277,20 @@ def greenwald_fraction(n_e, ip, area):
     A point with any of the three non-finite is out of the answer, and a series
     that is flat where a division is owed is refused by the reason it is
     flat, never a number that would not mean one.
+
+    Conventions:
+    The three series enter the formula as they come out of the case -- no
+    unit is converted here, so `n_e` is metre-cubed, `I_pl` is
+    mega-Ampere and `A` is the cross-section in square metre -- and
+    `n_G = (I_pl / A) x 1e20` is taken point by point over the three. A
+    point with any of the three non-finite, or with a zero area, is out
+    of the answer; no point is filled or carried over, so the fraction
+    and the limit answer over exactly the points the three hold together.
+
+    References:
+    The Greenwald density limit, the tokamak density limit a discharge is
+    judged against: M. Greenwald, "Density limits in toroidal plasmas",
+    Plasma Physics and Controlled Fusion 44, R55 (2002).
     """
     ne = np.asarray(n_e, dtype=float)
     ip = np.asarray(ip, dtype=float)

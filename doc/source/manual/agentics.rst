@@ -287,6 +287,22 @@ the same descriptions. The tools, in the order the faces group them:
        in** -- never computed here. The answer names the path it read, the
        points, and the mean, peak and floor. A case that does not hold the
        leaf is refused by name, never with a plausible-looking value.
+   * - how a number is made
+     - ``describe_method``
+     - the method card of one analysis read: its formula, its units, its
+       conventions -- the sign of a lag, the alignment a correlation is
+       taken on, the gating of an event -- and its reference. The card is
+       **read off the code that computes the read** (the registry of
+       ``VizAnalysis/methods.py`` points each name at its pure function,
+       and the card is that function's own docstring, its signature and
+       where it stands), so the answer to "how was the Greenwald fraction
+       computed" or "what alignment does the correlation take" is the read
+       itself, and the documentation cannot drift from it. ``name`` is one
+       of ``events``, ``spectrum``, ``correlate``, ``align``,
+       ``coupling``, ``derivative``, ``greenwald``, ``trend``,
+       ``phases`` -- the vocabulary the rows above already speak -- and
+       left out, the list of the methods comes back with one line each. No
+       case, no window and no signal is needed to ask it.
    * - a campaign of shots
      - ``trend_campaign``
      - one tool for a series of shots, and ``action`` says which ask:

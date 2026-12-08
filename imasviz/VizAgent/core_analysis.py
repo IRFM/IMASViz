@@ -1181,6 +1181,24 @@ class AnalysisOps:
                         n_e_path, area_path, answer['points']))
         return answer
 
+    def describe_method(self, name=None):
+        """How a number is made: the method card of one analysis read.
+
+        The card is **read off the code that computes the read** -- the
+        function's own docstring, its summary, its `Conventions:` and
+        `References:` sections, its signature and where it stands
+        (`VizAnalysis/methods.py` holds the registry) -- so the formula,
+        the units, the sign of a lag and the alignment a correlation is
+        taken on are answered by the read itself, and the documentation
+        cannot drift from it: there is no second account beside it.
+        `name` left out, the answer is the list of the methods with one
+        line each; a name the registry does not hold is refused naming
+        the names that are. No case, no window and no signal is asked
+        for: the card answers with no case open.
+        """
+        from imasviz.VizAnalysis.methods import describe
+        return describe(name)
+
     def _scalarCurve(self, name, uri, path, x, y):
         """The values of a curve read, with the path that named them, the stats
         finite and None-where-empty, and one log line naming the numbers."""
