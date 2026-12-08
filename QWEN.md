@@ -1170,6 +1170,51 @@ artifacts of this codebase, and several are load-bearing:
   (the `exec()` case, the `show()` case, and the menu case that must stay untouched).
   The `QPainter::end: Painter ended with 2 saved states` that came with the same report
   has **not** been reproduced alone — do not write a fix aimed at it.
+- **Not every line of the shot view is a quantity, and the ones that are not have no
+  path at all.** `QVizDataTreeViewBuilder.addQtNodes` hangs notes under every leaf it
+  writes — `coordinate1=...`, `coordinate1_same_as=...`, `documentation= ...` — and
+  `QVizDataTreeView` puts an `IDSs(uri)` line on top of the tree (`DTVRoot`, line 108).
+  They all take the **two-argument** `QVizTreeNode` constructor, whose `infoDict` is
+  empty: no data type, no occurrence, no name, and **no `Path`** — only a data node is
+  sent through `setPath` (`QVizDataTreeViewBuilder.py:128`). `QVizNodeFacts` asked
+  `makePythonPath(None)` anyway, and since `QVizNodeDocumentationPanel.showNode` builds
+  **all** its rows before drawing one, that raise (`AttributeError: 'NoneType' object
+  has no attribute 'replace'`, twice in the report of a session on another machine) left
+  the panel naming the node clicked *before* the note — `Node: equilibrium.psi`,
+  `Array size: 101` under a line the user had just clicked. It refuses by name now and
+  names the line through `node.text(0)`, the only words a note carries. Pinned by three
+  ids of `test_41` (the coordinate note of a real leaf, spelled from the coordinate the
+  case carries, the `IDSs(uri)` line, and a note hung after a real read); the same `None`
+  is what any new reader of `getPath()` meets — `getParametrizedDataPath` already answers
+  `None` for these nodes, which is why it can be asked of a folder of the tree.
+- **A picture's extent is measured off its coordinates, so a coordinate holding a
+  non-number is not a place.** Both `QVizImagePlot._setExtent` and the thumbnail's
+  `QVizPreviewPlot._layOver` span the picture on the min and the max of each drawn
+  coordinate, and `high == low` is **False** when either end is not a number: an `inf`
+  wins that comparison, goes into `setRect`, and leaves `QRectF(nan, nan, nan, nan)`
+  around the item — a bounding box the scene then walks on every hover
+  (`GraphicsScene.absZValue`, three frames deep, was where the reported session's thread
+  stood). A `nan` was already answered by the ranks, two ends that refuse to compare; an
+  `inf` was not. The rule sits in **one** place for the window,
+  `QVizImagePlot._coordinateValues`, because the extent *and* `QVizDrawnAxis.interval()`
+  both read through it; the thumbnail keeps the same test beside its own `setRect`, and
+  resets that transform **first** — the same `ImageItem` answers every click of the
+  session, so a metre box left standing is an answer about another node. Beside it: the
+  thumbnail is the only place a picture reaches `setImage` **without** `levels` (a window
+  settles its span over its pictures, and `QVizImagePlot._paint` refuses a read with no
+  finite value by name), so an all-NaN slice made pyqtgraph ask numpy for the `nanmin` of
+  nothing — `RuntimeWarning: All-NaN slice encountered` — and paint against no span; the
+  thumbnail refuses that read too. Pinned by `test_190` (three coordinates: `inf` and
+  `-inf` fail before the guard, with `nan`/`inf` in the rect; `nan` shows the rule was
+  already true there) and `test_32` (the refusal, with the warning turned into an error;
+  the extent honoured when both coordinates are numbers, back on its ranks when one is
+  not). **What is *not* established**: the `Fatal Python error: none_dealloc` of that
+  report is not reproduced here — its frames are pure-Python victims of a refcount error
+  in a C extension, 200 synthetic hovers over an all-NaN picture survived, and the
+  reported line numbers are not this library: the report's `ImageItem.py:731` is
+  `return self._xp.nanmin(data), self._xp.nanmax(data)` at line **501** of this
+  `PyQtGraph/0.13.7-intel-2023b` (`graphicsItems/ImageItem.py`), so that session runs
+  another pyqtgraph. Do not quote these two fixes as the cause of the abort.
 
 ## Verified in situ (ACH/Gateway module stack)
 
