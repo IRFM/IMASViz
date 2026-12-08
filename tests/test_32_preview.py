@@ -30,6 +30,8 @@ not a quantity are checked on the reference case too, because only the builder
 leaves them the way the panel meets them -- without a data path of their own.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from PySide6.QtCore import QObject
@@ -126,9 +128,21 @@ def _history():
                         lengths={'i': str(len(TIMES))})
 
 
-def _picture():
-    """Three axes: the thumbnail draws two and pins one of each kind."""
-    return FakeAxesNode(_ids(), 'foo', 'foo.time_slice[itime].profiles_2d[j]',
+def _picture(values=None, rho=None, theta=None):
+    """Three axes: the thumbnail draws two and pins one of each kind.
+
+    The two coordinates are leaf ones, so the picture is spanned over metres and
+    radians rather than over ranks -- unless the caller hands over a matrix or a
+    coordinate of its own.
+    """
+    ids = _ids()
+    if values is not None:
+        ids.time_slice[TIME_INDEX].profiles_2d[PROFILE_INDEX].psi = values
+    if rho is not None:
+        ids.rho_tor = list(rho)
+    if theta is not None:
+        ids.theta_poloidal = list(theta)
+    return FakeAxesNode(ids, 'foo', 'foo.time_slice[itime].profiles_2d[j]',
                         'FLT_2D', name='psi', units='Pa', itimeIndex=0,
                         coordinates=('rho_tor', 'theta_poloidal'),
                         coordinateUnits={1: 'm', 2: 'rad'},
@@ -263,6 +277,37 @@ def test_a_quantity_of_three_axes_becomes_a_picture(qapp, panel, view):
     np.testing.assert_array_equal(values, psi(TIME_INDEX, PROFILE_INDEX))
 
 
+def test_the_picture_is_spanned_over_the_coordinates_it_was_taken_on(qapp, panel,
+                                                                    view):
+    # An axis labelled in metres that carries element ranks under it answers a
+    # question nobody asked, so the picture goes over its two leaf coordinates.
+    _, rect = click(view, panel, _picture()).picture()
+
+    assert list(rect.getRect()) == pytest.approx([RHO[0], THETA[0],
+                                                  RHO[-1] - RHO[0],
+                                                  THETA[-1] - THETA[0]])
+
+
+def test_a_coordinate_holding_a_non_number_puts_the_picture_back_on_its_ranks(qapp,
+                                                                             panel,
+                                                                             view):
+    # The min and the max of a coordinate carrying a nan are not numbers, and a
+    # rect with a non-number end makes the item's own bounding box a non-number,
+    # which the scene then walks on every hover. The ranks are what the numbers
+    # are once the metres cannot be trusted -- and the metre box of the click
+    # before must not stay standing under this one, because one ImageItem answers
+    # every thumbnail of the session.
+    click(view, panel, _picture())
+    assert click(view, panel,
+                 _picture(rho=[0.1, np.nan, 0.3, 0.4])).kind() == PICTURE
+
+    pos = panel.imageItem.pos()
+    assert (pos.x(), pos.y()) == (0., 0.)
+    _, rect = panel.picture()
+    assert np.all(np.isfinite([rect.x(), rect.y(), rect.width(),
+                               rect.height()]))
+
+
 def test_the_picture_says_which_element_of_every_other_axis_it_read(qapp, panel, view):
     # A thumbnail cannot carry the slice controls a figure carries, so the line
     # under it has to name what the picture stands for -- and it comes from the
@@ -353,6 +398,25 @@ def test_a_quantity_holding_nothing_says_so(qapp, panel, view):
 
     assert result.kind() == NOTHING
     assert 'matrix' in result.reason()
+
+
+def test_a_matrix_of_nothing_but_non_numbers_refuses_the_picture(qapp, panel, view):
+    # Measured on a session that ended in a core dump: a 2D read holding nothing
+    # but NaN went through setImage with auto levels, and pyqtgraph's own min/max
+    # answered `RuntimeWarning: All-NaN slice encountered` over a picture painted
+    # against a level span of nothing. The picture window refuses the same read by
+    # name; a thumbnail has no colour bar to fix the span with, so it refuses it
+    # too. The warning is turned into an error here so the read cannot go back to
+    # paying it.
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', RuntimeWarning)
+        result = click(view, panel,
+                       _matrix(values=[[np.nan] * 3, [np.nan] * 3]))
+
+    assert result.kind() == NOTHING
+    assert 'matrix' in result.reason()
+    assert 'no number to picture' in result.reason()
+    assert panel.picture() == (None, None)
 
 
 # ---------------------------------------------------------------------------

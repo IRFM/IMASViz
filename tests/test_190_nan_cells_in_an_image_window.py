@@ -21,6 +21,13 @@ The scale settles over the finite values -- the cells that are not missing --
 and a figure whose pictures hold no finite value at all is refused by name,
 the same refusal the empty picture gives. Pinned here on the window the way
 `test_73` drives it, with the stubs `test_26` uses.
+
+A coordinate carries the same kind of value, and it decides where the picture
+is laid: `nan` was already answered by the ranks (its min and max refuse to
+compare), an `inf` was not -- it won the comparison, went into `setRect`, and
+left a non-finite box behind. The last section pins that the ranks answer a
+coordinate carrying either, and that the axis which *is* trustworthy keeps its
+units.
 """
 
 import numpy as np
@@ -119,3 +126,31 @@ def test_a_window_holding_no_finite_value_is_refused_by_name(qtbot):
         widget.plot(_psi(nan='all'))
 
     assert widget.imageCount() == 0
+
+
+@pytest.mark.ui
+@pytest.mark.parametrize('bad', [np.inf, -np.inf, np.nan])
+def test_a_coordinate_that_is_not_a_place_keeps_the_picture_on_its_ranks(qtbot,
+                                                                         bad):
+    """One radial value the case fills with a non-number costs its metres.
+
+    The extent is the min and the max of each drawn coordinate, and the slice
+    lines take their interval from the same numbers, so a coordinate carrying an
+    infinity spanned the picture to infinity and left the item's own bounding
+    box a non-number -- which the scene then walks on every hover. A `nan`
+    already lost the comparison and fell back on the ranks; an `inf` won it.
+    The other coordinate is not suspected: the picture keeps its radians, which
+    is what a per-axis answer means.
+    """
+    node = _psi()
+    node.getIDSRef().rho_tor = [0., bad, 2., 3.]
+    widget = QVizImagePlot(title='Image1')
+    qtbot.addWidget(widget)
+
+    widget.plot(node)
+
+    image = widget.images()[0]
+    rect = image.mapRectToParent(image.boundingRect())
+    assert list(rect.getRect()) == pytest.approx([0., 0.,
+                                                  float(len(RHO) - 1),
+                                                  THETA[-1] - THETA[0]])

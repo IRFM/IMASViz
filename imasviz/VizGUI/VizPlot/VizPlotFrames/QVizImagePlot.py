@@ -499,12 +499,20 @@ class QVizImagePlot(QWidget):
         holding one value everywhere says nothing about where an element sits
         either, and a line bounded by it collapses onto that value: the ranks of
         the axis are what the numbers mean then.
+
+        A coordinate holding something that is not a number is answered the same
+        way, and this is the one place that decides it: the extent and the slice
+        lines both come through here, so a `nan` or an `inf` written into the
+        case costs its metres and keeps its ranks rather than reaching
+        `setRect` -- a rect with a non-finite end makes the item's bounding box
+        non-finite, which the scene then walks on every hover.
         """
         try:
             values = np.asarray(handle.getCoordinateValues(dim), dtype=float)
         except (TypeError, ValueError):
             values = np.asarray([])
-        if values.size > 1 and float(values.max()) > float(values.min()):
+        if (values.size > 1 and np.all(np.isfinite(values))
+                and float(values.max()) > float(values.min())):
             return values
         # The screen shape, not the read's: the frame may have laid the read out
         # the other way round, and the ranks are of the axis the line stands on.
