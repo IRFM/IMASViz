@@ -397,6 +397,20 @@ TOOLS = [
     # opposite readings they are. "slice" and "slices" outside the case's
     # range answer the nearest slice.
     #
+    # And the half of the answer the sentence had no room to spell: the
+    # answer names the figure key, and for "table" and "stacked" also
+    # what each panel drew -- its path with the indices spelled, how many
+    # curves it holds, and the axis those curves run along (one curve per
+    # element of a leaf coordinate; test_217). `rows` draws only some of
+    # a two-axis panel's rows: a panel that does not walk the named axis
+    # is left whole, and if no panel walks it the ask is refused by name
+    # (test_218). `into_figure_key` adds the panels to an open window of
+    # the same kind as the mode -- curves to a curve window, "table" and
+    # "stacked" to a TablePlotView / StackedPlotView -- which is what
+    # makes "compare these two shots in one table" one table, another
+    # case's window included (test_219); "sur la même figure" and
+    # "superposées" are the asks that name it.
+    #
     # What the parameter notes no longer say, and what the code answers
     # anyway: `mode` carries no note, because the sentence above and the
     # ADDRESSING block of the instruction spell the shapes. The clock
@@ -419,14 +433,9 @@ TOOLS = [
         'time with `along_time: true`. "slice": one `path` at one '
         '`time`. "slices": one `path` at several `times`, one trace per '
         'instant. "selection": what the selection holds. "table": one '
-        'panel per `paths`. "stacked": `paths` in one window. The '
-        'answer names the figure key; for "table" and "stacked" it also '
-        'names what each panel drew -- its path with the indices spelled, '
-        'how many curves it holds, and the axis those curves run along '
-        '(one curve per element of a leaf coordinate). "table" and "stacked" '
-        'take `rows` to draw only some of a two-axis panel\'s rows, and '
-        '`into_figure_key` to add their panels to an open window of the same '
-        'kind -- one table of two cases is one table.',
+        'panel per `paths`. "stacked": `paths` in one window. "table" '
+        'and "stacked" take `rows` and `into_figure_key`; the answer '
+        'names the figure key and what each panel drew.',
         {'type': 'object', 'properties': {
             'mode': {'type': 'string',
                      'enum': ['single', 'slice', 'slices', 'selection',
@@ -456,15 +465,9 @@ TOOLS = [
                         'additionalProperties': {'type': 'integer'}},
             'into_figure_key': {
                 'type': ['string', 'null'],
-                'description': 'The key of an open window to add this to; '
-                               'left out, a new window. "sur la même '
-                               'figure", "superposées" ask for it. The '
-                               'window must be of the same kind as the '
-                               'mode: curves go to a curve window, "table" '
-                               'and "stacked" panels to a TablePlotView / '
-                               'StackedPlotView -- which is what makes "compare '
-                               'these two shots in one table" one table: the '
-                               'window may be of another case.'},
+                'description': 'Key of an open window of the same kind as '
+                               'the mode to add this to, another case\'s '
+                               'included; left out, a new window.'},
             'time': {'type': ['number', 'null'],
                      'description': SHARED_NOTES['time']},
             'time_interp': {'type': ['boolean', 'null'],
@@ -491,14 +494,10 @@ TOOLS = [
                                          'abscissa every quantity is read '
                                          'along, "TIME" the clock'},
             'rows': {'type': ['object', 'null'],
-                     'description': '"table" and "stacked": restrict which '
-                                    'rows of a two-axis panel are drawn -- '
-                                    'the axis its rows walk, named at the '
-                                    '0-based indices to keep, e.g. '
-                                    '{"energy_band": [0, 1, 2]}. A panel '
-                                    'that does not walk the named axis is '
-                                    'left whole; if no panel walks it, the '
-                                    'ask is refused by name.'},
+                     'description': '"table"/"stacked": the axis a panel\'s '
+                                    'rows walk, at the 0-based indices '
+                                    'kept, e.g. {"energy_band": [0, 1]}. '
+                                    'Panels not walking it stay whole.'},
         }, 'required': ['mode', 'uri'], 'additionalProperties': False},
     ),
     # One name for the two reads of the equilibrium the plugin offers: the
