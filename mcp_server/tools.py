@@ -92,7 +92,10 @@ How to work with it:
    into the figure its axes call for, 'slice' one value at an instant,
    'slices' one profile at several instants -- one trace per instant on
    one figure -- 'selection' what the case holds selected, 'table' one
-   panel per quantity, 'stacked' the stacked view. get_screenshot answers a PNG of
+   panel per quantity, 'stacked' the stacked view, 'scatter' a point
+   cloud, one point per element of an array of structures (x_path against
+   y_path -- e.g. the position.r / position.z pair of a probe family).
+   get_screenshot answers a PNG of
    the window; the equilibrium has its
    own entry asked with an action -- equilibrium(action='surfaces') puts
    the flux surfaces of the instants you name side by side, and

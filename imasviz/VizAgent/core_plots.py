@@ -17,19 +17,43 @@ from imasviz.VizAgent.core import _axisName, _axisWords, axesAddressing
 class PlotOps:
     """The drawing path: the one quantity, the slices, the equilibrium windows."""
 
-    def _scalarRefusal(self, path):
+    def _scalarRefusal(self, path, view=None, node=None):
         """The named refusal a scalar leaf earns on the tool path.
 
         It says what the leaf is, and points at the sibling that is the
         curve, because that is the answer that ends a retry loop: the panel's
         "has no explicit dependency on current X axis" names a widget the
         agent does not have, and a model reads it as "no data" and asks again.
+
+        And a scalar has a second life the sibling sentence cannot reach: a
+        pair of them under one structure IS the ask "trace the positions"
+        (the field loop this grew out of asked `b_field_pol_probe[i]
+        .position.r` and `.z` one element at a time, got this refusal, and
+        answered it with a table it typed by hand). So when the tree holds
+        filled siblings under the same structure, the refusal names them and
+        the gesture that draws them: one point per element, on one figure.
         """
-        return ('"%s" is a scalar -- one value per element of its array, '
-                'not a curve of time or coordinate. inspect_tree('
-                'action="search") marks the curves with "kind": "curve"; '
-                'for a leaf like this the sibling "…/data" under the same '
-                'array element is usually the one a plot wanted.' % path)
+        message = ('"%s" is a scalar -- one value per element of its array, '
+                   'not a curve of time or coordinate. inspect_tree('
+                   'action="search") marks the curves with "kind": "curve"; '
+                   'for a leaf like this the sibling "…/data" under the same '
+                   'array element is usually the one a plot wanted.' % path)
+        if view is not None and node is not None:
+            filled = self._filledSiblings(view, node)
+            if filled:
+                dataName = node.getDataName() or ''
+                prefix = (dataName.rsplit('.', 1)[0] + '.'
+                          if '.' in dataName else '')
+                message += (
+                    ' A scatter does draw a scalar: plot(mode="scatter", '
+                    'x_path="%s", y_path=...) puts one point per element of '
+                    'the array of structures. The filled siblings under this '
+                    'element are: %s -- two of them, this leaf and one '
+                    'sibling, are exactly such a pair.'
+                    % (path,
+                       ', '.join('"%s%s"' % (prefix, name)
+                                 for name in filled)))
+        return message
 
     def _embedIfNew(self, command, frame):
         """A frame the command opened is embedded and shown; a joined one is not.
@@ -187,7 +211,7 @@ class PlotOps:
             # the curve at once, not an opaque line to retry against. This
             # also fires before the time-slice resolution below: a scalar
             # has no dynamic time array to pin a slice in.
-            raise ValueError(self._scalarRefusal(path))
+            raise ValueError(self._scalarRefusal(path, view, node))
         if time is not None:
             import numpy as np
             T = self._asInstant(time, 'plot_one')
@@ -271,7 +295,7 @@ class PlotOps:
         view = self._viewForUri(uri)
         node = self._nodeForPath(view, path, occurrence)
         if self._leafKind(node) == 'scalar':
-            raise ValueError(self._scalarRefusal(path))
+            raise ValueError(self._scalarRefusal(path, view, node))
         if not node.hasAvailableData():
             # The leaf holds no values in this case: the read would index an
             # empty array and raise a raw numpy `IndexError` that would pass
@@ -655,7 +679,7 @@ class PlotOps:
 
         kind = self._leafKind(node)
         if kind == 'scalar':
-            raise ValueError(self._scalarRefusal(path))
+            raise ValueError(self._scalarRefusal(path, view, node))
         if kind == 'image':
             raise ValueError(
                 'plot_slices: %r is a two-axis leaf, not a 1D profile: '
@@ -1226,6 +1250,291 @@ class PlotOps:
                                             'value the panels can draw'))
         return self._windowReport(frame)
 
+    def _familyElementIndex(self, node, pattern):
+        """The concrete element index a family member's data name carries.
+
+        The members sort by this, so the points of a scatter stand in the
+        order the tree spells its family -- `probe[0]` first, whatever order
+        the walk answered them in.
+        """
+        head = pattern.split('[', 1)[0]
+        data = node.getDataName() or ''
+        rest = data[len(head):] if data.startswith(head) else ''
+        try:
+            return int(rest.split(']', 1)[0].lstrip('['))
+        except ValueError:
+            return 0
+
+    def _scatterFamily(self, view, path, occurrence, what):
+        """The array of structures `path` names, for `plot_scatter`.
+
+        Answers `(representative node, pattern, [members])`, the members
+        sorted by their concrete element index. Every spelling the tree holds
+        is accepted -- the concrete one (`...probe[3].position.r`), the
+        family one (`...probe[i].position.r`) and the index-less one
+        (`...probe.position.r`): a scatter plots the WHOLE family, one point
+        per element, so a path that names one element names the family it
+        sits in -- the one refusal `_nodeForPath` raises on a family spelling
+        is the ask here, not an error. A leaf that is not under one array of
+        structures has no elements to put one point per, and a path the tree
+        does not hold is refused by name -- both before any window is opened.
+        """
+        import re
+        node, family = self._resolvePathNode(view, path, occurrence)
+        if node is None and family:
+            for candidate in view.signalsList:
+                if (candidate.getDataName() in family
+                        and candidate.getOccurrence() == occurrence):
+                    node = candidate
+                    break
+        if node is None:
+            plain = re.sub(r'\[[^\]]*\]', '', path)
+            for candidate in view.signalsList:
+                if (re.sub(r'\[[^\]]*\]', '',
+                           candidate.getParametrizedDataPath() or '') == plain
+                        and candidate.getOccurrence() == occurrence):
+                    node = candidate
+                    break
+        if node is None:
+            raise ValueError(
+                '%s: "%s" is not a leaf of the case %s -- inspect_tree('
+                'action="search") names what this tree can give, in every '
+                'spelling it holds.' % (what, path, view.uri))
+        pattern = node.getParametrizedDataPath()
+        if not pattern or pattern.count('[') != 1:
+            raise ValueError(
+                '%s: "%s" is not a leaf under one array of structures, so a '
+                'scatter has no elements to put one point per. Name the two '
+                'leaves of ONE family -- e.g. magnetics.b_field_pol_probe[i]'
+                '.position.r against the same structure\'s ...position.z.'
+                % (what, path))
+        members = [other for other in view.signalsList
+                   if other.getParametrizedDataPath() == pattern
+                   and other.getOccurrence() == occurrence]
+        if not members:
+            raise ValueError(
+                '%s: "%s" names no element of this case: the family it '
+                'spells holds no leaf in occurrence %s.'
+                % (what, path, occurrence))
+        members.sort(key=lambda member:
+                     self._familyElementIndex(member, pattern))
+        return node, pattern, members
+
+    def _readFamilyValue(self, ids, dataName):
+        """The one value `dataName` holds, as `(value, None)` or `(None, reason)`.
+
+        Read through the loaded IDS object -- the same `_sliceWalk` the
+        slice gestures use -- so a leaf the backend refuses is counted, not
+        raised: one bad element of a family of a hundred is a hundred points
+        and one named skip, never a turn's worth of retries.
+        """
+        rel = (dataName or '').partition('.')[2]
+        if not rel:
+            return None, 'not a leaf of the IDS'
+        try:
+            return float(self._sliceWalk(ids, rel)), None
+        except Exception as e:
+            return None, str(e).split('\n', 1)[0][:200]
+
+    def _scatterAxisWord(self, pattern, node):
+        """The label a scatter axis wears: the leaf's tail under the array of
+        structures, with the dictionary's unit when it has one.
+
+        `magnetics.b_field_pol_probe[i].position.r` wears `position.r [m]`
+        -- the tail says WHICH r it is (a probe position, not a flux-loop
+        coordinate) and the unit says what a point's distance means. A '#'
+        unit says nothing, and is left off.
+        """
+        tail = (pattern.split(']', 1)[1].lstrip('.')
+                if ']' in pattern else pattern)
+        try:
+            units = node.getUnits()
+        except Exception:
+            units = None
+        if units and units != '#':
+            return '%s [%s]' % (tail, units)
+        return tail
+
+    def plot_scatter(self, uri, x_path, y_path, elements=None, occurrence=0,
+                     into_figure_key=None, aspect_locked=False):
+        """One point per element of an array of structures: `x_path` against
+        `y_path`.
+
+        The shape the (r, z) asks need -- the probe positions, the limiter
+        tiles, any pair of leaves that holds ONE value per element of its
+        array, so no curve runs along any axis and `plot(mode="single")`
+        refuses both. The two leaves must sit under the SAME structure of the
+        SAME array (the field case: `magnetics.b_field_pol_probe[i]
+        .position.r` against `...position.z`); either path may be spelled
+        concretely (`[3]`) or as the family (`[i]`, or no index at all) --
+        every spelling names the family, and that is what is drawn.
+
+        `elements` are the 0-based family indices to keep ("the probes 30 to
+        109"); left out, every element is drawn. `aspect_locked` keeps one
+        unit on x equal to one on y -- the geometry reading -- at the cost of
+        the figure's own scaling. `into_figure_key` adds the points to an
+        open curve window instead of opening one.
+
+        An element whose value does not read is skipped and counted, never
+        dropped silently; a family that answers no point at all is refused by
+        name, before any window is opened. The points are drawn into a
+        `Plot:` figure the way `plot_slice` draws its static traces: the
+        *Windows* menu, the Delete sub-menu and the screenshots reach them,
+        and the legend names the pair.
+        """
+        view = self._viewForUri(uri)
+        x_node, x_pattern, x_members = self._scatterFamily(
+            view, x_path, occurrence, 'plot_scatter')
+        y_node, y_pattern, y_members = self._scatterFamily(
+            view, y_path, occurrence, 'plot_scatter')
+        if x_pattern.rsplit('.', 1)[0] != y_pattern.rsplit('.', 1)[0]:
+            raise ValueError(
+                'plot_scatter: the two leaves do not sit under the same '
+                'structure: "%s" and "%s". A scatter puts one point per '
+                'element of ONE array of structures -- name the two leaves '
+                'under it, e.g. ...position.r against ...position.z.'
+                % (x_path, y_path))
+
+        if elements is None:
+            keep = list(range(len(x_members)))
+        else:
+            if isinstance(elements, bool) or not isinstance(
+                    elements, (list, tuple)):
+                raise ValueError(
+                    'plot_scatter: `elements` is the list of 0-based family '
+                    'indices to keep, e.g. [30, 31]; left out, every element '
+                    'is drawn. Was %r.' % (elements,))
+            for entry in elements:
+                if isinstance(entry, bool) or not isinstance(entry, int):
+                    raise ValueError(
+                        'plot_scatter: every entry of `elements` must be a '
+                        '0-based family index, was %r.' % (entry,))
+            keep = sorted(set(int(entry) for entry in elements))
+            past = [entry for entry in keep
+                    if entry < 0 or entry >= len(x_members)]
+            if past:
+                raise ValueError(
+                    'plot_scatter: element%s %s %s outside the family, which '
+                    'holds %d elements: name 0 to %d.'
+                    % ('' if len(past) == 1 else 's',
+                       ', '.join(str(entry) for entry in past[:3])
+                       + ('...' if len(past) > 3 else ''),
+                       'is' if len(past) == 1 else 'are',
+                       len(x_members), len(x_members) - 1))
+
+        ids_name = x_node.getIDSName()
+        if not self.api.IDSDataAlreadyFetched(view, ids_name, occurrence):
+            self.load_ids(uri, ids_name, occurrence)
+        ids = x_node.getIDSRef()
+        if ids is None:
+            raise ValueError(
+                'plot_scatter: no loaded %s IDS to read the family from: '
+                'manage_idss(action="load") loads it.' % ids_name)
+
+        x_by_index = {self._familyElementIndex(member, x_pattern): member
+                      for member in x_members}
+        y_by_index = {self._familyElementIndex(member, y_pattern): member
+                      for member in y_members}
+        import numpy as np
+        xs, ys, skipped = [], [], []
+        for index in keep:
+            member = x_by_index.get(index)
+            other = y_by_index.get(index)
+            if member is None or other is None:
+                skipped.append({'element': index,
+                                'error': 'no leaf at this index'})
+                continue
+            xv, xerr = self._readFamilyValue(ids, member.getDataName())
+            yv, yerr = self._readFamilyValue(ids, other.getDataName())
+            if xv is None or yv is None:
+                skipped.append({'element': index,
+                                'error': xerr or yerr or 'unreadable'})
+                continue
+            xs.append(xv)
+            ys.append(yv)
+        if not xs:
+            if not x_members[0].hasAvailableData():
+                raise ValueError(
+                    self._emptyExplanation(view, x_members[0], x_path))
+            reasons = '; '.join('element %d: %s'
+                                % (entry['element'], entry['error'])
+                                for entry in skipped[:3])
+            raise ValueError(
+                'plot_scatter: none of the %d elements asked gave a value '
+                'for "%s" against "%s"%s.'
+                % (len(keep), x_path, y_path,
+                   (': ' + reasons) if reasons else '.'))
+
+        import pyqtgraph as pg
+        from imasviz.VizUtils import FigureTypes
+        from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
+            import QVizPlotOneNode
+        from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot import \
+            QVizCurvePlot
+        from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
+
+        representative = x_by_index[keep[0]]
+        x_word = self._scatterAxisWord(x_pattern, x_node)
+        y_word = self._scatterAxisWord(y_pattern, y_node)
+        # The figure is allocated the way plot_slice allocates it -- through
+        # `newFigure`, the one place a key is handed out against the api's
+        # own bookkeeping -- and NOT through `frameFor`, which asks the node
+        # for an axis to draw along and a scalar leaf has none.
+        if into_figure_key is not None:
+            command = QVizPlotOneNode(view, representative,
+                                      intoFigureKey=into_figure_key)
+            frame = command.frameFor()
+            if not hasattr(frame, 'pgPlotWidget'):
+                command.discardIfEmpty(frame)
+                raise ValueError(
+                    'plot_scatter: %r is not a `Plot` figure: name a curve '
+                    'figure (see list_windows), e.g. Plot1.'
+                    % into_figure_key)
+        else:
+            command = QVizPlotOneNode(view, representative)
+            frame = command.newFigure(FigureTypes.CURVEPLOTTYPE,
+                                      QVizCurvePlot)
+        try:
+            # One colour for the whole cloud, continuing the cycle where the
+            # figure left it: the points of one ask are one thing to look at,
+            # not one colour per probe.
+            existing = len(frame.pgPlotWidget.getPlotItem().listDataItems())
+            colour = penFor(existing)
+            frame.pgPlotWidget.plot(
+                np.asarray(xs, dtype=float),
+                np.asarray(ys, dtype=float),
+                name='%s vs %s' % (x_word, y_word),
+                pen=None, symbol='o', symbolSize=7,
+                symbolBrush=pg.mkBrush(colour.color()))
+            frame.pgPlotWidget.setLabel('bottom', x_word)
+            frame.pgPlotWidget.setLabel('left', y_word)
+            if not into_figure_key:
+                frame.pgPlotWidget.setTitle(
+                    'scatter of %s against %s -- %d points'
+                    % (x_word, y_word, len(xs)))
+            if aspect_locked:
+                frame.pgPlotWidget.setAspectLocked(True)
+        except Exception as e:
+            command.discardIfEmpty(frame)
+            raise ValueError(
+                'plot_scatter: could not draw the points onto the figure: %s'
+                % str(e).split('\n', 1)[0][:300])
+
+        self._embedIfNew(command, frame)
+        self.api.AddNodeToFigure(
+            frame.figureKey,
+            view.dataSource.dataKey(representative),
+            (view.dataSource.uri, representative))
+        return {'figure': frame.figureKey,
+                'kind': type(frame).__name__,
+                'points': len(xs),
+                'x_path': x_path,
+                'y_path': y_path,
+                'elements': len(keep),
+                'skipped': len(skipped),
+                'aspect_locked': bool(aspect_locked),
+                'first_skipped': skipped[0] if skipped else None}
+
     def get_signal(self, uri, path, as_function_of_time=None,
                    coordinate_index=0, time_index=None,
                    along=None, indices=None):
@@ -1257,7 +1566,7 @@ class PlotOps:
             # Refused before the read, in words the agent can act on, rather
             # than the panel's "no explicit dependency on current X axis"
             # after it.
-            raise ValueError(self._scalarRefusal(path))
+            raise ValueError(self._scalarRefusal(path, view, node))
         if along is not None or indices is not None:
             if not node.hasAvailableData():
                 # The addressed read indexes the leaf's array by the axis the

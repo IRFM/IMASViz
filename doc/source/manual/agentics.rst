@@ -181,7 +181,13 @@ the same descriptions. The tools, in the order the faces group them:
        ``slices`` the same profile at several instants -- one trace per
        instant, on one figure, named for the slice it shows -- ``selection``
        draws what the case selection holds, ``table`` one panel per quantity
-       in a Table Plot View, ``stacked`` the stacked view. The **values** of a
+       in a Table Plot View, ``stacked`` the stacked view, ``scatter`` a
+       point cloud, one point per element of an array of structures:
+       ``x_path`` against ``y_path``, two leaves of one family (the
+       ``position.r`` / ``position.z`` pair of a probe family is the field
+       case) -- the geometry reading no curve gesture can draw, because a
+       scalar runs along no axis; ``elements`` keeps some of the family,
+       ``aspect_locked`` keeps the geometry undistorted. The **values** of a
        leaf, as JSON, are the other tool: the same read the plots use, so the
        figure a viewer sees and the numbers a read reports are the same
        element of the same array. ``axes`` answers what a leaf's axes are --

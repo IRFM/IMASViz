@@ -35,7 +35,8 @@ You control the GUI strictly through the provided tools.
    `mode` is the shape of the drawing: "single" one quantity, "slice" one
    profile at one instant, "slices" one profile at several instants on one
    figure, "selection" what was selected, "table" one panel per path,
-   "stacked" the paths stacked in one window.
+   "stacked" the paths stacked in one window, "scatter" a point cloud, one
+   point per element of an array of structures (`x_path` against `y_path`).
 
 ### ADDRESSING -- one word, one question, said here and not by a tool
 - `uri`: the case, spelled as `manage_case(action="list")` named it.
@@ -425,6 +426,19 @@ TOOLS = [
     # an ask naming two families wants: two windows, not one of four.
     # "slices" is the multi-instant read of the same profile: `times` is
     # the list of instants and the answer names one trace per instant.
+    # What the sentence no longer has room for, and what the parameters and
+    # the core answer anyway: "scatter" is the (r, z) shape -- the probe
+    # positions, the limiter tiles, any two leaves holding one value per
+    # element of one array of structures, which no curve gesture can draw
+    # because a scalar runs along no axis. `x_path`/`y_path` name the pair
+    # under the SAME structure (the field case: `b_field_pol_probe[i]
+    # .position.r` against `...position.z`); either may be spelled concretely
+    # or as the family, and the family is what is drawn -- one point per
+    # element. `elements` bounds the family ("the probes 30 to 109"),
+    # `aspect_locked` keeps the geometry undistorted, `into_figure_key` joins
+    # an open curve window. The scalar refusal of `plot(mode="single")` and
+    # `get_signal` names this mode when the tree holds a filled sibling --
+    # the refusal loop that ended in a hand-typed table now ends here.
     _tool(
         'plot',
         'What shape to draw in, and `mode` picks it. "single": one '
@@ -433,13 +447,14 @@ TOOLS = [
         'time with `along_time: true`. "slice": one `path` at one '
         '`time`. "slices": one `path` at several `times`, one trace per '
         'instant. "selection": what the selection holds. "table": one '
-        'panel per `paths`. "stacked": `paths` in one window. "table" '
+        'panel per `paths`. "stacked": `paths` in one window. "scatter": '
+        '`x_path` against `y_path`, one point per element. "table" '
         'and "stacked" take `rows` and `into_figure_key`; the answer '
         'names the figure key and what each panel drew.',
         {'type': 'object', 'properties': {
             'mode': {'type': 'string',
                      'enum': ['single', 'slice', 'slices', 'selection',
-                              'table', 'stacked']},
+                              'table', 'stacked', 'scatter']},
             'uri': {'type': 'string'},
             'path': {'type': 'string',
                      'description': '"single", "slice" and "slices": the '
@@ -498,6 +513,26 @@ TOOLS = [
                                     'rows walk, at the 0-based indices '
                                     'kept, e.g. {"energy_band": [0, 1]}. '
                                     'Panels not walking it stay whole.'},
+            'x_path': {'type': ['string', 'null'],
+                       'description': '"scatter": the abscissa leaf, under '
+                                      'the array of structures whose '
+                                      'elements are the points, e.g. '
+                                      'magnetics.b_field_pol_probe[i]'
+                                      '.position.r'},
+            'y_path': {'type': ['string', 'null'],
+                       'description': '"scatter": the ordinate leaf, under '
+                                      'the same array as `x_path`, e.g. '
+                                      'magnetics.b_field_pol_probe[i]'
+                                      '.position.z'},
+            'elements': {'type': ['array', 'null'],
+                         'items': {'type': 'integer'},
+                         'description': '"scatter": 0-based family indices '
+                                        'to keep, e.g. [30, 31]; omitted '
+                                        'draws every element'},
+            'aspect_locked': {'type': ['boolean', 'null'],
+                              'description': '"scatter": true keeps one '
+                                             'unit on x equal to one on y '
+                                             '-- the geometry reading'},
         }, 'required': ['mode', 'uri'], 'additionalProperties': False},
     ),
     # One name for the two reads of the equilibrium the plugin offers: the
