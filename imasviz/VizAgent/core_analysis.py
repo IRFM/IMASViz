@@ -10,6 +10,14 @@
 """The analysis gestures of one IMASViz session: events, spectra, physics cuts and campaigns.
 
 Detect events on one curve, report the spectrum and cross-correlate two, the physics cuts of a campaign, and the HTML reports of each. Everything is read off the same curves the figures draw.
+
+Every computation gesture keeps its result under a deterministic key in the
+intermediate-data store (`data_cache`, reached through the `core_cache`
+helpers): the reads it runs on are the expensive half, and the second ask of
+the same computation -- same signals, same parameters, same case -- is a read
+and not a recomputation. The cache never costs the computation: a store that
+cannot be opened is one named log line, and the gesture runs as it did before
+the store existed.
 """
 
 from imasviz.VizAgent.core import EVENT_MARKER_CAP
@@ -220,23 +228,45 @@ class AnalysisOps:
         """
         from imasviz.VizAnalysis.detect import detect
 
-        x, y = self._readSignalForEvents(uri, path, along, indices)
-        params = {}
+        # the parameters that gate the read ride in the key, so two asks
+        # that differ in one gate are two entries and neither answers the
+        # other's events; the read itself is the expensive half, and it is
+        # what the cache keeps off the second ask
+        gate = {}
         for pname, given in (('threshold', threshold),
                              ('prominence', prominence),
                              ('min_distance', min_distance),
                              ('direction', direction),
                              ('hysteresis', hysteresis)):
             if given is not None:
-                params[pname] = given
-        block = detect(kind, x, y, **params)
-        self._logFor([uri],
-                     'detect_events: %d %s event(s) read off %s (the mean '
-                     'spacing is %s s).'
-                     % (block['count'], block['kind'], path,
-                        block['period']['period_mean']))
+                gate[pname] = given
+        params = dict(gate)
+        params['along'] = along
+        params['indices'] = indices
+        operation = 'events_%s' % kind
+        key = self._cacheKeyFor(operation, [path], uri=uri, params=params)
+        block = self._cacheGet(key)
+        if block is not None:
+            self._logFor([uri], 'detect_events: %d %s event(s) served from '
+                         'the cache (%s) for %s.'
+                         % (block['count'], block['kind'], key, path))
+        else:
+            x, y = self._readSignalForEvents(uri, path, along, indices)
+            block = detect(kind, x, y, **gate)
+            self._cachePut(key, block, operation=operation,
+                           signals=[path], uri=uri, params=params,
+                           summary='%d %s event(s)'
+                           % (block['count'], block['kind']))
+            self._logFor([uri],
+                         'detect_events: %d %s event(s) read off %s (the '
+                         'mean spacing is %s s).'
+                         % (block['count'], block['kind'], path,
+                            block['period']['period_mean']))
         answer = dict(block)
         if figure_key is not None:
+            # the marks are replayed on a hit: the window is part of what
+            # the ask answered, and the block it is marked with is the same
+            # one the first ask laid
             _record, frame = self._windowForKey(figure_key)
             answer['figure'] = figure_key
             answer['markers'] = self._addEventMarkers(frame, figure_key,
@@ -663,12 +693,28 @@ class AnalysisOps:
             raise ValueError(
                 '%s is named with %s absent: a band is its two bounds, so name '
                 'both or neither.' % (present, absent))
+        # the read is the expensive half; the parameters that shape the
+        # answer (how many peaks, which band, which element) ride in the key
+        # so two asks that differ in one of them are two entries
+        params = {'n_peaks': 5 if n_peaks is None else int(n_peaks),
+                  'band_low': None if band_low is None else float(band_low),
+                  'band_high': None if band_high is None else float(band_high),
+                  'along': along, 'indices': indices}
+        key = self._cacheKeyFor('spectrum', [path], uri=uri, params=params)
+        answer = self._cacheGet(key)
+        if answer is not None:
+            self._logFor([uri], 'spectrum: served from the cache (%s) for '
+                         '%s.' % (key, path))
+            return answer
         x, y = self._readCurveSignal(uri, path, along, indices)
-        block = ask(x, y, n_peaks=5 if n_peaks is None else int(n_peaks))
+        block = ask(x, y, n_peaks=params['n_peaks'])
         dominant = block['dominant']
         answer = dict(block)
         if band_low is not None and band_high is not None:
             answer['band'] = band_power(x, y, band_low, band_high)
+        self._cachePut(key, answer, operation='spectrum', signals=[path],
+                       uri=uri, params=params,
+                       summary='dominant %g Hz' % dominant['frequency'])
         self._logFor([uri], 'spectrum: %s reads dominant %g Hz (period %g s), '
                      '%d peak(s) answered.'
                      % (path, dominant['frequency'],
@@ -688,9 +734,25 @@ class AnalysisOps:
         """
         from imasviz.VizAnalysis.spectra import cross_correlation as ask
 
+        # the two reads are the expensive half; the signals keep their
+        # order in the key -- a correlation of A against B is not the key
+        # of the correlation of B against A, the two lags being opposite
+        params = {'along': along, 'indices': indices,
+                  'indices_b': indices_b}
+        key = self._cacheKeyFor('correlation', [path, path_b], uri=uri,
+                                params=params)
+        answer = self._cacheGet(key)
+        if answer is not None:
+            self._logFor([uri], 'cross_correlation: served from the cache '
+                         '(%s).' % key)
+            return answer
         x, y = self._readCurveSignal(uri, path, along, indices)
         xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
         answer = ask(x, y, xb, yb)
+        self._cachePut(key, answer, operation='correlation',
+                       signals=[path, path_b], uri=uri, params=params,
+                       summary='%s lags %s by %d sample(s)'
+                       % (path_b, path, answer['lag_samples']))
         self._logFor([uri], 'cross_correlation: %s lags %s by %d sample(s) '
                      '(%g s), correlation %g, ringing together at %g Hz.'
                      % (path_b, path, answer['lag_samples'],
@@ -724,13 +786,27 @@ class AnalysisOps:
         from imasviz.VizAnalysis.align import align_signals as align
         from imasviz.VizAnalysis.spectra import cross_correlation as ask
 
+        # the two reads are the expensive half; the grid the pair is
+        # resampled on is asked for by the parameters, and they ride in the
+        # key so one grid's alignment does not answer another's
+        anti = True if anti_alias is None else bool(anti_alias)
+        params = {'dt_ms': None if dt_ms is None else float(dt_ms),
+                  't_start': t_start, 't_end': t_end, 'anti_alias': anti,
+                  'along': along, 'indices': indices,
+                  'indices_b': indices_b}
+        key = self._cacheKeyFor('align', [path, path_b], uri=uri,
+                                params=params)
+        answer = self._cacheGet(key)
+        if answer is not None:
+            self._logFor([uri], 'align_signals: served from the cache (%s).'
+                         % key)
+            return answer
         x, y = self._readCurveSignal(uri, path, along, indices)
         xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
         block = align(x, y, xb, yb,
                       dt=None if dt_ms is None else float(dt_ms) / 1000.0,
                       t_start=t_start, t_end=t_end,
-                      anti_alias=True if anti_alias is None else bool(
-                          anti_alias))
+                      anti_alias=anti)
         answer = {'path': path, 'path_b': path_b,
                   't_start_s': block['t_start_s'],
                   't_end_s': block['t_end_s'],
@@ -741,6 +817,11 @@ class AnalysisOps:
                   'anti_aliased': block['anti_aliased'],
                   'correlation': ask(block['time'], block['y1'],
                                      block['time'], block['y2'])}
+        self._cachePut(key, answer, operation='align',
+                       signals=[path, path_b], uri=uri, params=params,
+                       summary='[%g, %g] s at %g Hz'
+                       % (answer['t_start_s'], answer['t_end_s'],
+                          answer['fs_hz']))
         self._logFor(
             [uri], 'align_signals: %s and %s aligned on one clock '
             '[%g, %g] s at %g Hz (%d points, %s filtered); %s lags %s by '
@@ -1022,24 +1103,47 @@ class AnalysisOps:
                              'band is its two bounds, so name both or '
                              'neither.' % present)
 
-        x, y = self._readCurveSignal(uri, path, along, indices)
-        xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
-        if not np.array_equal(np.asarray(x, dtype=float),
-                              np.asarray(xb, dtype=float)):
-            raise ValueError(
-                '%s and %s are read on two different clocks: a coupling is '
-                'read point for point, so the two run along the same axis -- '
-                'name it with `along` for both.' % (path, path_b))
-
-        if method == 'rolling':
-            block = rolling_correlation(x, y, yb, window=window_ms)
-        elif method == 'lag':
-            block = windowed_lag(x, y, yb, window=window_ms,
-                                 max_lag=max_lag_ms)
+        # the block is what the cache keeps -- not the answer: a hit must
+        # be able to draw the figure and write the report the first ask
+        # drew them from, and both are made of the block's arrays. The
+        # parameters that shape the block ride in the key.
+        params = {'window_ms': None if window_ms is None else float(window_ms),
+                  'max_lag_ms': None if max_lag_ms is None
+                  else float(max_lag_ms),
+                  'freq_low': None if freq_low is None else float(freq_low),
+                  'freq_high': None if freq_high is None
+                  else float(freq_high),
+                  'along': along, 'indices': indices, 'indices_b': indices_b}
+        operation = 'coupling_%s' % method
+        key = self._cacheKeyFor(operation, [path, path_b], uri=uri,
+                                params=params)
+        block = self._cacheGet(key)
+        if block is not None:
+            self._logFor([uri], 'windowed_coupling: %s coupling served from '
+                         'the cache (%s).' % (method, key))
         else:
-            freq = None if freq_low is None else (freq_low, freq_high)
-            block = wavelet_coherence(x, y, yb, window=window_ms,
-                                      freq_range=freq)
+            x, y = self._readCurveSignal(uri, path, along, indices)
+            xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
+            if not np.array_equal(np.asarray(x, dtype=float),
+                                  np.asarray(xb, dtype=float)):
+                raise ValueError(
+                    '%s and %s are read on two different clocks: a coupling '
+                    'is read point for point, so the two run along the same '
+                    'axis -- name it with `along` for both.'
+                    % (path, path_b))
+            if method == 'rolling':
+                block = rolling_correlation(x, y, yb, window=window_ms)
+            elif method == 'lag':
+                block = windowed_lag(x, y, yb, window=window_ms,
+                                     max_lag=max_lag_ms)
+            else:
+                freq = None if freq_low is None else (freq_low, freq_high)
+                block = wavelet_coherence(x, y, yb, window=window_ms,
+                                          freq_range=freq)
+            self._cachePut(key, block, operation=operation,
+                           signals=[path, path_b], uri=uri, params=params,
+                           summary='%s coupling, %s ms window'
+                           % (method, window_ms))
 
         answer = {'method': method, 'path': path, 'path_b': path_b,
                   'window_ms': window_ms}
@@ -1164,6 +1268,17 @@ class AnalysisOps:
         """
         from imasviz.VizAnalysis.spectra import greenwald_fraction as ask
 
+        # the three reads are the expensive half; the answer is the three
+        # numbers over the time they hold, and it is what the cache keeps
+        params = {'along': along, 'indices': indices,
+                  'indices_ip': indices_ip, 'indices_area': indices_area}
+        key = self._cacheKeyFor('greenwald', [n_e_path, ip_path, area_path],
+                                uri=uri, params=params)
+        answer = self._cacheGet(key)
+        if answer is not None:
+            self._logFor([uri], 'greenwald: served from the cache (%s).'
+                         % key)
+            return answer
         ne = self._readCurveSignal(uri, n_e_path, along, indices)
         ip = self._readCurveSignal(uri, ip_path, along, indices_ip)
         area = self._readCurveSignal(uri, area_path, along, indices_area)
@@ -1173,6 +1288,11 @@ class AnalysisOps:
         answer['area_path'] = area_path
         limit = answer['greenwald_limit']
         frac = answer['greenwald_fraction']
+        self._cachePut(key, answer, operation='greenwald',
+                       signals=[n_e_path, ip_path, area_path], uri=uri,
+                       params=params,
+                       summary='f_G = %g over %d point(s)'
+                       % (frac[0] if frac else -1.0, answer['points']))
         self._logFor([uri], 'greenwald: f_G = %g at t=%g, '
                      'n_G = %g (n_e=%s / n_G=%s x 1e20), on %d point(s).'
                      % (frac[0] if frac else -1.0,
@@ -1329,6 +1449,22 @@ class AnalysisOps:
                              'the curve answers and the shot-value the '
                              'caller asked for are two reads, and the trend '
                              'runs on one of them, not a mix of the two.')
+        # a campaign has no one case: the key's shot word is the campaign's
+        # own, the shot labels joined in campaign order, and the per-shot
+        # reads -- the expensive half -- are what the cache keeps off the
+        # second ask of the same campaign
+        from imasviz.VizAgent.data_cache import shotLabelOf
+        params = {'at': at,
+                  'which': None if at is not None else (which or 'mean'),
+                  'along': along, 'indices': indices}
+        shot = '+'.join(shotLabelOf(uri) for uri in cases)
+        key = self._cacheKeyFor('trend', [path], params=params, shot=shot)
+        answer = self._cacheGet(key)
+        if answer is not None:
+            self._logFor([r['uri'] for r in answer['rows']],
+                         'campaign on %s: served from the cache (%s).'
+                         % (path, key))
+            return answer
         rows = []
         for uri in cases:
             value = self._shotValue(uri, path, at, which, along, indices)
@@ -1336,6 +1472,11 @@ class AnalysisOps:
         from imasviz.VizAnalysis.trend import trend as ask
         trend = ask([r['value'] for r in rows],
                     labels=[r['uri'] for r in rows])
+        self._cachePut(key, {'path': path, 'rows': rows, 'trend': trend},
+                       operation='trend', signals=[path], shot=shot,
+                       params=params,
+                       summary='%d shot(s), %s'
+                       % (len(rows), trend['direction']))
         self._logFor([r['uri'] for r in rows],
                      'campaign on %s: %d shot(s) -- %s, change %g, '
                      'slope %g per shot, min %g at shot %d, max %g at '
