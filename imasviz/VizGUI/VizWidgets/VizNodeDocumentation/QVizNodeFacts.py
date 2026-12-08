@@ -59,9 +59,10 @@ class QVizNodeFacts:
     """The node's name, documentation and values, as rows for the panel.
 
     A node is asked for its values once. Whether it has any comes from the
-    dictionary through `isIDSRoot` and `getDataType`, not from a guess: a
-    structure or an array of structures holds no values of its own, an IDS root
-    holds none either, and everything else is read.
+    dictionary through `isIDSRoot` and `getDataType`, and from the walk through
+    the path it left on the node: a structure or an array of structures holds no
+    values of its own, an IDS root holds none either, and a note the walk wrote
+    under a quantity never even got a path. Everything else is read.
     """
 
     def __init__(self, node):
@@ -81,6 +82,23 @@ class QVizNodeFacts:
         self.units = node.getUnits() or ''
 
         if node.isIDSRoot() or _holdsNoValues(node):
+            return
+        if not node.getPath():
+            # The walk writes two kinds of node that are not quantities at all:
+            # the notes it hangs under a leaf (`coordinate1=...`,
+            # `documentation= ...`, QVizDataTreeViewBuilder.addQtNodes) and the
+            # `IDSs(uri)` node on top of the tree. Both are built with the
+            # two-argument QVizTreeNode constructor, so their infoDict is empty:
+            # no data type, no occurrence, and no path to read through -- every
+            # data node gets one from the builder (`setPath`, line 128), and
+            # these two never pass there. The panel reached the read anyway and
+            # handed `None` to makePythonPath, which raised inside the left
+            # click slot. The rows are built before a single one is drawn, so
+            # the raise left the panel naming the node clicked *before* this
+            # one: a `Node: equilibrium.psi` and an `Array size: 101` under a
+            # line the user had just clicked.
+            self.refusal = ('this node is not a quantity: the tree writes it as '
+                            'a note, and gave it no path to read.')
             return
         self._read(node)
 
@@ -173,7 +191,10 @@ class QVizNodeFacts:
 
 def _nameOf(node):
     """The name the tree shows, the IMAS path when the dictionary gives one."""
-    return node.getDataName() or node.getName() or ''
+    # A note the walk writes under a quantity carries no name of its own: the
+    # words on the line the user clicked are the only answer there is, and an
+    # empty `Node:` row reads as a panel that did not look.
+    return node.getDataName() or node.getName() or node.text(0)
 
 
 def _statusOf(node):
