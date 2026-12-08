@@ -35,12 +35,19 @@ below are those measurements -- which is why they are pinned one by one:
 * It defined `update(self, item, dataTreeView)` on a QWidget, so the
   no-argument `update()` Qt itself calls answered `TypeError: ... missing 2
   required positional arguments`.
+* Every click on a line the tree writes for itself died reading: the
+  `coordinateN=` and `documentation= ...` notes it hangs under a leaf and the
+  `IDSs(uri)` line on top of it carry no data path of their own -- only a data
+  node is sent through `setPath` -- and that `None` reached `makePythonPath`,
+  which answered `AttributeError: 'NoneType' object has no attribute 'replace'`
+  in front of the user and left the panel naming the node clicked before it.
 """
 
 import numpy as np
 import pytest
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QTreeWidget, QWidget
 
+from imasviz.VizGUI.VizTreeView.QVizTreeNode import QVizTreeNode
 from imasviz.VizGUI.VizWidgets.VizNodeDocumentation \
     import QVizNodeDocumentationPanel, QVizNodeFacts
 
@@ -267,6 +274,84 @@ def test_an_ids_root_shows_its_name_and_its_documentation(panel):
     assert panel.displayedRows() == ['Node: equilibrium',
                                      'Documentation: MHD equilibrium and '
                                      'transport']
+
+
+# ---------------------------------------------------------------------------
+# The lines the tree writes that name no quantity.
+#
+# `addQtNodes` hangs a `coordinateN=` line and a `documentation= ...` line under
+# every leaf, and `QVizDataTreeView` puts an `IDSs(uri)` line on top of the tree.
+# All three come from the two-argument QVizTreeNode constructor, so their
+# infoDict is empty: no name, no data type, and -- unlike every data node, which
+# the builder sends through `setPath` (QVizDataTreeViewBuilder.py:128) -- no path
+# to read through. Measured on the session whose crash was reported, every click
+# on one of those lines printed
+#     AttributeError: 'NoneType' object has no attribute 'replace'
+# from `makePythonPath(node.getPath())`, and because the rows are built before a
+# single one of them is drawn, the panel went on naming the node that had been
+# clicked *before* this one.
+
+
+def noteAsTheBuilderWritesIt(parent, label):
+    """The note `addQtNodes` hangs under a leaf, built the way it writes it."""
+    return QVizTreeNode(parent, [label])
+
+
+@pytest.mark.ui
+def test_a_coordinate_note_names_the_line_it_was_clicked_on(panel, qtbot):
+    tree = QTreeWidget()
+    qtbot.addWidget(tree)
+    leaf = QVizTreeNode(tree, ['psi (FLT_1D)'],
+                        {'name': 'psi', 'data_type': 'FLT_1D',
+                         'dataName': 'equilibrium.time_slice[0].profiles_1d.psi',
+                         'Path': 'equilibrium/time_slice(0)/profiles_1d/psi'})
+    note = noteAsTheBuilderWritesIt(leaf, 'coordinate1=rho_tor_norm')
+    assert note.getPath() is None
+
+    # A row cannot be drawn before the read has answered, so the numbers of the
+    # leaf clicked before the note are what stays on screen when it raises.
+    panel.showNode(node(values=np.linspace(-7.97, -7.78, 101)))
+    panel.showNode(note)
+
+    rows = panel.displayedRows()
+    assert rowWith(panel, 'Node: ') == 'Node: coordinate1=rho_tor_norm'
+    assert rowWith(panel, 'No values: ') == \
+        'No values: this node is not a quantity: the tree writes it as a note, ' \
+        'and gave it no path to read.'
+    assert '101' not in ''.join(rows)
+    assert not [row for row in rows
+                if row.startswith(('Array size: ', 'Content: ', 'Min: '))]
+
+
+@pytest.mark.ui
+def test_the_line_on_top_of_the_tree_says_what_it_is(panel, qtbot):
+    tree = QTreeWidget()
+    qtbot.addWidget(tree)
+    root = noteAsTheBuilderWritesIt(tree, 'IDSs(imas:hdf5?case=1)')
+
+    panel.showNode(root)
+
+    rows = panel.displayedRows()
+    assert rowWith(panel, 'Node: ') == 'Node: IDSs(imas:hdf5?case=1)'
+    assert 'not a quantity' in rowWith(panel, 'No values: ')
+    assert not [row for row in rows if row.endswith(': /')]
+
+
+@pytest.mark.ui
+@pytest.mark.case
+def test_a_coordinate_note_of_a_real_leaf_is_named_and_never_read(panel, case,
+                                                                 realView):
+    # The leaf of the case carries the coordinate the builder spells into the
+    # note, so the line the user clicks is spelled here from the case itself.
+    leaf = realNode(case, realView, 'equilibrium/time_slice(0)/profiles_1d/psi')
+    coordinate = leaf.getCoordinate(1)
+    assert coordinate, 'this leaf has no coordinate for the builder to spell'
+
+    panel.showNode(noteAsTheBuilderWritesIt(leaf, 'coordinate1=' + coordinate))
+
+    rows = panel.displayedRows()
+    assert rowWith(panel, 'Node: ') == 'Node: coordinate1=' + coordinate
+    assert 'not a quantity' in rowWith(panel, 'No values: ')
 
 
 @pytest.mark.ui

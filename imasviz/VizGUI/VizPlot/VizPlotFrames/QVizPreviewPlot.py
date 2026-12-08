@@ -45,6 +45,10 @@ from imasviz.VizGUI.VizPlot.QVizColourScales import DEFAULT_MAP, mapNamed
 
 CURVE, PICTURE, NOTHING = 'curve', 'picture', 'nothing'
 
+# The types whose entries are numbers -- the only ones a level span can be asked
+# of. `np.isfinite` refuses the others; a text leaf is turned away upstream.
+NUMERIC_KINDS = 'iufc'
+
 
 class QVizPreviewPlot(QWidget):
     """One quantity, drawn small, saying what it stands for."""
@@ -205,6 +209,14 @@ class QVizPreviewPlot(QWidget):
         if values.size == 0 or 0 in values.shape:
             return self._refuse('"%s" holds no values to picture.'
                                 % plotting.path())
+        if values.dtype.kind in NUMERIC_KINDS and not np.isfinite(values).any():
+            # The levels of a thumbnail fit themselves to the slice, and asking
+            # pyqtgraph for them on an array of nothing but non-numbers costs a
+            # RuntimeWarning from its own min/max and a picture painted against
+            # no span at all. The picture window refuses the same read by name.
+            return self._refuse('"%s" holds no number to picture: none of its '
+                                '%d entries is one.'
+                                % (plotting.path(), values.size))
         self.imageItem.setImage(values)
         self._layOver(handle, values)
         self.imagePanel.setTitle(self.quantityLabel(treeNode))
@@ -220,8 +232,13 @@ class QVizPreviewPlot(QWidget):
 
         Without this an axis labelled in metres carries element ranks under it.
         A coordinate the dictionary names but this case leaves empty leaves the
-        picture on its ranks, which is what the numbers are then.
+        picture on its ranks, which is what the numbers are then -- and so does
+        one holding a value that is not a number: the picture is put back on its
+        ranks before anything is measured, because this ImageItem is the same
+        object from one click to the next, and a metre box left standing under a
+        quantity that has no metres is an answer about another node.
         """
+        self.imageItem.setRect()
         extents = []
         for dim in (1, 2):
             try:
@@ -232,7 +249,11 @@ class QVizPreviewPlot(QWidget):
             if coordinates.size == 0:
                 return
             low, high = float(np.min(coordinates)), float(np.max(coordinates))
-            if high == low:
+            if high == low or not (np.isfinite(low) and np.isfinite(high)):
+                # `high == low` is False when either end is not a number, so the
+                # flatness guard alone lets a NaN through to setRect -- and a
+                # NaN rect makes the item's own bounding box NaN, which the
+                # scene then walks on every hover.
                 return
             extents.append((low, high))
         (x0, x1), (y0, y1) = extents
