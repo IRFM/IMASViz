@@ -216,7 +216,17 @@ class QVizAgentPanel(QVizClosableWindow, QWidget):
         promptRow.addWidget(self.clearPromptButton,
                              Qt.AlignmentFlag.AlignTop)
         layout.addLayout(promptRow)
-        self.promptEdit.textChanged.connect(self._updateClearPromptButton)
+        # Queued, not direct: textChanged fires inside the box's own
+        # key handling on every keystroke, so a direct slot ran a
+        # synchronous setEnabled mid-typing -- and on the first
+        # keystroke of an empty box that is a disabled-to-enabled flip,
+        # which dispatches its EnabledChange event inside the keystroke.
+        # This is the only text box in the app with such a slot, and the
+        # only one with the caret reported stuck at the start while
+        # typing. Queued, the update is deferred out of the keystroke,
+        # to the next event-loop pass, after the key event is answered.
+        self.promptEdit.textChanged.connect(
+            self._updateClearPromptButton, Qt.QueuedConnection)
         self._updateClearPromptButton()
 
         # Buttons
@@ -308,6 +318,11 @@ class QVizAgentPanel(QVizClosableWindow, QWidget):
     def setPrompt(self, text):
         """Set the prompt text (for tests and programmatic use)."""
         self.promptEdit.setPlainText(text)
+        # The typing path defers the button update (its textChanged is a
+        # queued connection, out of the keystroke); a programmatic set
+        # answers the button here, in the same call, so a caller that
+        # reads isEnabled() right after setPrompt sees the settled state.
+        self._updateClearPromptButton()
 
     def runAgent(self):
         """Run the agent loop synchronously (blocking).
