@@ -96,17 +96,25 @@ def test_the_slice_read_is_one_mode_of_the_one_drawing():
     defect. The list is now the six the table spells, `plot_slices` is in
     the "not offered under its own name" half, and `times` -- the slices
     mode's own address, beside the `time` of the singular -- is asked of
-    the schema for the reason the docstring gives."""
+    the schema for the reason the docstring gives.
+
+    The count moved again, six to seven, on 2026-12-08: the `scatter`
+    mode (the (r, z) shape, one point per element of an array of
+    structures) joined the family, and this guard moved with it in the
+    same commit -- the lesson of the five-to-six drift is that the list
+    is read off the table and written here at the same time."""
     assert list(actionsOf('plot')) == ['single', 'slice', 'slices',
-                                       'selection', 'table', 'stacked'], \
-        'the drawing no longer answers the six asks: %s' \
+                                       'selection', 'table', 'stacked',
+                                       'scatter'], \
+        'the drawing no longer answers the seven asks: %s' \
         % list(actionsOf('plot'))
     properties = SCHEMAS['plot']['properties']
     for param in ('time', 'times', 'occurrence', 'interpolation'):
         assert param in properties, \
             'the slice read is offered without %s' % param
     for merged in ('plot_one', 'plot_slice', 'plot_slices',
-                   'plot_selection', 'plot_table', 'plot_stacked'):
+                   'plot_selection', 'plot_table', 'plot_stacked',
+                   'plot_scatter'):
         assert merged not in SCHEMAS, \
             '%s is offered under its own name again: the drawing is one ' \
-            'ask with six modes, on every face' % merged
+            'ask with seven modes, on every face' % merged

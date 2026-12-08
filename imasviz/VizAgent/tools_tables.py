@@ -100,14 +100,15 @@ FAMILIES = (
     )),
     ('the drawing', ('plot_one', 'plot_slice', 'plot_slices',
                      'plot_selection', 'plot_table', 'plot_stacked',
-                     'get_signal', 'axes'), (
+                     'plot_scatter', 'get_signal', 'axes'), (
         ('plot', 'mode', (
             ('single', 'plot_one'),
             ('slice', 'plot_slice'),
             ('slices', 'plot_slices'),
             ('selection', 'plot_selection'),
             ('table', 'plot_table'),
-            ('stacked', 'plot_stacked'))),
+            ('stacked', 'plot_stacked'),
+            ('scatter', 'plot_scatter'))),
         ('get_signal', None, ()),
         ('axes', None, ()),
     )),
@@ -415,6 +416,24 @@ ACTION_PARAMETERS = {
                                           'items': {'type': 'integer'}}},
         'into_figure_key': {'type': ['string', 'null']},
     }, ('uri', 'paths')),
+    # The (r, z) shape: two leaves of ONE array of structures, one point per
+    # element. `x_path`/`y_path` are the pair -- required, because a scatter
+    # of one leaf is the refusal `plot(mode="single")` already answers with
+    # its scalar words; `elements` bounds the family and `aspect_locked`
+    # keeps the geometry undistorted, both optional. The group declares all
+    # four beside `uri`, `occurrence` and `into_figure_key`, which the row
+    # lists so a `path` left over from another mode is refused as the stray
+    # it is -- the row is what the call is measured against.
+    'plot_scatter': ({
+        'uri': {'type': 'string'},
+        'x_path': {'type': 'string'},
+        'y_path': {'type': 'string'},
+        'elements': {'type': ['array', 'null'],
+                     'items': {'type': 'integer'}},
+        'occurrence': {'type': 'integer', 'default': 0},
+        'into_figure_key': {'type': ['string', 'null']},
+        'aspect_locked': {'type': ['boolean', 'null']},
+    }, ('uri', 'x_path', 'y_path')),
     # The two reads of the equilibrium. `uri` and `occurrence` are common --
     # the group requires the first -- and the instant is not: a list of them
     # for the surfaces, one for the profiles under it. The group schema can
