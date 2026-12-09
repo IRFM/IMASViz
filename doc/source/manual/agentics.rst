@@ -174,7 +174,7 @@ the same descriptions. The tools, in the order the faces group them:
        each; an empty selection answers ``count: 0``, which is an answer
        and not a refusal.
    * - the drawing
-     - ``plot``, ``get_signal``, ``axes``
+     - ``plot``, ``get_signal``, ``axes``, ``plot_values``
      - one tool, and ``mode`` says which drawing is meant: ``single`` puts one
        quantity into the figure its axes call for (a curve for one axis, a
        picture for two), ``slice`` answers a 1D-profile at a single instant,
@@ -190,7 +190,13 @@ the same descriptions. The tools, in the order the faces group them:
        ``aspect_locked`` keeps the geometry undistorted. The **values** of a
        leaf, as JSON, are the other tool: the same read the plots use, so the
        figure a viewer sees and the numbers a read reports are the same
-       element of the same array. ``axes`` answers what a leaf's axes are --
+       element of the same array. ``plot_values`` draws the other numbers --
+       the ones the analysis reads keep in the store ``inspect_cache``
+       inspects: ``y`` against ``x``, each a list of numbers or a cache
+       reference ``{"cache": "<key>", "field": "<name>"}``, in a window of
+       its own; ``x`` left out, the abscissa is the point index, so one
+       correlation per probe is one point per probe. ``axes`` answers what a
+       leaf's axes are --
        their names, kinds, extents and the word each takes in ``along`` +
        ``indices`` -- the one that makes a two-axis leaf (a band, a
        coordinate) addressable by name before a ``single`` or ``get_signal``

@@ -285,6 +285,18 @@ class QVizSaveSession:
                     'says nothing about the window it drew, and a session has no '
                     'gesture to replay it.' % figureKey)
                 continue
+            if kind == CURVE and getattr(frame, '_freeCurves', ()):
+                # The limitation a free curve carries, named where the user
+                # meets it: a session writes a quantity by the case path it
+                # was read from, and a curve of values has none, so the file
+                # cannot replay it -- the window stays on screen and the
+                # session does not carry it.
+                logging.getLogger('logPanel').warning(
+                    'The window "%s" holds curves of values (plot_values) a '
+                    'session cannot replay: a session writes a quantity by the '
+                    'case path it was read from, and a free curve has none. '
+                    'The window stays on screen; the file does not carry it.'
+                    % figureKey)
             figures.append(self.figureOf(figureKey, frame, kind))
         return figures
 

@@ -536,6 +536,63 @@ TOOLS = [
                                              '-- the geometry reading'},
         }, 'required': ['mode', 'uri'], 'additionalProperties': False},
     ),
+    # The drawing side of the intermediate-data store: a curve of numbers
+    # the case never held. Every analysis gesture that COMPUTE keeps its
+    # result in the store under the deterministic key it answers back
+    # (`cache_key`), and this gesture reads those entries -- a series is a
+    # list of numbers, a cache reference {"cache": "<key>", "field":
+    # "<name>"}, or a list mixing the two, so the correlations of a family
+    # of probes become one curve against the probe index without any of
+    # them passing through the conversation. The cache references are what
+    # `inspect_cache(action="list")` and the analysis answers name.
+    #
+    # What the sentence no longer has room for, and what the window and
+    # the answer carry anyway: `x` left out, the abscissa is the point
+    # index 0..N-1 -- the shape "the correlation of each probe" is read
+    # as, one point per probe. `kind` is "line" or "scatter" -- the
+    # scatter of one point per probe is the honest reading of a family
+    # too small for a curve to mean anything. There is no
+    # `into_figure_key` here on purpose: a free curve joining a window of
+    # node traces would be a curve no slice control, no styling and no
+    # session could reach, so every call opens a window of its own -- a
+    # curve figure like any other, a line of the *Windows* menu, but NOT
+    # restorable by a session yet: a session writes a quantity by the case
+    # path it was read from, and a free curve has none. A read of the
+    # store that cannot answer -- no store, a key the store does not hold
+    # any more, a field a dict payload does not carry, two series of
+    # different lengths -- is refused by name, before any window opens.
+    _tool(
+        'plot_values',
+        'Draws a curve of numbers no case holds: `y` against `x`, each a '
+        'list of numbers or a cache reference {"cache": "<key>", "field": '
+        '"<name>"} read from the analysis store. `x` left out, the '
+        'abscissa is the point index.',
+        {'type': 'object', 'properties': {
+            'y': {'type': ['number', 'array', 'object'],
+                  'description': 'The y series: numbers, or {"cache": '
+                                 '"<key>", "field": "<name>"} references; '
+                                 'a list may mix both.'},
+            'x': {'type': ['number', 'array', 'object', 'null'],
+                  'description': 'The abscissa series, same spec as `y`; '
+                                 'equal length. Left out, the index '
+                                 '0..N-1.'},
+            'kind': {'type': 'string', 'enum': ['line', 'scatter'],
+                     'default': 'line',
+                     'description': '"line" (the default) or "scatter": '
+                                    'the trace wears pens or symbols.'},
+            'label': {'type': ['string', 'null'],
+                      'description': 'The legend entry of this curve; '
+                                     '"values" when left out.'},
+            'x_label': {'type': ['string', 'null'],
+                        'description': 'The label of the abscissa axis; '
+                                       'left out, it keeps the window\'s '
+                                       'own.'},
+            'y_label': {'type': ['string', 'null'],
+                        'description': 'The label of the ordinate axis; '
+                                       'left out, it keeps the window\'s '
+                                       'own.'},
+        }, 'required': ['y'], 'additionalProperties': False},
+    ),
     # One name for the two reads of the equilibrium the plugin offers: the
     # surfaces of the instants the caller names, and one instant with its
     # radial profiles under it. Both take the same `uri` and `occurrence`;

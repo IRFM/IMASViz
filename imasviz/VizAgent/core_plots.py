@@ -1250,6 +1250,189 @@ class PlotOps:
                                             'value the panels can draw'))
         return self._windowReport(frame)
 
+    # -- plot(mode="values"): a curve of numbers the case never held -------
+
+    def _asFloatList(self, value, word):
+        """One resolved series value as a list of floats, or a named refusal.
+
+        A number is one point; a one-dimensional list of numbers is the
+        series; a two-dimensional array, a list of strings, an empty series
+        are refused by name -- a curve is a line of numbers against a line
+        of numbers, and anything else is not one.
+        """
+        import numpy as np
+        if isinstance(value, bool) or not isinstance(value, (int, float,
+                                                              list, tuple,
+                                                              np.ndarray)):
+            raise ValueError('the %s series holds %r, which is not a number '
+                             'nor a list of numbers.' % (word, value))
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return [float(value)]
+        try:
+            arr = np.asarray(value, dtype=float)
+        except (TypeError, ValueError):
+            raise ValueError('the %s series holds values that are not '
+                             'numbers: a curve is drawn from numbers.' % word)
+        if arr.ndim != 1:
+            raise ValueError('the %s series is %d-dimensional: a curve is '
+                             'one value per point, so it is a line of '
+                             'numbers.' % (word, arr.ndim))
+        if arr.size == 0:
+            raise ValueError('the %s series holds no point: there is nothing '
+                             'to draw.' % word)
+        return [float(v) for v in arr]
+
+    def _resolveCacheRef(self, ref, word):
+        """The series one `{"cache": …}` reference resolves to.
+
+        The reference names an entry of the intermediate-data store and, for
+        a dict payload, the field of that payload to draw. The store is read
+        through the same `_cacheGet` the analysis gestures use, so an entry
+        that no longer reads is taken out and refused here rather than drawn
+        as nothing. A key the store does not hold, a dict with no field
+        named, a field that is not a series, and a store that is not there
+        are each refused by name -- a cache reference is an ask the gesture
+        can only answer when the store can.
+        """
+        if not isinstance(ref, dict) or 'cache' not in ref:
+            raise ValueError('the %s series holds %r: a cache reference is '
+                             '{"cache": "<key>", "field": "<name>"}, as '
+                             'inspect_cache(action="list") answers the keys.'
+                             % (word, ref))
+        key = str(ref['cache'])
+        store = self._cacheStore()
+        if store is None:
+            raise ValueError(
+                'the %s series names the cache key "%s", but the '
+                'intermediate-data store is unavailable: %s. On this node, '
+                '"pip install --user lmdb" answers the missing package.'
+                % (word, key, getattr(self, '_cacheWhy', '')
+                   or 'the store refused the open'))
+        payload = self._cacheGet(key)
+        if payload is None:
+            held = len(store.entries())
+            raise ValueError(
+                'the cache holds no readable key "%s" (%d %s stand%s): the '
+                'computation that kept it must run again, or inspect_cache'
+                '(action="list") names what the store does hold.'
+                % (key, held, 'entry' if held == 1 else 'entries',
+                   '' if held == 0 else ' --'))
+        field = ref.get('field')
+        if field is not None:
+            if not isinstance(payload, dict) or field not in payload:
+                held = sorted(payload.keys()) if isinstance(payload, dict) \
+                    else ['(the payload is not a dict)']
+                raise ValueError(
+                    'the cache entry "%s" holds no field "%s": it carries '
+                    '%s.' % (key, field, ', '.join('"%s"' % h for h in held)))
+            value = payload[field]
+        else:
+            if isinstance(payload, dict):
+                series = [k for k, v in payload.items()
+                          if isinstance(v, (int, float, list, tuple))
+                          and not isinstance(v, bool)]
+                raise ValueError(
+                    'the cache entry "%s" is a dict, so the %s series must '
+                    'name a field: it holds %s.'
+                    % (key, word,
+                       ', '.join('"%s"' % s for s in series)
+                       or 'no series field'))
+            value = payload
+        return self._asFloatList(value, word)
+
+    def _resolveSeries(self, spec, word):
+        """The list of numbers one `plot(mode="values")` series spec resolves to.
+
+        A spec is a list of numbers -- the values the caller already holds --
+        a single cache reference `{"cache": …}`, or a list mixing numbers and
+        cache references, assembled in the order given, each reference
+        contributing its own points. That last shape is how the correlations
+        of a family of probes -- one cached dict each -- become one curve
+        against the probe index without the numbers passing through the
+        conversation.
+        """
+        if isinstance(spec, dict):
+            return self._resolveCacheRef(spec, word)
+        if isinstance(spec, (int, float)) and not isinstance(spec, bool):
+            return [float(spec)]
+        if not isinstance(spec, (list, tuple)):
+            raise ValueError('the %s series must be a list of numbers or a '
+                             'cache reference {"cache": …}, got %r.'
+                             % (word, spec))
+        points = []
+        for item in spec:
+            if isinstance(item, dict):
+                points.extend(self._resolveCacheRef(item, word))
+            else:
+                points.extend(self._asFloatList(item, word))
+        if not points:
+            raise ValueError('the %s series holds no point: there is nothing '
+                             'to draw.' % word)
+        return points
+
+    def plot_values(self, y, x=None, kind='line', label=None,
+                    x_label=None, y_label=None):
+        """One curve of numbers the case never held, drawn into a curve window.
+
+        This is the drawing side of the intermediate-data store: `y` (and
+        `x`, when named) are series resolved by `_resolveSeries` -- numbers
+        the caller holds, or cache references the analysis reads keep between
+        runs -- and the curve is laid down on a window of curves by
+        `QVizCurvePlot.addFreeCurve`. There is no case and no leaf behind it:
+        a result computed on one case can be drawn without that case being
+        open, which is what the store is for.
+
+        `x` left out, the abscissa is the point index 0..N-1 -- the shape
+        "the correlation of each probe" is read as, one point per probe.
+        `kind` is 'line' (the default) or 'scatter'.
+
+        Every call opens a window of its own -- there is no `into_figure_key`
+        here, a free curve joining a window of node traces would be a curve
+        no slice control, no styling and no session could reach. The window
+        is a curve figure like any other -- a line of the *Windows* menu,
+        embedded in the MDI area -- but it is **not** restorable by a session
+        yet: a session writes a quantity by the case path it was read from,
+        and a free curve has none. Drawing it and keeping it on screen is
+        what this answers; saving it is the follow-on.
+        """
+        if kind not in ('line', 'scatter'):
+            raise ValueError('kind must be "line" or "scatter", got %r.'
+                             % kind)
+        ys = self._resolveSeries(y, 'y')
+        count = len(ys)
+        if x is None:
+            xs = [float(i) for i in range(count)]
+        else:
+            xs = self._resolveSeries(x, 'x')
+            if len(xs) != count:
+                raise ValueError('x and y answer %d and %d points: a curve '
+                                 'is one x per y, so the two series must be '
+                                 'the same length.' % (len(xs), count))
+        name = label or 'values'
+
+        from imasviz.VizUtils import FigureTypes
+        from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot \
+            import QVizCurvePlot
+        figure_key = self.api.GetNextKeyForFigure(FigureTypes.CURVEPLOTTYPE)
+        frame = QVizCurvePlot(title=figure_key)
+        frame.figureKey = figure_key
+        self.api.figureframes[figure_key] = frame
+
+        frame.addFreeCurve(xs, ys, name, kind)
+        if x_label:
+            frame.pgPlotWidget.setLabel('bottom', x_label)
+        if y_label:
+            frame.pgPlotWidget.setLabel('left', y_label)
+        self.api.addPlotWidgetToMDI(frame)
+        frame.show()
+        self._logFor([], 'plot_values: %d point(s) drawn as a %s into %s.'
+                     % (count, kind, frame.figureKey))
+        return {'figure': frame.figureKey,
+                'kind': type(frame).__name__,
+                'drawing': bool(frame.isDrawing()),
+                'points': count,
+                'curve': name}
+
     def _familyElementIndex(self, node, pattern):
         """The concrete element index a family member's data name carries.
 

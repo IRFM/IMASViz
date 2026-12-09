@@ -158,6 +158,14 @@ class QVizCurvePlot(QWidget):
         # quantity held by a static array read at several indexes gives several
         # rows, and each has to be updated with its own row on a slice change.
         self._curves = []
+        # Curves drawn from explicit arrays with no tree node behind them --
+        # the values of a cached analysis read, laid down by plot(mode="values").
+        # They are kept apart from `_curves` on purpose: `refresh` re-reads a
+        # node trace through its node, and a free curve has no node to re-read,
+        # so it must never enter the list `refresh`, `accepts`, the slice
+        # controls or the tensor sliders walk. They are drawn, listed in the
+        # legend, and counted by `isDrawing` -- nothing else claims them.
+        self._freeCurves = []
         # {axis key: QVizSlice} across every quantity on the figure, in the order
         # the axes first appeared. Merged rather than replaced, because an axis
         # two quantities share is one control: the index that pins one pins the
@@ -564,10 +572,44 @@ class QVizCurvePlot(QWidget):
         return len(self._curves)
 
     def isDrawing(self):
-        return bool(self._curves)
+        # A free curve is a drawn curve: a window holding only those is not
+        # empty, and `discardIfEmpty` -- which asks this -- must keep it.
+        return bool(self._curves) or bool(self._freeCurves)
 
     def curves(self):
         return [trace.curve for trace in self._curves]
+
+    def addFreeCurve(self, x, y, label, kind='line'):
+        """Lay a curve down from explicit arrays, with no tree node behind it.
+
+        This is the drawing side of plot(mode="values"): the numbers come from
+        a cached analysis read (or from the caller), not from a leaf of the
+        case, so there is no node to read, no slice control to pin and no
+        abscissa to settle. The curve is drawn on the figure's own plot widget
+        -- palette pen in the order the curves were laid, a legend entry under
+        `label` -- and kept in `_freeCurves`, the list nothing node-driven
+        walks. `kind` is 'line' (the default) or 'scatter'.
+
+        Refused by name when a series holds no point: an empty curve drawn
+        silently is the failure the node path's own emptiness refusal exists to
+        remove, and the same rule stands here.
+        """
+        from imasviz.VizGUI.VizPlot.QVizCurveColors import colourFor
+        xs = np.asarray(x, dtype=float)
+        ys = np.asarray(y, dtype=float)
+        if xs.size == 0 or ys.size == 0:
+            raise ValueError('"%s" holds no point to draw: a free curve is '
+                             'one or more (x, y) pairs.' % label)
+        index = len(self._curves) + len(self._freeCurves)
+        if kind == 'scatter':
+            curve = self.pgPlotWidget.plot(xs, ys, pen=None, symbol='o',
+                                           symbolBrush=colourFor(index),
+                                           symbolSize=7, name=label)
+        else:
+            curve = self.pgPlotWidget.plot(xs, ys, pen=penFor(index),
+                                           name=label)
+        self._freeCurves.append(curve)
+        return curve
 
     def removeCurve(self, index=None):
         """Take one trace off the figure, or all of them.

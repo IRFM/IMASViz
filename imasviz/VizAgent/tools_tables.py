@@ -100,7 +100,7 @@ FAMILIES = (
     )),
     ('the drawing', ('plot_one', 'plot_slice', 'plot_slices',
                      'plot_selection', 'plot_table', 'plot_stacked',
-                     'plot_scatter', 'get_signal', 'axes'), (
+                     'plot_scatter', 'get_signal', 'axes', 'plot_values'), (
         ('plot', 'mode', (
             ('single', 'plot_one'),
             ('slice', 'plot_slice'),
@@ -111,6 +111,10 @@ FAMILIES = (
             ('scatter', 'plot_scatter'))),
         ('get_signal', None, ()),
         ('axes', None, ()),
+        # A standalone beside the two it draws next to: the values are the
+        # ones the analysis reads keep, so no case, no leaf and no window
+        # stands behind the call -- it opens its own window.
+        ('plot_values', None, ()),
     )),
     ('the equilibrium', ('equilibrium_surfaces', 'equilibrium_at_time'), (
         ('equilibrium', 'action', (

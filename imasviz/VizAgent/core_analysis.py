@@ -263,6 +263,9 @@ class AnalysisOps:
                          % (block['count'], block['kind'], path,
                             block['period']['period_mean']))
         answer = dict(block)
+        # the answer carries the key the events are kept under, so a later
+        # ask -- plot(mode="values") above all -- can name it directly.
+        answer['cache_key'] = key
         if figure_key is not None:
             # the marks are replayed on a hit: the window is part of what
             # the ask answered, and the block it is marked with is the same
@@ -703,6 +706,7 @@ class AnalysisOps:
         key = self._cacheKeyFor('spectrum', [path], uri=uri, params=params)
         answer = self._cacheGet(key)
         if answer is not None:
+            answer['cache_key'] = key
             self._logFor([uri], 'spectrum: served from the cache (%s) for '
                          '%s.' % (key, path))
             return answer
@@ -712,6 +716,10 @@ class AnalysisOps:
         answer = dict(block)
         if band_low is not None and band_high is not None:
             answer['band'] = band_power(x, y, band_low, band_high)
+        # the answer carries the key the store holds it under, so the next
+        # ask -- plot(mode="values") above all -- can name it without going
+        # back through inspect_cache to find it.
+        answer['cache_key'] = key
         self._cachePut(key, answer, operation='spectrum', signals=[path],
                        uri=uri, params=params,
                        summary='dominant %g Hz' % dominant['frequency'])
@@ -743,12 +751,14 @@ class AnalysisOps:
                                 params=params)
         answer = self._cacheGet(key)
         if answer is not None:
+            answer['cache_key'] = key
             self._logFor([uri], 'cross_correlation: served from the cache '
                          '(%s).' % key)
             return answer
         x, y = self._readCurveSignal(uri, path, along, indices)
         xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
         answer = ask(x, y, xb, yb)
+        answer['cache_key'] = key
         self._cachePut(key, answer, operation='correlation',
                        signals=[path, path_b], uri=uri, params=params,
                        summary='%s lags %s by %d sample(s)'
@@ -798,6 +808,7 @@ class AnalysisOps:
                                 params=params)
         answer = self._cacheGet(key)
         if answer is not None:
+            answer['cache_key'] = key
             self._logFor([uri], 'align_signals: served from the cache (%s).'
                          % key)
             return answer
@@ -816,7 +827,8 @@ class AnalysisOps:
                   'native_fs_hz': block['native_fs_hz'],
                   'anti_aliased': block['anti_aliased'],
                   'correlation': ask(block['time'], block['y1'],
-                                     block['time'], block['y2'])}
+                                     block['time'], block['y2']),
+                  'cache_key': key}
         self._cachePut(key, answer, operation='align',
                        signals=[path, path_b], uri=uri, params=params,
                        summary='[%g, %g] s at %g Hz'
@@ -1146,7 +1158,7 @@ class AnalysisOps:
                            % (method, window_ms))
 
         answer = {'method': method, 'path': path, 'path_b': path_b,
-                  'window_ms': window_ms}
+                  'window_ms': window_ms, 'cache_key': key}
         if method == 'rolling':
             answer.update({'valid_fraction': block['valid_fraction'],
                            'max': block['max'], 'min': block['min']})
@@ -1276,6 +1288,7 @@ class AnalysisOps:
                                 uri=uri, params=params)
         answer = self._cacheGet(key)
         if answer is not None:
+            answer['cache_key'] = key
             self._logFor([uri], 'greenwald: served from the cache (%s).'
                          % key)
             return answer
@@ -1286,6 +1299,7 @@ class AnalysisOps:
         answer['n_e_path'] = n_e_path
         answer['ip_path'] = ip_path
         answer['area_path'] = area_path
+        answer['cache_key'] = key
         limit = answer['greenwald_limit']
         frac = answer['greenwald_fraction']
         self._cachePut(key, answer, operation='greenwald',
@@ -1461,6 +1475,7 @@ class AnalysisOps:
         key = self._cacheKeyFor('trend', [path], params=params, shot=shot)
         answer = self._cacheGet(key)
         if answer is not None:
+            answer['cache_key'] = key
             self._logFor([r['uri'] for r in answer['rows']],
                          'campaign on %s: served from the cache (%s).'
                          % (path, key))
@@ -1472,9 +1487,10 @@ class AnalysisOps:
         from imasviz.VizAnalysis.trend import trend as ask
         trend = ask([r['value'] for r in rows],
                     labels=[r['uri'] for r in rows])
-        self._cachePut(key, {'path': path, 'rows': rows, 'trend': trend},
-                       operation='trend', signals=[path], shot=shot,
-                       params=params,
+        answer = {'path': path, 'rows': rows, 'trend': trend,
+                  'cache_key': key}
+        self._cachePut(key, answer, operation='trend', signals=[path],
+                       shot=shot, params=params,
                        summary='%d shot(s), %s'
                        % (len(rows), trend['direction']))
         self._logFor([r['uri'] for r in rows],
@@ -1485,7 +1501,7 @@ class AnalysisOps:
                         trend['change'], trend['slope'],
                         trend['min'], trend['argmin'],
                         trend['max'], trend['argmax']))
-        return {'path': path, 'rows': rows, 'trend': trend}
+        return answer
 
     def campaign_report(self, cases, path, at=None, which='mean',
                         along=None, indices=None, name=None, comment=None):
