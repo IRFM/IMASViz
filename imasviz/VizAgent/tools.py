@@ -1014,10 +1014,14 @@ TOOLS = [
                                      'it.'},
             't_start': {'type': ['number', 'null'],
                         'description': '"align": the window start, in s; '
-                                       'left out, the two overlap.'},
+                                       'left out, the two overlap. '
+                                       '"correlate": the window start, in '
+                                       's; left out, the whole series.'},
             't_end': {'type': ['number', 'null'],
                       'description': '"align": the window end, in s; left '
-                                     'out, the two overlap.'},
+                                     'out, the two overlap. "correlate": '
+                                     'the window end, in s; left out, the '
+                                     'whole series.'},
             'anti_alias': {'type': ['boolean', 'null'],
                            'description': '"align": low-pass the faster '
                                           'series before resampling; true '

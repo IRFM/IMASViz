@@ -726,13 +726,19 @@ ACTION_PARAMETERS = {
         'along': {'type': ['string', 'null']},
         'indices': {'type': ['object', 'null']},
         'indices_b': {'type': ['object', 'null']},
+        # The window, which `correlate` takes too: it slices both reads to
+        # it before the lag is read, without resampling -- the pair still
+        # has to share its clock, which is what `align` is for when it does
+        # not.
+        't_start': {'type': ['number', 'null']},
+        't_end': {'type': ['number', 'null']},
     }, ('uri', 'path', 'path_b')),
     # The two series of `correlate` on one clock before the lag is read off
-    # them. `dt_ms`, `t_start` and `t_end` are the grid's own words -- the
-    # step, and the window narrowed -- and `anti_alias` is the one switch
-    # the resampling answers for; all four are strangers to every other
-    # member of the group, which is why the row says which action takes
-    # them.
+    # them. `dt_ms` and `anti_alias` are the resampling's own words -- the
+    # step, and the filter it answers for -- and strangers to every other
+    # member of the group; `t_start` and `t_end` are the window, which
+    # `correlate` takes too (it slices both reads to it), which is why the
+    # row says which action takes what.
     'align_signals': ({
         'uri': {'type': 'string'},
         'path': {'type': 'string'},

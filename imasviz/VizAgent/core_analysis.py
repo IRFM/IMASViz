@@ -729,8 +729,33 @@ class AnalysisOps:
                         dominant['period'] or -1.0, len(block['peaks'])))
         return answer
 
+    def _windowSeries(self, x, y, t_start, t_end, path):
+        """The part of one read that falls in the window the caller names.
+
+        `t_start` / `t_end` are seconds on the read's own abscissa -- the
+        clock the analysis reads on, the way `align` takes it. A window
+        that holds fewer than two points of the series is refused by name,
+        naming the span the series holds: a lag is read off at least two
+        points, and a window asked of an axis that is not a clock answers
+        an empty or wrong slice that this refusal is what names."""
+        import numpy as np
+        xa = np.asarray(x, dtype=float)
+        lo = -np.inf if t_start is None else float(t_start)
+        hi = np.inf if t_end is None else float(t_end)
+        keep = (xa >= lo) & (xa <= hi)
+        if keep.sum() < 2:
+            raise ValueError(
+                'the window [%s, %s] s holds %d point(s) of "%s": its axis '
+                'spans [%g, %g]. A window names seconds on the clock the '
+                'read runs on -- name the axis with `along`, or leave the '
+                'window out.'
+                % ('-inf' if t_start is None else t_start,
+                   'inf' if t_end is None else t_end, int(keep.sum()),
+                   path, float(xa.min()), float(xa.max())))
+        return xa[keep], np.asarray(y, dtype=float)[keep]
+
     def cross_correlation(self, uri, path, path_b, along=None, indices=None,
-                          indices_b=None):
+                          indices_b=None, t_start=None, t_end=None):
         """How far `path_b` lags or leads `path`, and at what the two ring.
 
         Both reads are the ones a figure draws (`get_signal`, the value the two
@@ -739,14 +764,24 @@ class AnalysisOps:
         not mean one. The lag is in samples and in the time those samples are on
         the shared clock; the correlation is that of the peak; the shared
         frequency is the one the two agree to oscillate at.
-        """
+
+        `t_start` / `t_end` name a window in seconds on the read's clock: both
+        reads are sliced to it before the lag is read, so the correlation is
+        the one of that window and not of the whole shot. The window rides in
+        the cache key, so two windows are two entries. A window that holds
+        fewer than two points of either series is refused by name, naming the
+        span the series holds; a pair the two series do not share a clock
+        with is refused the way `align` refuses it -- this gesture windows,
+        it does not resample."""
         from imasviz.VizAnalysis.spectra import cross_correlation as ask
 
         # the two reads are the expensive half; the signals keep their
         # order in the key -- a correlation of A against B is not the key
         # of the correlation of B against A, the two lags being opposite
         params = {'along': along, 'indices': indices,
-                  'indices_b': indices_b}
+                  'indices_b': indices_b,
+                  't_start': None if t_start is None else float(t_start),
+                  't_end': None if t_end is None else float(t_end)}
         key = self._cacheKeyFor('correlation', [path, path_b], uri=uri,
                                 params=params)
         answer = self._cacheGet(key)
@@ -757,17 +792,25 @@ class AnalysisOps:
             return answer
         x, y = self._readCurveSignal(uri, path, along, indices)
         xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
+        windowed = t_start is not None or t_end is not None
+        if windowed:
+            x, y = self._windowSeries(x, y, t_start, t_end, path)
+            xb, yb = self._windowSeries(xb, yb, t_start, t_end, path_b)
         answer = ask(x, y, xb, yb)
         answer['cache_key'] = key
         self._cachePut(key, answer, operation='correlation',
                        signals=[path, path_b], uri=uri, params=params,
                        summary='%s lags %s by %d sample(s)'
                        % (path_b, path, answer['lag_samples']))
-        self._logFor([uri], 'cross_correlation: %s lags %s by %d sample(s) '
-                     '(%g s), correlation %g, ringing together at %g Hz.'
-                     % (path_b, path, answer['lag_samples'],
-                        answer['lag_time'], answer['correlation'],
-                        answer['dominant_shared_frequency']))
+        self._logFor(
+            [uri], 'cross_correlation: %s lags %s by %d sample(s) '
+            '(%g s), correlation %g, ringing together at %g Hz%s.'
+            % (path_b, path, answer['lag_samples'],
+               answer['lag_time'], answer['correlation'],
+               answer['dominant_shared_frequency'],
+               ' over the window [%s, %s] s'
+               % ('-inf' if t_start is None else t_start,
+                  'inf' if t_end is None else t_end) if windowed else ''))
         return answer
 
     def align_signals(self, uri, path, path_b, along=None, indices=None,

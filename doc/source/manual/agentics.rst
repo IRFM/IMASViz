@@ -265,7 +265,10 @@ the same descriptions. The tools, in the order the faces group them:
        frequency and period, the leading peaks with their share of the
        power, the share inside a named band; ``correlate`` is how far one
        leaf **lags or leads** another and at what the two oscillate
-       together; ``align`` is that pair when the two leaves are **not on
+       together, narrowed to a window of seconds with ``t_start`` /
+       ``t_end`` -- both reads are sliced to it, without resampling, so
+       the pair still has to share its clock; ``align`` is that pair when
+       the two leaves are **not on
        one clock**: both are resampled on a single uniform grid over the
        window they overlap -- the slower of the two native steps, or
        ``dt_ms``, and a series significantly faster than that grid is
