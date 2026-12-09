@@ -43,6 +43,7 @@ This release turns IMASViz from a plotter into a session you can drive:
 
 - **The agent is in the application.** One LLM-driven agent operates the gestures of the application itself — no external agent and no MCP client needed — and it is reached five ways: the *Agent* line of the application's [File menu](#the-in-app-agent), the terminal *REPL* [`viz_cli`](#the-terminal-client-viz_cli), the browser page [`viz_web`](#the-web-interface-viz_web), the [multi-user gateway](#the-multi-user-gateway-viz_gateway) (one isolated instance per user, behind a token), and as [MCP tools](#driving-imasviz-from-an-agent-mcp-tools) for external clients such as Qwen Code. The [one-shot mode](#the-one-shot-agent-mode) runs a prompt on a node without a display and leaves the pictures and the transcript on disk.
 - **The multi-axis data, along the axis you want.** Any quantity can be traced where it lives — along the clock, or along the leaf's own coordinate (the `equilibrium` pressure profile as a function of `psi`), a slice at any instant (`plot` with its `slice` mode), and slices stacked on the same figure with each curve's index fixed in the legend (`into_figure_key`) — the way `AGENT_HELP.md` at the repository root talks it through.
+- **The analysis keeps what it computed.** The computing gestures — the spectrum of a leaf, its events, the correlations, the physics cuts, the campaign trend — keep their results in a persistent store under `$HOME/.imasviz/cache`, under a key that names the computation, so the second ask of the same computation is a read and not a recomputation; the agent inspects what is held with `inspect_cache`. The store is py-lmdb (`pip install --user lmdb`, which the launchers install on first run); a session run outside the launchers runs without it — named in the log, never a refusal of the computation.
 - **A major cleanup.** The defects of the earlier releases were chased down and fixed; the fixes are pinned by the test suite under `tests/` (see `TESTING.md`), which is what keeps them fixed.
 
 
@@ -66,6 +67,12 @@ IMASViz requires the following libraries:
    - PySide6 (Qt for Python — the sources import PySide6, not PyQt5)
    - pyqtgraph
    - matplotlib
+   - lmdb (py-lmdb — the store the analysis gestures keep their results in,
+     under `$HOME/.imasviz/cache`; the wheel carries its own LMDB C library,
+     so no system module is needed)
+   (pip3 install --user lmdb — the launchers install it on first run, and a
+   node that will not take it is refused by name rather than started without
+   it)
 
    - Sphinx
    (pip3 install sphinx)
@@ -218,6 +225,9 @@ fails to load its SciPy-bundle requirement there; verified 2026-11-05):
     module load IMAS-Python/2.3.0-intel-2023b
     module load PyQtGraph/0.13.7-intel-2023b
     pip install --user "mcp[http]<2"     # FastMCP + starlette + uvicorn
+    pip install --user lmdb              # the store the analysis gestures
+                                         # keep their results in (see
+                                         # Requirements above)
 
 ### Starting the session with its tools
 
