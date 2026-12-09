@@ -195,7 +195,11 @@ the same descriptions. The tools, in the order the faces group them:
        inspects: ``y`` against ``x``, each a list of numbers or a cache
        reference ``{"cache": "<key>", "field": "<name>"}``, in a window of
        its own; ``x`` left out, the abscissa is the point index, so one
-       correlation per probe is one point per probe. ``axes`` answers what a
+       correlation per probe is one point per probe. A dotted field walks a
+       nested block: a windowed correlation keeps its numbers under
+       ``correlation.<name>``, so ``{"cache": "<key>", "field":
+       "correlation.correlation"}`` draws the coefficient and
+       ``"correlation.lag_time"`` the lag. ``axes`` answers what a
        leaf's axes are --
        their names, kinds, extents and the word each takes in ``along`` +
        ``indices`` -- the one that makes a two-axis leaf (a band, a

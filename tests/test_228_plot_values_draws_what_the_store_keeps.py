@@ -26,7 +26,9 @@ in the store.
 What is pinned here, layer by layer:
 
 * the series resolution -- a cache reference reads the store, a mixed list
-  assembles in order, `x` left out the abscissa is the point index 0..N-1;
+  assembles in order, `x` left out the abscissa is the point index 0..N-1,
+  and a dotted field walks a nested block (the windowed correlation the
+  `align` action keeps holds its numbers under `correlation.correlation`);
 * the refusals of the gesture -- no store, a key the store does not hold,
   a dict payload that must name a field, a field that is not a series, two
   series of different lengths, a kind that is neither "line" nor "scatter"
@@ -221,6 +223,62 @@ def test_a_field_that_is_not_a_series_is_refused_by_name(store):
         core.plot_values({'cache': key, 'field': 'label'})
     assert 'not a number' in str(refused.value) or \
         'not numbers' in str(refused.value)
+
+
+def test_a_dotted_field_reaches_a_nested_block(core):
+    """The windowed correlation the `align` action keeps holds its numbers
+    under a `correlation` block: the dotted field walks it and the curve
+    draws the coefficient -- the shape the 65930 session needed, a field
+    that stops at the block being the refusal below."""
+    key = _seed(core, {'correlation': {'correlation': 0.42,
+                                       'lag_samples': 12,
+                                       'lag_time': 0.024},
+                       'fs_hz': 488.3},
+                operation='align', signals=('a', 'b'))
+    answer = core.plot_values({'cache': key,
+                               'field': 'correlation.correlation'})
+    assert answer['points'] == 1
+    frame = core.api.figureframes[answer['figure']]
+    drawn_x, drawn_y = \
+        frame.pgPlotWidget.getPlotItem().listDataItems()[0].getData()
+    assert list(drawn_x) == [0.0]
+    assert list(drawn_y) == pytest.approx([0.42])
+
+
+def test_a_field_that_stops_at_a_block_is_taught_the_dotted_shape(core):
+    """The refusal is what teaches the shape: a field that names the block
+    and not the number below it is refused naming the dotted form and what
+    the block holds."""
+    key = _seed(core, {'correlation': {'correlation': 0.42,
+                                       'lag_time': 0.024}},
+                operation='align', signals=('a', 'b'))
+    with pytest.raises(ValueError) as refused:
+        core.plot_values({'cache': key, 'field': 'correlation'})
+    message = str(refused.value)
+    assert 'dotted field' in message
+    assert 'correlation.<name>' in message
+    assert '"lag_time"' in message
+
+
+def test_a_dotted_step_that_is_not_a_dict_names_what_it_is(core):
+    key = _seed(core, {'correlation': 0.42}, operation='align',
+                signals=('a', 'b'))
+    with pytest.raises(ValueError) as refused:
+        core.plot_values({'cache': key, 'field': 'correlation.nope'})
+    message = str(refused.value)
+    assert 'holds no field "correlation.nope"' in message
+    assert 'float' in message
+
+
+def test_a_missing_dotted_step_names_what_the_block_holds(core):
+    key = _seed(core, {'correlation': {'correlation': 0.42,
+                                       'lag_time': 0.024}},
+                operation='align', signals=('a', 'b'))
+    with pytest.raises(ValueError) as refused:
+        core.plot_values({'cache': key, 'field': 'correlation.nope'})
+    message = str(refused.value)
+    assert 'holds no field "correlation.nope"' in message
+    assert '"correlation"' in message and '"lag_time"' in message
 
 
 def test_two_series_of_different_lengths_are_refused():

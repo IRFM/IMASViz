@@ -1286,13 +1286,16 @@ class PlotOps:
         """The series one `{"cache": …}` reference resolves to.
 
         The reference names an entry of the intermediate-data store and, for
-        a dict payload, the field of that payload to draw. The store is read
-        through the same `_cacheGet` the analysis gestures use, so an entry
-        that no longer reads is taken out and refused here rather than drawn
-        as nothing. A key the store does not hold, a dict with no field
-        named, a field that is not a series, and a store that is not there
-        are each refused by name -- a cache reference is an ask the gesture
-        can only answer when the store can.
+        a dict payload, the field of that payload to draw. A dotted field
+        walks a nested block -- `correlation.correlation` reaches the number
+        the windowed correlation keeps under its `correlation` block -- and
+        a field that stops at a block is refused naming the dotted shape.
+        The store is read through the same `_cacheGet` the analysis gestures
+        use, so an entry that no longer reads is taken out and refused here
+        rather than drawn as nothing. A key the store does not hold, a dict
+        with no field named, a field that is not a series, and a store that
+        is not there are each refused by name -- a cache reference is an ask
+        the gesture can only answer when the store can.
         """
         if not isinstance(ref, dict) or 'cache' not in ref:
             raise ValueError('the %s series holds %r: a cache reference is '
@@ -1319,13 +1322,42 @@ class PlotOps:
                    '' if held == 0 else ' --'))
         field = ref.get('field')
         if field is not None:
-            if not isinstance(payload, dict) or field not in payload:
-                held = sorted(payload.keys()) if isinstance(payload, dict) \
-                    else ['(the payload is not a dict)']
+            if not isinstance(payload, dict):
                 raise ValueError(
-                    'the cache entry "%s" holds no field "%s": it carries '
-                    '%s.' % (key, field, ', '.join('"%s"' % h for h in held)))
-            value = payload[field]
+                    'the cache entry "%s" is a %s, so the %s series cannot '
+                    'name a field in it.' % (key, type(payload).__name__,
+                                             word))
+            # A dotted field walks a nested block: the windowed correlation
+            # the `align` action keeps holds its numbers under
+            # `correlation.correlation`, and a field that stops at the
+            # block is refused below naming what the block holds -- the
+            # refusal is what teaches the dotted shape.
+            value = payload
+            steps = str(field).split('.')
+            for depth, step in enumerate(steps):
+                if not isinstance(value, dict):
+                    raise ValueError(
+                        'the cache entry "%s" holds no field "%s": "%s" is '
+                        'a %s, so there is nothing below it.'
+                        % (key, field, '.'.join(steps[:depth]),
+                           type(value).__name__))
+                if step not in value:
+                    where = 'it carries %s' % ', '.join(
+                        '"%s"' % h for h in sorted(value)) if depth == 0 \
+                        else '"%s" holds %s' % (
+                            '.'.join(steps[:depth]),
+                            ', '.join('"%s"' % h for h in sorted(value)))
+                    raise ValueError(
+                        'the cache entry "%s" holds no field "%s": %s.'
+                        % (key, field, where))
+                value = value[step]
+            if isinstance(value, dict):
+                raise ValueError(
+                    'the field "%s" of the cache entry "%s" is a block, not '
+                    'a series: name the number below it with a dotted '
+                    'field, "%s.<name>" -- the block holds %s.'
+                    % (field, key, field,
+                       ', '.join('"%s"' % h for h in sorted(value))))
         else:
             if isinstance(payload, dict):
                 series = [k for k, v in payload.items()

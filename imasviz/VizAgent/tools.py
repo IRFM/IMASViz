@@ -546,6 +546,15 @@ TOOLS = [
     # them passing through the conversation. The cache references are what
     # `inspect_cache(action="list")` and the analysis answers name.
     #
+    # A dotted field walks a nested block: the windowed correlation the
+    # `align` action keeps holds its numbers under `correlation.<name>`,
+    # so `{"cache": <key>, "field": "correlation.correlation"}` draws the
+    # coefficient and `"correlation.lag_time"` the lag. A field that stops
+    # at a block is refused naming the dotted shape and what the block
+    # holds -- the refusal is what teaches the shape. (The parameter notes
+    # cannot say it: `y` and `x` are shared with `configure_axes` and sit
+    # at the shared cap of 15 words.)
+    #
     # What the sentence no longer has room for, and what the window and
     # the answer carry anyway: `x` left out, the abscissa is the point
     # index 0..N-1 -- the shape "the correlation of each probe" is read
