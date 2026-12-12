@@ -219,8 +219,10 @@ def cross_correlation(t1, y1, t2, y2):
     """
     if not (len(y1) == len(y2)):
         raise ValueError('the two series answer %d and %d points: a lag is read '
-                         'off the matching point, so they must be of one length.'
-                         % (len(y1), len(y2)))
+                         'off the matching point, so they must be of one length. '
+                         'These two are not on one clock -- take the align read, '
+                         'which resamples the pair onto one grid and correlates '
+                         'there.' % (len(y1), len(y2)))
     t1, y1 = _arrays(t1, y1)
     t2, y2 = _arrays(t2, y2)
     dt1, fs1 = _sampling(t1)
@@ -228,7 +230,9 @@ def cross_correlation(t1, y1, t2, y2):
     if abs(dt1 - dt2) > 1e-9 * max(dt1, dt2):
         raise ValueError('the two series are spaced %gs apart from one another '
                          '(%gs against %gs): a lag read across that would not be '
-                         'a lag. Sample them on one clock.' % (t1[1] - t1[0], dt1, dt2))
+                         'a lag. Sample them on one clock -- the align read '
+                         'resamples the pair onto one grid and correlates there.'
+                         % (t1[1] - t1[0], dt1, dt2))
     n = len(y1)
     a = y1 - y1.mean()
     b = y2 - y2.mean()

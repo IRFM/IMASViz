@@ -78,11 +78,13 @@ def test_the_pair_correlate_refuses_is_the_pair_align_answers():
     # Two shapes, and the order they refuse in is the pin: a pair of
     # different lengths is refused by its length, and a pair of one length
     # on two clocks by its clock -- the alignment answers both, because it
-    # resamples before anything is measured.
-    with pytest.raises(ValueError, match='length'):
+    # resamples before anything is measured. Each refusal also names the way
+    # out -- the align read -- not just the reason it stops, so an agent (or a
+    # user reading it) sees the exit without knowing the gesture's name.
+    with pytest.raises(ValueError, match=r'length.*align'):
         cross_correlation(T_SLOW, Y_SLOW, T_FAST, Y_FAST)
     tShort = np.arange(len(T_SLOW)) * DT_FAST
-    with pytest.raises(ValueError, match='clock'):
+    with pytest.raises(ValueError, match=r'clock.*align'):
         cross_correlation(T_SLOW, Y_SLOW, tShort,
                           np.sin(2.0 * np.pi * FREQ * (tShort - LAG_S)))
     out = _lagOf(align_signals(T_SLOW, Y_SLOW, T_FAST, Y_FAST))
