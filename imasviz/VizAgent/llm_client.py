@@ -42,6 +42,15 @@ import urllib.error
 import urllib.request
 
 
+# The completion budget every face sends, as one number. The bare
+# `LLMClient.chat` default and the `Client` wrapper the web / cli / in-app
+# faces build their loop with both take it here: a second literal is how the
+# 2048 that still capped the web loop came back after the 2048->8192 fix
+# moved only `chat`'s default and left the wrapper on 2048. The longest
+# observed turn finishes around 3 100 tokens, so 8192 fits it twice over.
+DEFAULT_MAX_TOKENS = 8192
+
+
 class HTTPStatusError(RuntimeError):
     """A non-2xx answer from the endpoint, carrying the status and the body.
 
@@ -237,17 +246,20 @@ class LLMClient:
         self._model_resolved = True
         return self.model
 
-    def chat(self, messages, tools=None, max_tokens=8192, temperature=0.2):
+    def chat(self, messages, tools=None,
+             max_tokens=DEFAULT_MAX_TOKENS, temperature=0.2):
         """One chat/completions call. Returns an ``LLMResponse``.
 
         Raises a named exception on refusal (see module docstring).
 
-        ``max_tokens`` defaults to 8192: the in-app model (a local 27B) writes
-        French prose with markdown tables and inline math before it answers,
-        and the refusal path in ``AgentLoop`` turns a truncated response into
-        a silent "nothing happened" on the user's screen rather than a
-        shorter-but-valid answer.  2048 was the first observed limit; on this
-        node the longest observed turn finished around 3 100 tokens.
+        ``max_tokens`` defaults to ``DEFAULT_MAX_TOKENS`` (8192): the in-app
+        model (a local 27B) writes French prose with markdown tables and
+        inline math before it answers, and the refusal path in ``AgentLoop``
+        turns a truncated response into a silent "nothing happened" on the
+        user's screen rather than a shorter-but-valid answer.  2048 was the
+        first observed limit; on this node the longest observed turn finished
+        around 3 100 tokens. The `Client` wrapper takes the same constant, so
+        the web and cli loops cannot drift back to 2048.
         """
         model = self._resolveModel()
         payload = {

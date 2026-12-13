@@ -45,6 +45,7 @@ import time
 from imasviz.VizAgent import rich
 from imasviz.VizAgent.agent import AgentLoop
 from imasviz.VizAgent.dispatcher import GuiDispatcher
+from imasviz.VizAgent.llm_client import DEFAULT_MAX_TOKENS
 from imasviz.VizAgent.QVizPromptHistory import QVizPromptHistory
 
 
@@ -56,8 +57,15 @@ class Client:
     `max_tokens` are what every call is sent with. `apply()` rebuilds
     the `LLMClient` from the preferences after a `/llm` change, and the
     loop's own reference keeps standing.
+
+    The default `max_tokens` is the client's own `DEFAULT_MAX_TOKENS`, so a
+    loop built through this wrapper sends the same completion budget as one
+    built straight on the `LLMClient`; the 2048 that still capped the web
+    loop after the 2048->8192 fix was a second literal standing here, and it
+    is gone.
     """
-    def __init__(self, inner, temperature=0.2, max_tokens=2048):
+    def __init__(self, inner, temperature=0.2,
+                 max_tokens=DEFAULT_MAX_TOKENS):
         self.inner = inner
         self.temperature = temperature
         self.max_tokens = max_tokens

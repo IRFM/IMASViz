@@ -243,6 +243,40 @@ def test_llm_max_turns_and_sampling_are_session_only(qapp, tmp_path):
     assert session.max_turns == 4
 
 
+def test_the_loop_budget_follows_the_client_default(qapp, tmp_path):
+    """The `Client` wrapper the web / cli loops build their `llm` with used to
+    force `max_tokens=2048`, standing over the 8192 the 2048->8192 fix set on
+    the bare `LLMClient.chat` -- so the web loop truncated a turn the fix had
+    meant to keep, and the refusal still said `max_tokens=2048`. One constant
+    now owns the budget: the client's `chat` takes it and the wrapper inherits
+    it, and it fits the longest turn observed on this node (~3 100 tokens).
+    Pinned so a second literal cannot drift the loop back to 2048."""
+    import inspect
+    from imasviz.VizAgent.llm_client import DEFAULT_MAX_TOKENS
+
+    # The client's own `chat` default and the constant are one number...
+    chat_default = (inspect.signature(LLMClient.chat)
+                    .parameters['max_tokens'].default)
+    assert chat_default is DEFAULT_MAX_TOKENS
+    # ...the wrapper the web / cli loops build on inherits it (this is the
+    # 2048 that capped the web loop after the fix)...
+    wrapper = Client(LLMClient(endpoint=DEAD_ENDPOINT, model='stub', timeout=2.0))
+    assert wrapper.max_tokens == DEFAULT_MAX_TOKENS
+    # ...and it is a real budget, not 2048: the longest observed turn
+    # (~3 100 tokens) fits under it with room to spare.
+    assert DEFAULT_MAX_TOKENS >= 3100
+    # And the mechanism the bug went through is the forwarded value:
+    # `Client.chat` hands its own `max_tokens` to the inner chat, so a stand-in
+    # inner sees the full budget, never a smaller literal standing over it.
+    forwarded = {}
+    class _inner:
+        def chat(self, messages, tools=None, **kwargs):
+            forwarded.update(kwargs)
+            return LLMResponse(content='ok', finish_reason='stop')
+    Client(_inner()).chat([{'role': 'user', 'content': 'hi'}])
+    assert forwarded['max_tokens'] == DEFAULT_MAX_TOKENS
+
+
 def test_mcp_answers_endpoint_models_and_every_tool(qapp, tmp_path, capsys):
     """`/mcp` is the answer to 'what can this session give today': the
     endpoint, the models when they answer -- the named refusal when they

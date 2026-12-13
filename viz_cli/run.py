@@ -153,7 +153,9 @@ def _realSession(args):
         # endpoint's /v1/models is the one sent, the rule agent_mode holds.
         client.model = None
     from viz_cli.session import Client, CliSession
-    wrapped = Client(client, max_tokens=2048)
+    # No max_tokens named here: the `Client` takes the client's own
+    # `DEFAULT_MAX_TOKENS`, so this run and the web one cannot drift apart.
+    wrapped = Client(client)
     core = McpGuiCore(main_window=window,
                       api=_sessionApiOf(window))
     session = CliSession(app=app, window=window, core=core, llm=wrapped,
