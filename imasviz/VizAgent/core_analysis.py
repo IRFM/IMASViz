@@ -1110,7 +1110,7 @@ class AnalysisOps:
                           window_ms=80.0, max_lag_ms=None, freq_low=None,
                           freq_high=None, along=None, indices=None,
                           indices_b=None, figure_key=None, name=None,
-                          comment=None):
+                          comment=None, progress=None):
         """How the two series are coupled in the named window, by `method`.
 
         Both reads are the ones a figure draws (`get_signal`, the value the two
@@ -1134,6 +1134,13 @@ class AnalysisOps:
         `~/.imasviz/reports`, taking the picture of the coherence window when
         there is one. The answer is the numbers a report leads with and the
         figure they are drawn on -- never the arrays themselves.
+
+        `progress` is the callback a surface watches the call with:
+        `progress(percent, message, partial_data=None)`, `percent` an int
+        from 0 to 100 -- the reads and the guard on their share, the
+        computation mapped over the one the pure read reports, the drawing
+        and the report after. It is never called when it is left out, and a
+        refusal is the refusal: the reports stop where the raise stands.
         """
         from imasviz.VizAnalysis.coupling import (
             rolling_correlation, wavelet_coherence, windowed_lag)
@@ -1158,6 +1165,19 @@ class AnalysisOps:
                              'band is its two bounds, so name both or '
                              'neither.' % present)
 
+        def say(percent, message, partial_data=None):
+            if progress is not None:
+                progress(int(percent), message, partial_data)
+
+        def computeSay(percent, message, partial_data=None):
+            # the pure read reports its own 0 to 100; the gesture maps it
+            # over the share the computation holds, so the whole call moves
+            # on one scale and never backwards.
+            say(45 + percent * 0.43, message, partial_data)
+
+        say(5, 'the windowed %s coupling is asked of %s against %s'
+            % (method, path, path_b))
+
         # the block is what the cache keeps -- not the answer: a hit must
         # be able to draw the figure and write the report the first ask
         # drew them from, and both are made of the block's arrays. The
@@ -1174,11 +1194,16 @@ class AnalysisOps:
                                 params=params)
         block = self._cacheGet(key)
         if block is not None:
+            say(50, 'the coupling block is served from the cache (%s)' % key,
+                {'cache_key': key})
             self._logFor([uri], 'windowed_coupling: %s coupling served from '
                          'the cache (%s).' % (method, key))
         else:
+            say(15, 'reading %s' % path)
             x, y = self._readCurveSignal(uri, path, along, indices)
+            say(30, 'reading %s' % path_b)
             xb, yb = self._readCurveSignal(uri, path_b, along, indices_b)
+            say(40, 'the two series are checked against one clock')
             if not np.array_equal(np.asarray(x, dtype=float),
                                   np.asarray(xb, dtype=float)):
                 raise ValueError(
@@ -1186,19 +1211,23 @@ class AnalysisOps:
                     'is read point for point, so the two run along the same '
                     'axis -- name it with `along` for both.'
                     % (path, path_b))
+            say(45, 'the %s coupling is computed' % method)
             if method == 'rolling':
-                block = rolling_correlation(x, y, yb, window=window_ms)
+                block = rolling_correlation(x, y, yb, window=window_ms,
+                                            progress=computeSay)
             elif method == 'lag':
                 block = windowed_lag(x, y, yb, window=window_ms,
-                                     max_lag=max_lag_ms)
+                                     max_lag=max_lag_ms, progress=computeSay)
             else:
                 freq = None if freq_low is None else (freq_low, freq_high)
                 block = wavelet_coherence(x, y, yb, window=window_ms,
-                                          freq_range=freq)
+                                          freq_range=freq,
+                                          progress=computeSay)
             self._cachePut(key, block, operation=operation,
                            signals=[path, path_b], uri=uri, params=params,
                            summary='%s coupling, %s ms window'
                            % (method, window_ms))
+            say(90, 'the %s coupling block is ready' % method)
 
         answer = {'method': method, 'path': path, 'path_b': path_b,
                   'window_ms': window_ms, 'cache_key': key}
@@ -1215,9 +1244,11 @@ class AnalysisOps:
         figure_out = None
         image = None
         if method == 'coherence':
+            say(93, 'the coherence picture is drawn')
             figure_out = self._drawCouplingFigure(uri, block, path, path_b,
                                                   figure_key)
         elif figure_key is not None:
+            say(93, 'the coupling curves are drawn')
             figure_out = self._drawCouplingCurves(uri, block, path, path_b,
                                                   method, figure_key)
         if figure_out is not None:
@@ -1225,6 +1256,7 @@ class AnalysisOps:
             image = self._figurePicture(figure_out)
 
         if name is not None:
+            say(98, 'the report is written')
             out = self._namedReport(name, len(block.get('time', [])))
             self._writeCouplingReport(out, uri=uri, block=block, method=method,
                                       path_a=path, path_b=path_b,
@@ -1233,6 +1265,7 @@ class AnalysisOps:
             answer['saved_to'] = out
             self._logFor([uri], 'windowed_coupling: %s coupling of %s against '
                          '%s wrote %s.' % (method, path, path_b, out))
+        say(100, 'the answer is ready')
         return answer
 
     def spectrum_report(self, uri, path, n_peaks=None, band_low=None,

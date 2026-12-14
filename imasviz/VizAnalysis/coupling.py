@@ -40,6 +40,16 @@ read on a Morlet wavelet of `w0 = 6` over the frequency range named. A
 window below the noise floor of the signal itself (`noise_floor_ratio`) is
 `NaN`, never a plausible-looking zero.
 
+Progress:
+The three reads take an optional `progress` callback -- the one the surfaces
+watch a long call with: `progress(percent, message)`, `percent` an int from
+0 to 100. It is said at the stages of the read, and inside the loops that
+carry a long shot (the point-by-point pass of the rolling correlation, the
+position-by-position scan of the lag, the frequency-by-frequency transform
+of the wavelet) every tenth of the way through them. It is never called when
+it is left out, the answer is the same either way, and a refusal is the
+refusal: the reports stop where the raise stands.
+
 References:
 C. Torrence, G.P. Compo, "A practical guide to wavelet analysis", Bulletin
 of the American Meteorological Society 79, 61 (1998) -- the Morlet wavelet
@@ -53,6 +63,16 @@ from scipy.ndimage import gaussian_filter1d
 # A window of fewer points than this cannot be told from its own floor; and a
 # pair too short to hold one window is a refusal, not a zero.
 MIN_WINDOW = 5
+
+
+def _say(progress, percent, message):
+    """One progress report, when the caller asked for them.
+
+    The callback is the caller's: this only guards the call, so a read left
+    without `progress` pays nothing and says nothing.
+    """
+    if progress is not None:
+        progress(int(percent), message)
 
 
 def _pair(t, a, b):
@@ -103,7 +123,7 @@ def _windowSamples(window_ms, dt):
     return max(MIN_WINDOW, int(round((window_ms / 1000.0) / dt)))
 
 
-def _rollingPearson(a, b, half):
+def _rollingPearson(a, b, half, progress=None, band=(20, 70)):
     """The centred Pearson correlation and the centred standard deviations,
     point by point, over a window of `half` either side.
 
@@ -112,6 +132,10 @@ def _rollingPearson(a, b, half):
     tail is a `NaN`, and a window whose two series are both flat there is a
     `NaN` too -- the floor the caller puts on them is what keeps a flat window
     from reading as a coupling.
+
+    `progress`, when named, is said every tenth of the way through the pass,
+    between `band`'s two percents -- the pass is the long half of the read on
+    a long shot, and a surface watching the call wants it to move.
     """
     n = len(a)
     A1 = np.cumsum(a); B1 = np.cumsum(b)
@@ -127,7 +151,12 @@ def _rollingPearson(a, b, half):
     corr = np.full(n, np.nan)
     stdA = np.full(n, np.nan)
     stdB = np.full(n, np.nan)
+    bandLo, bandHi = band
+    mark = max(1, n // 10)
     for i in range(n):
+        if progress is not None and i and i % mark == 0:
+            progress(bandLo + int((bandHi - bandLo) * i / n),
+                     'the rolling correlation is read point by point')
         lo = max(0, i - half)
         hi = min(n, i + half + 1)
         cnt = hi - lo
@@ -158,7 +187,7 @@ def _diff(s):
 
 
 def rolling_correlation(t, a, b, window, noise_floor_ratio=0.05,
-                        detrend_diff=True):
+                        detrend_diff=True, progress=None):
     """How tightly the two series track one another, in the named window.
 
     The Pearson correlation of the two, over a window centred on each point
@@ -172,18 +201,28 @@ def rolling_correlation(t, a, b, window, noise_floor_ratio=0.05,
     the standard deviation the window carried on each side, the share of the
     time that is valid, and its most and least positive reading -- the
     numbers a report leads with, and the curve a figure is drawn from.
+
+    `progress` is the optional callback the read reports to, every tenth of
+    the way through the pass that carries a long shot (see the module
+    docstring); left out, nothing is said and the answer is the same.
     """
+    _say(progress, 5, 'the two series are laid on their clock')
     t, a, b, dt, _fs = _pair(t, a, b)
+    _say(progress, 15, 'the pair holds %d points on one clock' % t.size)
     win = _windowSamples(window, dt)
     half = max(1, win // 2)
     sA = _diff(a) if detrend_diff else a
     sB = _diff(b) if detrend_diff else b
-    corr, stdA, stdB = _rollingPearson(sA, sB, half)
+    _say(progress, 20, 'the rolling correlation is read point by point')
+    corr, stdA, stdB = _rollingPearson(sA, sB, half, progress=progress,
+                                       band=(20, 70))
+    _say(progress, 75, 'the window floor is put on the correlation')
     floorA = noise_floor_ratio * float(np.nanstd(sA))
     floorB = noise_floor_ratio * float(np.nanstd(sB))
     valid = (stdA > floorA) & (stdB > floorB) & np.isfinite(corr)
     corr[~valid] = np.nan
     finite = corr[np.isfinite(corr)]
+    _say(progress, 100, 'the rolling correlation is read')
     return {
         'time': t,
         'correlation': corr,
@@ -195,7 +234,7 @@ def rolling_correlation(t, a, b, window, noise_floor_ratio=0.05,
 
 
 def windowed_lag(t, a, b, window, max_lag=None, noise_floor_ratio=0.05,
-                 detrend_diff=True):
+                 detrend_diff=True, progress=None):
     """Where the second series sits against the first, in the named window.
 
     At each position (stepped, so a long shot is not a window at a lag at a
@@ -210,8 +249,14 @@ def windowed_lag(t, a, b, window, max_lag=None, noise_floor_ratio=0.05,
     alike (|corr| above 0.5, the ones a physicist would call coupled), and
     the strongest reading -- the numbers a report leads with, and the two
     curves a figure is drawn from.
+
+    `progress` is the optional callback the read reports to, every tenth of
+    the way through the scan that carries a long shot (see the module
+    docstring); left out, nothing is said and the answer is the same.
     """
+    _say(progress, 5, 'the two series are laid on their clock')
     t, a, b, dt, _fs = _pair(t, a, b)
+    _say(progress, 15, 'the pair holds %d points on one clock' % t.size)
     win = _windowSamples(window, dt)
     half = win // 2
     if max_lag is None:
@@ -231,7 +276,14 @@ def windowed_lag(t, a, b, window, max_lag=None, noise_floor_ratio=0.05,
     bestLag = np.full(n, np.nan)
     lo = half + maxLagSamples
     hi = n - half - maxLagSamples
-    for i in range(lo, hi, step):
+    positions = range(lo, hi, step)
+    total = len(positions)
+    mark = max(1, total // 10)
+    _say(progress, 25, 'the lag is read position by position')
+    for count, i in enumerate(positions):
+        if progress is not None and count and count % mark == 0:
+            progress(25 + int(60 * count / total),
+                     'the lag is read position by position')
         segA = sA[i - half: i + half]
         if segA.size < 2:
             continue
@@ -253,12 +305,13 @@ def windowed_lag(t, a, b, window, max_lag=None, noise_floor_ratio=0.05,
             if np.isnan(best[i]) or abs(c) > abs(best[i]):
                 best[i] = c
                 bestLag[i] = lag * dt
+    _say(progress, 90, 'the positions are interpolated between the marks')
     if step > 1:
         filled = np.isfinite(best)
         if filled.any():
-            positions = np.arange(n)[filled]
-            best = np.interp(np.arange(n), positions, best[filled])
-            bestLag = np.interp(np.arange(n), positions, bestLag[filled])
+            stepped = np.arange(n)[filled]
+            best = np.interp(np.arange(n), stepped, best[filled])
+            bestLag = np.interp(np.arange(n), stepped, bestLag[filled])
         # np.interp clamps at the ends: the head and tail, outside the read,
         # are not a lag, so they go back to NaN.
         best[:lo] = np.nan
@@ -269,6 +322,7 @@ def windowed_lag(t, a, b, window, max_lag=None, noise_floor_ratio=0.05,
     strong = np.isfinite(best) & (np.abs(best) > 0.5)
     medianLag = float(np.nanmedian(bestLag[strong])) if strong.any() else None
     finite = best[np.isfinite(best)]
+    _say(progress, 100, 'the windowed lag is read')
     return {
         'time': t,
         'max_correlation': best,
@@ -281,7 +335,8 @@ def windowed_lag(t, a, b, window, max_lag=None, noise_floor_ratio=0.05,
     }
 
 
-def _morletCWT(x, fs, freqs, w0=6.0, support=5.0):
+def _morletCWT(x, fs, freqs, w0=6.0, support=5.0, progress=None,
+               band=(0, 100)):
     """The continuous wavelet transform of `x`, per frequency, by Morlet.
 
     The wavelet at a frequency is the complex Morlet the reference named,
@@ -294,7 +349,12 @@ def _morletCWT(x, fs, freqs, w0=6.0, support=5.0):
     so the coherence it feeds is a relative answer and not a convention.
     """
     out = np.zeros((len(freqs), len(x)), dtype=complex)
+    bandLo, bandHi = band
+    mark = max(1, len(freqs) // 10)
     for idx_f, f in enumerate(freqs):
+        if progress is not None and idx_f and idx_f % mark == 0:
+            progress(bandLo + int((bandHi - bandLo) * idx_f / len(freqs)),
+                     'the wavelet transform is read frequency by frequency')
         if f <= 0 or not np.isfinite(f):
             continue
         sigma = (w0 * fs) / (2.0 * np.pi * f)
@@ -308,7 +368,7 @@ def _morletCWT(x, fs, freqs, w0=6.0, support=5.0):
     return out
 
 
-def wavelet_coherence(t, a, b, window, freq_range=None):
+def wavelet_coherence(t, a, b, window, freq_range=None, progress=None):
     """How locked the two series are to one common oscillation, and where.
 
     The wavelet coherence of the two, per frequency and per point in time:
@@ -328,8 +388,14 @@ def wavelet_coherence(t, a, b, window, freq_range=None):
     and per point, and the peak of it: the frequency, the time, the
     coherence, the phase -- the numbers a report leads with and the picture a
     figure is drawn from.
+
+    `progress` is the optional callback the read reports to, every tenth of
+    the way through the two transforms that carry a long shot (see the module
+    docstring); left out, nothing is said and the answer is the same.
     """
+    _say(progress, 5, 'the two series are laid on their clock')
     t, a, b, dt, fs = _pair(t, a, b)
+    _say(progress, 15, 'the pair holds %d points on one clock' % t.size)
     win = _windowSamples(window, dt)
     if freq_range is None:
         fmin = max(2.0 / (win * dt), 2.0 / len(t))
@@ -349,11 +415,13 @@ def wavelet_coherence(t, a, b, window, freq_range=None):
         raise ValueError('the band holds no frequency above its lower bound: '
                          '%g to %g is a point, not a band.' % (fmin, fmax))
     freqs = np.geomspace(fmin, fmax, num=40)
+    _say(progress, 20, 'the band is laid over %d frequencies' % len(freqs))
 
     aNorm = (a - a.mean()) / (a.std() + 1e-12)
     bNorm = (b - b.mean()) / (b.std() + 1e-12)
-    cwtA = _morletCWT(aNorm, fs, freqs)
-    cwtB = _morletCWT(bNorm, fs, freqs)
+    cwtA = _morletCWT(aNorm, fs, freqs, progress=progress, band=(25, 50))
+    cwtB = _morletCWT(bNorm, fs, freqs, progress=progress, band=(50, 75))
+    _say(progress, 80, 'the coherence is smoothed over time and frequency')
     Wab = cwtA * np.conj(cwtB)
     Waa = np.abs(cwtA) ** 2
     Wbb = np.abs(cwtB) ** 2
@@ -376,7 +444,9 @@ def wavelet_coherence(t, a, b, window, freq_range=None):
     coherence = (np.abs(Sab) ** 2) / (Saa * Sbb + 1e-12)
     coherence = np.clip(coherence, 0.0, 1.0)
     phase = np.degrees(np.angle(Sab))
+    _say(progress, 95, 'the peak is read off the surface')
     peakF, peakT = np.unravel_index(np.argmax(coherence), coherence.shape)
+    _say(progress, 100, 'the wavelet coherence is read')
     return {
         'time': t,
         'frequencies_hz': freqs,
