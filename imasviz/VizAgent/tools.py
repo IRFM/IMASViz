@@ -1782,6 +1782,35 @@ TOOLS = [
                                      '100 left out'},
         }, 'required': ['action'], 'additionalProperties': False},
     ),
+    # The one ask about the jobs of the session (`VizAgent/jobs.py`). A
+    # call that outlives the wait a surface gives it is kept as a record
+    # there, and this reads the record back: the state as it stands --
+    # `status` running / completed / error, the `progress` percent, the
+    # `message`, the `partial_data` -- plus the gesture's `result` on a
+    # completed job, and the `error` that closed it on a failed one. The
+    # figure keys are lifted to the top of the answer (`core_jobs.JobOps`),
+    # because that is where `_groundedFigureKeys` reads them and a claim
+    # of work on the figure the job drew stands on this read the way a
+    # `list_windows` read does -- which is why the gesture is kept among
+    # `_READ_GESTURES` and not among the work it reports.
+    #
+    # What the job is, and when one is opened, is the loop's half
+    # (`AgentLoop._dispatch`): a call past the execution budget is kept as
+    # a job and the caller is answered with its `job_id` instead of a
+    # result that has nowhere to land. The registry is the core's
+    # (`McpGuiCore.jobs`), one per session, so the job outlives the wait
+    # and the answer below outlives the call that opened it.
+    _tool(
+        'job_status',
+        'The state of one job, `job_id` as its start answered it: what the '
+        'call moved so far, and on a completed one the answer its gesture '
+        'wrote, figure key at the top. An unknown id is refused by name.',
+        {'type': 'object', 'properties': {
+            'job_id': {'type': 'string',
+                       'description': 'the job the start of the long call '
+                                      'answered'},
+        }, 'required': ['job_id'], 'additionalProperties': False},
+    ),
 ]
 
 TOOL_PARAMETERS = {

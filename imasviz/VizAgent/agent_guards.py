@@ -347,7 +347,18 @@ _WORK_GESTURES = frozenset((
 # `list_windows` is a read of the session's own figures: the answer is
 # the standing windows, and a claim of a state on one of them that the
 # read answered for stands the way a `curve_stats` read does.
-_READ_GESTURES = frozenset(('curve_stats', 'export_curve', 'list_windows'))
+# `job_status` joins them on purpose, and NOT among the work gestures:
+# it moves no job and draws nothing -- the record is read as it stands.
+# The work a completed job reports was done by the gesture that wrote
+# the record (``windowed_coupling`` and the rest, all in the table
+# above), and the read that stands on it is the one that lifted the
+# record's figure keys to the top of its answer (`core_jobs.JobOps`),
+# which is where `_groundedFigureKeys` reads them. A job still running
+# carries no figure, so the read grounds nothing until the job closes --
+# the honest « la figure est tracée » before then is refused, and
+# rightly so: the call is still running.
+_READ_GESTURES = frozenset(('curve_stats', 'export_curve', 'list_windows',
+                            'job_status'))
 
 
 def _groundedFigureKeys(args, result):

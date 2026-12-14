@@ -541,6 +541,18 @@ the same descriptions. The tools, in the order the faces group them:
        entries, a read moving an entry out of the way. A session runs
        without the store whenever it is missing -- the analysis is never
        refused for it -- and names the absence once in its log.
+   * - the jobs
+     - ``job_status``
+     - the state of one **job**: the record the session keeps for a call
+       that outlived the wait its surface gave it. ``job_id`` is the one
+       the start of the long call answered; the record says where the
+       call stands -- ``status`` (``running``, ``completed`` or
+       ``error``), the ``progress`` percent, the ``message`` and the
+       ``partial_data`` it carried -- and a **completed** job carries the
+       answer its gesture wrote, the figure key it drew on at the top of
+       it, so a claim on that figure stands on this read. A job still
+       running carries no figure, and an unknown ``job_id`` is refused by
+       name.
 
 .. _agentics_documents:
 

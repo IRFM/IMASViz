@@ -484,9 +484,11 @@ from imasviz.VizAgent.core_cache import CacheOps
 from imasviz.VizAgent.core_windows import WindowOps
 from imasviz.VizAgent.core_journals_prompts import JournalOps
 from imasviz.VizAgent.core_export import ExportOps
+from imasviz.VizAgent.core_jobs import JobOps
+from imasviz.VizAgent.jobs import JobRegistry
 
 
-class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, CacheOps, WindowOps, JournalOps, ExportOps):
+class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, CacheOps, WindowOps, JournalOps, ExportOps, JobOps):
     """One application session: its cases, its selection, its windows.
 
     `main_window` is the `QVizMainWindow` of the running GUI when there is
@@ -509,6 +511,13 @@ class McpGuiCore(CaseOps, PlotOps, CurveOps, AnalysisOps, CacheOps, WindowOps, J
             # `mcp_server` and the test suite do not pass an api: they build
             # their own bookkeeping, the way they always did.
             self.api = Viz_API(getattr(main_window, 'MDI', None))
+        # The jobs of this session: one record per call that outlived the
+        # wait a surface gives it (`VizAgent/jobs.py`). The loop opens a
+        # job and moves it as the call runs; `job_status` reads the record
+        # back. Plain Python and no Qt, because the three threads that
+        # meet here -- the gesture on the GUI thread, a worker that may
+        # compute, a stream that drains the events -- share no event loop.
+        self.jobs = JobRegistry()
 
     def _aliasesOf(self, node):
         """The spellings of the node, in the order the tree knows them.

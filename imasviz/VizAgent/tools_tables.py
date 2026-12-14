@@ -286,6 +286,13 @@ FAMILIES = (
             ('info', 'cache_info'),
             ('stats', 'cache_stats'))),
     )),
+    # A standalone: one ask about the jobs the session keeps for the calls
+    # that outlived the wait a surface gives them (`VizAgent/jobs.py`). No
+    # action word -- the one thing it answers is the record of one job, by
+    # its id, and the record is read as it stands.
+    ('the jobs', ('job_status',), (
+        ('job_status', None, ()),
+    )),
 )
 
 
