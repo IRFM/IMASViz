@@ -20,6 +20,12 @@ does), and the line it feeds into a queue is drained by the page -- the
 same signal-into-worker pattern the REPL runs, read from the socket instead
 of the console.
 
+The long calls the loop keeps as jobs stream their progress the same way:
+`GET /api/events` is a stream that never ends, the registry's events named
+`job_started` / `job_progress` / `job_completed` / `job_error`, fanned out
+by one drainer per session (`JobFeed`) so every open page gets every event
+and a page that reconnects reads the job it missed the end of.
+
 Every gesture of the core is answered by `POST /api/tool` through the
 session's `callGesture`, which is the same call the agent makes: a named
 refusal reads the same in the JSON the page shows and in the transcript a
@@ -27,11 +33,13 @@ turn leaves. Nothing here reaches the widgets directly -- the one that
 reaches them is the `GuiDispatcher`, on the GUI thread.
 """
 
+import asyncio
 import base64
 import json
 import os
 import queue
 import threading
+import time
 
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -68,6 +76,121 @@ def _jsonable(value):
         return json.loads(json.dumps(value, default=_default))
     except (TypeError, ValueError):
         return value if isinstance(value, str) else str(value)
+
+
+# The fields of the event the stream carries -- the contract the page
+# reads. `result` and `error` stay in the registry, where `job_status`
+# answers them: the stream says what moved, the read says what it made.
+_JOB_FIELDS = ('job_id', 'tool_name', 'status', 'progress', 'message',
+               'partial_data')
+
+
+def _jobPayload(event):
+    """The six fields of the contract, off one registry event."""
+    return {field: event.get(field) for field in _JOB_FIELDS}
+
+
+def _offer(box, item):
+    """One event to one stream's queue, dropping the oldest when the
+    stream has fallen behind: the newest progress event carries the state
+    of the job whole (the registry appends the state after the move), and
+    a job that closed is worth more than the moves between two reads."""
+    try:
+        box.put_nowait(item)
+    except queue.Full:
+        try:
+            box.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            box.put_nowait(item)
+        except queue.Full:
+            pass
+
+
+class JobFeed:
+    """One session's job events, fanned out to every open stream.
+
+    The registry is the source and `drain_events` is destructive: a
+    stream that asked it directly would take the events away from every
+    other stream of the same session, and an event drained by a stream
+    whose page has gone away would be lost. So one drainer thread per
+    feed asks the registry, and what comes is offered to every queue the
+    open streams hold -- each page gets every event, and a stream that
+    falls behind drops the oldest event rather than growing the registry
+    around it.
+
+    The drainer runs only while a stream is subscribed: with none, the
+    events stay in the registry -- which is what lets a reconnecting
+    page read the job it missed the end of.
+    """
+
+    POLL = 0.05   # seconds the idle drainer waits before asking again
+    QUEUE = 500   # events one stream may fall behind before the oldest goes
+    PING = 5.0    # seconds between the keepalive comments of an idle stream
+
+    def __init__(self, registry):
+        self._registry = registry
+        self._lock = threading.Lock()
+        self._subscribers = []
+        self._seen = set()
+        self._thread = None
+
+    def subscribe(self):
+        """One stream's queue, and the drainer started if none runs."""
+        box = queue.Queue(maxsize=self.QUEUE)
+        with self._lock:
+            self._subscribers.append(box)
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(target=self._run,
+                                                daemon=True)
+                self._thread.start()
+        return box
+
+    def unsubscribe(self, box):
+        with self._lock:
+            if box in self._subscribers:
+                self._subscribers.remove(box)
+
+    def _run(self):
+        from imasviz.VizAgent.jobs import COMPLETED, ERROR
+        while True:
+            with self._lock:
+                # The check and the drain are one hold of the lock: a
+                # subscriber that left before it left the events of its
+                # job in the registry for the stream that comes back,
+                # and a subscriber that arrived after it is named here.
+                if not self._subscribers:
+                    return
+                events = self._registry.drain_events()
+                targets = list(self._subscribers)
+                named = [(self._name(event, COMPLETED, ERROR), event)
+                         for event in events]
+            for name, event in named:
+                for box in targets:
+                    _offer(box, (name, event))
+            if not events:
+                time.sleep(self.POLL)
+
+    def _name(self, event, completed, error):
+        """The name one registry event wears on the stream.
+
+        The registry carries the state of the job, not the move that
+        brought it: `running` is both the opening of a job and every
+        move after it. The set of jobs this feed has already named is
+        what tells the two apart -- the first event of a job is its
+        start, and every event after it is a progress.
+        """
+        status = event['status']
+        if status == completed:
+            return 'job_completed'
+        if status == error:
+            return 'job_error'
+        job_id = event['job_id']
+        if job_id in self._seen:
+            return 'job_progress'
+        self._seen.add(job_id)
+        return 'job_started'
 
 
 def buildApp(session):
@@ -161,6 +284,65 @@ def buildApp(session):
     async def stopAgent(request):
         session.stop()
         return JSONResponse({'stop': 'asked; the loop stops at the next turn'})
+
+    # ----------------------------------------------------------- job events
+
+    feeds = {}
+
+    def jobFeed():
+        """The one feed of this session, built on the first stream that
+        asks -- a core that keeps no jobs is refused by name before
+        this is reached, so the registry is there by then."""
+        if 'feed' not in feeds:
+            feeds['feed'] = JobFeed(session.core.jobs)
+        return feeds['feed']
+
+    async def jobEvents(request):
+        """The session's job events as a stream -- the progress of the
+        long calls the loop keeps as jobs, named and fielded by the
+        contract: `job_started`, `job_progress`, `job_completed`,
+        `job_error`, each carrying `job_id`, `tool_name`, `status`,
+        `progress`, `message` and `partial_data`.
+
+        The stream is a view, not the source: the registry keeps the
+        events while no stream listens, so a page that reconnects reads
+        the job it missed the end of. The result and the error stay in
+        the registry -- `job_status` answers them, and the grounding a
+        figure needs is the read's, not the stream's."""
+        if getattr(session.core, 'jobs', None) is None:
+            return JSONResponse(
+                {'error': 'this session keeps no jobs: its core holds no '
+                          'job registry.'}, status_code=500)
+        box = jobFeed().subscribe()
+
+        async def stream():
+            try:
+                last_ping = time.monotonic()
+                while True:
+                    got = False
+                    while True:
+                        try:
+                            name, event = box.get_nowait()
+                        except queue.Empty:
+                            break
+                        got = True
+                        yield _sse(name, _jsonable(_jobPayload(event)))
+                    if not got:
+                        # The keepalive comment: it keeps the connection
+                        # warm through a proxy, and it is what lets the
+                        # server notice a page that went away -- a dead
+                        # stream stops taking events off the feed.
+                        now = time.monotonic()
+                        if now - last_ping >= JobFeed.PING:
+                            last_ping = now
+                            yield ': keepalive\n\n'
+                    await asyncio.sleep(JobFeed.POLL)
+            finally:
+                jobFeed().unsubscribe(box)
+
+        return StreamingResponse(
+            stream(), media_type='text/event-stream',
+            headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
     # --------------------------------------------------------------------- tool
 
@@ -338,6 +520,7 @@ def buildApp(session):
         Route('/api/tools', tools, methods=['GET']),
         Route('/api/agent', runAgent, methods=['POST']),
         Route('/api/agent/stop', stopAgent, methods=['POST']),
+        Route('/api/events', jobEvents, methods=['GET']),
         Route('/api/tool', tool, methods=['POST']),
         Route('/api/turns', turnList, methods=['GET']),
         Route('/api/turns/{n}', turnOne, methods=['GET']),
