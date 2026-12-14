@@ -219,9 +219,14 @@ def test_the_entry_is_offered_on_every_ids_of_the_case(session):
     the text of the line says which IDS it was offered on.
     """
     # The Profiles entry is offered on every IDS root of the case, and the text
-    # of the line says which IDS it was offered on.
+    # of the line says which IDS it was offered on. `magnetics` earns a second
+    # line since the Pearson coupling plugin was registered: it is offered on
+    # that IDS root alone, and this list is the menu frozen whole, so it moves
+    # when a plugin is registered -- the same way it moved for the
+    # equilibrium-profile plugin above.
     assert session.entriesOf('magnetics') == [
-        (PLUGIN, 0, 'Plot what the magnetics IDS holds...')]
+        (PLUGIN, 0, 'Plot what the magnetics IDS holds...'),
+        ('VizPearsonCoupling', 0, 'Pearson coupling map...')]
     assert session.entriesOf('wall') == [
         (PLUGIN, 0, 'Plot what the wall IDS holds...')]
     # equilibrium carries the other plugins' lines too, and the numbers are the

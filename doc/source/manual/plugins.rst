@@ -128,6 +128,11 @@ What IMASViz ships, and what each one is offered on:
      - an IDS root (``equilibrium``)
      - one quantity (J, T_e or n_e) over the equilibrium's flux surfaces, and
        over the normalised flux and the case's clock
+   * - ``VizPearsonCoupling``
+     - an IDS root (``magnetics``)
+     - the sliding Pearson correlation of every probe of an array of structures
+       against one reference signal, cut into the phases of the shot and drawn
+       one picture per phase
    * - ``VizProfiles_plugin``
      - any IDS root
      - what that IDS holds that can be drawn
@@ -433,6 +438,81 @@ The window opens with the two panels laid down from one read:
    the redraw takes the panels back and lays them down again. A session replay
    is the opposite gesture -- it *builds* the window, and a key a live window
    already holds is refused by name there.
+
+Pearson coupling map plugin
+---------------------------
+
+The **Pearson coupling map** answers the question of a coupling study: **how
+strongly does each probe of an array of structures follow one reference signal,
+and how does that coupling move through the phases of the shot?** It reads the
+reference and the probes on one clock, correlates them in a sliding window,
+cuts the shot into the ramp-up, flat-top and ramp-down phases -- the four
+markers are read off the reference itself when the window opens -- and draws
+one heatmap per phase: time across, the probes down (their poloidal angle when
+the array holds one, their element index when it does not, and the columns are
+drawn in angle order), one colour per Pearson r.
+
+It is offered on the **magnetics** IDS only, as one line:
+
+- :guilabel:`Pearson coupling map...`
+
+The window holds the choices the study's script hardcoded, as controls:
+
+- **Probes** -- one entry per array of structures of the occurrence holding
+  more than one element with a time series in it (``bpol_probe / field.data --
+  130 elements`` and ``flux_loop / flux.data -- 17 elements`` on the reference
+  case); the combo opens on the widest array.
+- **Reference** -- one entry per quantity of the occurrence; the combo opens on
+  the plasma current, ``magnetics.method[i].ip.data``, because the phase cut
+  labels a flat-top on the current. The reference is interpolated onto the
+  probes' clock, its ends clamped, so a probe clock a hair longer than the
+  reference's does not empty a phase.
+- **the four phase markers** -- read off the reference when the window opens
+  (the plateau detection of the analysis layer, which labels the flat-top of a
+  current named as such) and editable by hand; :guilabel:`Auto phases` reads
+  them again.
+- **the three window durations** -- the study's defaults, 0.02 / 0.20 / 0.01 s
+  for the ramp-up, the flat-top and the ramp-down, in seconds on the case's
+  clock.
+
+:guilabel:`Draw` reads the case again and redraws. Below the map, the three
+descriptors of each phase are written out: the mean absolute correlation over
+the whole matrix, the mean spatial spread of the probes, and the largest
+rate of change per second -- how strongly the probes follow the reference, how
+much they disagree, and how fast the coupling moves inside the phase.
+
+Executing the Pearson coupling plugin
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. In the opened IMAS database navigate to the **magnetics** IDS.
+
+2. **Right-click** the **magnetics** node and choose, in the
+   :guilabel:`Plugins` sub-menu, :guilabel:`Pearson coupling map...`.
+
+The window opens with the map already drawn: the occurrence is loaded, the
+phases read, and the three heatmaps laid down. Nothing is asked.
+
+.. note::
+   A window the correlation cannot cut is **named, not drawn empty**. A
+   duration that stands below five samples on the case's clock -- the clock
+   it reads, whose step is not uniform: 2.05 ms at the median and 4.2 ms at
+   the mean on the reference case -- is refused for that phase with the
+   numbers named, in the log panel of the shot view and under the map; a
+   phase too short to hold its window is named the same way. On the reference
+   case the study's defaults answer 10 / 98 / 5 samples and all three phases
+   are cut, the ramp-down window standing right on the floor.
+
+.. note::
+   A case that holds no probe family at all -- no array of structures with
+   more than one element holding a time series -- is refused by name in the
+   log panel and opens no window.
+
+.. note::
+   The window is one of the application's own: a ``PearsonView:`` key in the
+   figure bookkeeping, a line of the :guilabel:`Windows` menu in the case's
+   group, and put back by a session. A second click on the line earns its own
+   key; a call that asks for the map of a case that already holds one gets
+   the standing window back on the screen instead of drawing a second.
 
 'Profiles' plugin overview
 --------------------------

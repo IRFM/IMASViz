@@ -241,6 +241,7 @@ RegisteredPlugins = {'equilibriumcharts': 'viz_equi.equilibriumcharts',
                      'VizSpectral': 'viz_spectral.VizSpectral',
                      'VizDerivedQuantities': 'viz_derived_quantities.VizDerivedQuantities',
                      'VizCampaignTrend': 'viz_campaign_trend.VizCampaignTrend',
+                     'VizPearsonCoupling': 'viz_pearson.VizPearsonCoupling',
                      # 'ETSpluginIMASViz': 'viz_ETS.ETSpluginIMASViz',
                      # A plugin drawn in Qt Designer registers the window it is
                      # drawn from instead of a module path. Kept as the shape,

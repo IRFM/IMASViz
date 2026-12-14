@@ -1078,7 +1078,7 @@ def test_a_view_asks_its_plugins_once_across_its_menus(qtbot):
     assert first is second is view.pluginCatalog
     assert sorted(name for name, _ in first.plugins()) == \
         ['VizCampaignTrend', 'VizDerivedQuantities', 'VizEventDetection',
-         'VizProfiles_plugin', 'VizSpectral',
+         'VizPearsonCoupling', 'VizProfiles_plugin', 'VizSpectral',
          'equilibriumcharts', 'equilibriumprofile', 'equilibriumsurfaces']
     equilibrium = view.IDSRoots['equilibrium']
     for _ in range(3):
