@@ -31,6 +31,12 @@ session's `callGesture`, which is the same call the agent makes: a named
 refusal reads the same in the JSON the page shows and in the transcript a
 turn leaves. Nothing here reaches the widgets directly -- the one that
 reaches them is the `GuiDispatcher`, on the GUI thread.
+
+The page draws with Plotly, and the bundle it draws with is the one the
+node holds: `GET /static/plotly.min.js` serves `plotly/package_data/
+plotly.min.js` off the installed plotly package -- no CDN (the page is
+reached through a tunnel), no vendored copy in the repository -- and a
+node without the package answers the named refusal as JSON.
 """
 
 import asyncio
@@ -42,7 +48,8 @@ import threading
 import time
 
 from starlette.applications import Starlette
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import (FileResponse, JSONResponse, Response,
+                                 StreamingResponse)
 from starlette.routing import Route
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -106,6 +113,34 @@ def _offer(box, item):
             box.put_nowait(item)
         except queue.Full:
             pass
+
+
+def _plotlyJsPath():
+    """The plotly.js bundle the installed plotly package carries.
+
+    The page draws with the library the node holds, not a CDN copy: the
+    plotly Python package bundles the full plotly.js under
+    `package_data/plotly.min.js`, and serving it from there keeps the
+    page off the network -- it is reached through a tunnel, where a CDN
+    would not answer -- and the repository free of a four-megabyte
+    vendored file. The refusal is named: no plotly, or no bundle in the
+    package, is a sentence the page prints, the way every refusal here
+    is. Resolved per ask, so the route is testable without the package.
+    """
+    try:
+        import plotly
+    except ImportError:
+        raise ValueError(
+            'plotly is not installed on this node: the page draws with the '
+            'bundle the plotly package carries, and `pip install plotly` is '
+            'what puts it there.')
+    path = os.path.join(os.path.dirname(plotly.__file__),
+                        'package_data', 'plotly.min.js')
+    if not os.path.isfile(path):
+        raise ValueError(
+            'the installed plotly carries no plotly.min.js bundle: %s.'
+            % path)
+    return path
 
 
 class JobFeed:
@@ -219,6 +254,24 @@ def buildApp(session):
                 f.read(), media_type='text/html; charset=utf-8',
                 headers={'Cache-Control': 'no-cache, must-revalidate',
                          'Pragma': 'no-cache', 'Expires': '0'})
+
+    # ------------------------------------------------------------- plotly.js
+
+    async def plotlyJs(request):
+        """The plotly.js bundle the page draws with, off the installed package.
+
+        Served as `application/javascript` for the `defer` script tag the
+        page holds; a node without the package answers the named refusal
+        as JSON, and the page prints that sentence beside its Jobs
+        section instead of drawing. The browser holds the copy it
+        fetched -- a four-megabyte bundle is fetched once, not once per
+        page load."""
+        try:
+            path = _plotlyJsPath()
+        except ValueError as e:
+            return JSONResponse({'error': str(e)}, status_code=500)
+        return FileResponse(path, media_type='application/javascript',
+                            headers={'Cache-Control': 'public, max-age=300'})
 
     # ------------------------------------------------------------------- health
 
@@ -516,6 +569,7 @@ def buildApp(session):
 
     return Starlette(routes=[
         Route('/', index),
+        Route('/static/plotly.min.js', plotlyJs, methods=['GET']),
         Route('/api/health', health, methods=['GET']),
         Route('/api/tools', tools, methods=['GET']),
         Route('/api/agent', runAgent, methods=['POST']),

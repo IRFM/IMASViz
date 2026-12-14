@@ -395,6 +395,56 @@ details.tool summary strong { color: var(--accent-strong); }
   border-radius: 4px; padding: 4px 8px; font-size: 13px; cursor: pointer;
 }
 
+/* The jobs: the long calls of the session, streamed by /api/events.
+   The colours are the tokens only -- the same table the application
+   paints from (test_121 checks it): the bar the accent, the chips the
+   log's three colours, the ground the field's. */
+.jobsWrap { display: flex; flex-direction: column; gap: 6px; }
+.jobFilter {
+  border: 1px solid var(--line); background: var(--field); color: var(--ink);
+  border-radius: 4px; padding: 4px 6px; font-size: 13px;
+}
+.jobsList {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.job {
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+}
+.jobHead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.jobTool { font-weight: 600; color: var(--ink); font-size: 13px; }
+.jobId { color: var(--ink-faint); font-size: 12px; font-family: monospace; }
+.jobStatus {
+  font-size: 11px; border-radius: 8px; padding: 1px 8px;
+  border: 1px solid var(--line); color: var(--ink-soft);
+}
+.jobStatus.running { color: var(--accent); border-color: var(--accent); }
+.jobStatus.completed { color: var(--log-info); }
+.jobStatus.error { color: var(--log-error); border-color: var(--log-error); }
+.jobBar { height: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; }
+.jobBarFill {
+  height: 100%; width: 0; background: var(--accent); border-radius: 3px;
+  transition: width 0.2s;
+}
+.jobMsg { color: var(--ink-soft); font-size: 12px; }
+.jobErr { color: var(--log-error); font-size: 12px; }
+.jobAct {
+  align-self: flex-start; border: 1px solid var(--accent);
+  background: var(--surface); color: var(--accent); border-radius: 4px;
+  padding: 2px 8px; font-size: 12px; cursor: pointer;
+}
+.jobResult {
+  border-top: 1px solid var(--line-soft); padding-top: 5px;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.jobResult pre {
+  margin: 0; background: var(--log-ground); color: var(--log-info);
+  border-radius: 4px; padding: 6px 8px; font-size: 12px; overflow-x: auto;
+}
+.jobPlot { width: 100%; height: 260px; }
+.jobsNote { color: var(--log-warn); font-size: 12px; }
+
 /* The lightbox: the picture at the size it was drawn, over the page. */
 #lightbox {
   position: fixed; inset: 0; z-index: 50;
@@ -463,6 +513,20 @@ details.tool summary strong { color: var(--accent-strong); }
   </section>
 
   <section id="results" class="column results" aria-label="Screenshots and reports">
+    <h2>Jobs</h2>
+    <!-- The long calls of the session, streamed by GET /api/events: a
+         call that outlives the wait a surface gives it stays here as a
+         job, its progress moving as it runs. The result and the error
+         are not on the stream -- they stay in the registry, where
+         job_status answers them -- so a finished job carries a Read
+         button, and the arrays the answer carries are drawn with the
+         Plotly bundle the session serves. -->
+    <div id="jobs" class="jobsWrap" aria-live="polite">
+      <input id="jobFilter" class="jobFilter" type="text"
+             placeholder="Filter by job id or tool…"
+             aria-label="Filter the jobs by id or tool">
+      <ul id="jobsList" class="jobsList"></ul>
+    </div>
     <h2>Screenshots</h2>
     <div id="images" class="shots"><div class="empty">No capture yet. The figures of each request stay here, one group per request, and survive the reload of the page. A request opens when it is clicked, and the interface itself is captured when it is asked for in a prompt.</div></div>
     <h2>Reports</h2>
@@ -497,6 +561,15 @@ details.tool summary strong { color: var(--accent-strong); }
   <img id="lightboxImg" alt="">
   <div id="lightboxCaption" class="lbCaption"></div>
 </div>
+
+<!-- Plotly: the bundle the node's plotly package carries, served by the
+     session's own route -- no CDN (the page is reached through a
+     tunnel), no vendored copy. `defer` keeps the parse going while the
+     four megabytes arrive, and the bundle is in place before the first
+     draw, which is an event or a click away, never the parse. A node
+     without the package answers the route's named refusal, and the page
+     prints that sentence beside the Jobs section instead of drawing. -->
+<script src="/static/plotly.min.js" defer></script>
 
 <script>
 (function () {
@@ -2227,6 +2300,260 @@ details.tool summary strong { color: var(--accent-strong); }
     });
   }
 
+  /* --------------------------------------------------------------- the jobs
+
+     The long calls of the session, streamed: `GET /api/events` is an
+     EventSource the browser holds open -- it reconnects on its own when
+     the stream drops, and the keepalive comments the server sends are
+     ignored by the API itself. Every event carries the six fields of
+     the contract; the result and the error are NOT on the stream --
+     they stay in the registry, which is why a finished job carries a
+     Read button: the answer is one ask away, and the ask is
+     `job_status`, the read the loop grounds work on.
+
+     The arrays an answer carries are drawn with Plotly -- the bundle
+     the session serves at /static/plotly.min.js. A node without the
+     package answers that route's named refusal, the sentence is printed
+     beside the section, and the progress and the answer stay readable
+     all the same: the chart is the reading of the data, never its only
+     one. */
+
+  var jobs = {};          // job_id -> the card's state and its nodes
+  var jobsOrder = [];     // the job ids, in the order the stream named them
+  var jobFilterText = '';
+
+  function isNumberArray(value) {
+    return Array.isArray(value) && value.length > 1 &&
+      value.every(function (x) { return typeof x === 'number'; });
+  }
+
+  function plotTraces(data) {
+    // The traces one payload carries, or null when it carries no arrays
+    // to draw: the `x` key is the abscissa of the others when it holds
+    // one, the index otherwise. What the gesture answers is the payload's
+    // shape to read -- the contract does not name keys, it says arrays.
+    if (!data || typeof data !== 'object') return null;
+    var abscissa = isNumberArray(data.x) ? data.x : null;
+    var keys = Object.keys(data).filter(function (key) {
+      return key !== 'x' && isNumberArray(data[key]);
+    });
+    if (!keys.length) return null;
+    return keys.map(function (key) {
+      return {
+        x: abscissa || data[key].map(function (_, i) { return i; }),
+        y: data[key], type: 'scatter', mode: 'lines+markers', name: key,
+      };
+    });
+  }
+
+  function drawPlot(host, data) {
+    var traces = plotTraces(data);
+    if (!traces) return false;
+    var theme = document.documentElement.getAttribute('data-theme');
+    try {
+      window.Plotly.newPlot(host, traces, {
+        template: theme === 'dark' ? 'plotly_dark' : 'plotly',
+        margin: { l: 45, r: 10, t: 25, b: 35 },
+        paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+        showlegend: traces.length > 1,
+      }, { responsive: true });
+      return true;
+    } catch (e) {
+      return false;   // a chart that refuses is named by the JSON below it
+    }
+  }
+
+  var plotlyRefusal = null;
+  function notePlotlyRefusal() {
+    if (plotlyRefusal !== null) return;
+    plotlyRefusal = 'asked';
+    fetch('/static/plotly.min.js')
+      .then(function (r) {
+        return r.json().catch(function () { return null; });
+      })
+      .then(function (j) {
+        plotlyRefusal = (j && j.error) ||
+          'plotly.js did not load: the route answered no sentence.';
+        showJobsNote(plotlyRefusal);
+      })
+      .catch(function () {
+        plotlyRefusal = 'plotly.js did not load.';
+        showJobsNote(plotlyRefusal);
+      });
+  }
+
+  function showJobsNote(text) {
+    var note = byId('jobsNote');
+    if (!text) { if (note) note.remove(); return; }
+    if (!note) {
+      note = el('div', { 'class': 'jobsNote', id: 'jobsNote' });
+      byId('jobs').appendChild(note);
+    }
+    note.textContent = text;
+  }
+
+  function buildJobCard(jobId) {
+    var job = {
+      id: jobId, tool: '', status: 'running', progress: null,
+      message: '', partial: null,
+    };
+    var head = el('div', { 'class': 'jobHead' });
+    job.toolNode = el('span', { 'class': 'jobTool' }, ['…']);
+    job.idNode = el('span', { 'class': 'jobId', title: jobId },
+                    [jobId.slice(0, 8)]);
+    job.statusNode = el('span', { 'class': 'jobStatus running' }, ['running']);
+    head.appendChild(job.toolNode);
+    head.appendChild(job.idNode);
+    head.appendChild(job.statusNode);
+    job.barFill = el('div', { 'class': 'jobBarFill' });
+    job.node = el('li', { 'class': 'job' },
+                  [head, el('div', { 'class': 'jobBar' }, [job.barFill]),
+                   job.msgNode = el('div', { 'class': 'jobMsg' })]);
+    var list = byId('jobsList');
+    if (list.querySelector('.empty')) list.textContent = '';
+    list.appendChild(job.node);
+    jobs[jobId] = job;
+    jobsOrder.push(jobId);
+    return job;
+  }
+
+  function renderJob(job) {
+    job.toolNode.textContent = job.tool || '…';
+    job.statusNode.textContent = job.status === 'completed' ? 'done'
+                               : job.status === 'error' ? 'error' : 'running';
+    job.statusNode.className = 'jobStatus ' + job.status;
+    if (job.progress !== null && job.progress !== undefined) {
+      job.barFill.style.width =
+        Math.max(0, Math.min(100, job.progress)) + '%';
+    }
+    job.msgNode.textContent = job.message || '';
+    job.msgNode.className = job.status === 'error' ? 'jobErr' : 'jobMsg';
+    // A finished job carries the Read button: the answer is in the
+    // registry, one `job_status` ask away -- the stream does not carry it.
+    if ((job.status === 'completed' || job.status === 'error') &&
+        !job.readNode) {
+      job.readNode = el('button', { 'class': 'jobAct', type: 'button' },
+                        ['Read']);
+      job.readNode.addEventListener('click', function () {
+        readJobResult(job);
+      });
+      job.node.appendChild(job.readNode);
+    }
+  }
+
+  function upsertJobFromEvent(data) {
+    if (!data || !data.job_id) return;
+    var job = jobs[data.job_id] || buildJobCard(data.job_id);
+    if (data.tool_name) job.tool = data.tool_name;
+    job.status = data.status || job.status;
+    if (data.progress !== null && data.progress !== undefined) {
+      job.progress = data.progress;
+    }
+    if (data.message) job.message = data.message;
+    if (data.partial_data) {
+      job.partial = data.partial_data;
+      livePartial(job, data.partial_data);
+    }
+    renderJob(job);
+    applyJobFilter();
+  }
+
+  function livePartial(job, partial) {
+    // The partial data of a running call, drawn as it comes: the host
+    // is built only once the payload carries arrays to draw, so a
+    // `partial_data` without any (a cache key, say) costs no empty box.
+    if (!plotTraces(partial)) return;
+    if (!window.Plotly) { notePlotlyRefusal(); return; }
+    if (!job.partialHost) {
+      job.partialHost = el('div', { 'class': 'jobPlot' });
+      job.node.insertBefore(job.partialHost, job.msgNode);
+    }
+    drawPlot(job.partialHost, partial);
+  }
+
+  function readJobResult(job) {
+    gesture('job_status', { job_id: job.id }).then(function (record) {
+      if (!record) return;   // the gesture named the refusal in the transcript
+      showJobResult(job, record);
+    });
+  }
+
+  function showJobResult(job, record) {
+    if (job.resultNode) { job.resultNode.remove(); job.resultNode = null; }
+    job.resultNode = el('div', { 'class': 'jobResult' });
+    if (record.status === 'error' && record.error) {
+      job.resultNode.appendChild(
+        el('div', { 'class': 'jobErr' }, [String(record.error)]));
+    }
+    var result = record.result;
+    var plotHost = el('div', { 'class': 'jobPlot' });
+    job.resultNode.appendChild(plotHost);
+    var drawn = false;
+    if (window.Plotly) {
+      drawn = drawPlot(plotHost, result);
+    } else {
+      notePlotlyRefusal();
+    }
+    if (!drawn) {
+      // No chart to draw: the answer as it stands, truncated where it
+      // would fill the card -- the whole of it is one `job_status` ask
+      // away for the agent, and this card is the page's reading of it.
+      plotHost.remove();
+      var text = JSON.stringify(
+        result !== undefined && result !== null ? result : record, null, 1);
+      if (text.length > 1200) text = text.slice(0, 1200) + ' …';
+      job.resultNode.appendChild(el('pre', {}, [text]));
+    }
+    job.node.appendChild(job.resultNode);
+  }
+
+  function applyJobFilter() {
+    var text = jobFilterText;
+    jobsOrder.forEach(function (jobId) {
+      var job = jobs[jobId];
+      var hit = !text || jobId.indexOf(text) >= 0 ||
+        (job.tool || '').toLowerCase().indexOf(text) >= 0;
+      job.node.style.display = hit ? '' : 'none';
+    });
+  }
+
+  function jobsInit() {
+    byId('jobFilter').addEventListener('input', function () {
+      jobFilterText = this.value.trim().toLowerCase();
+      applyJobFilter();
+    });
+    byId('jobsList').appendChild(el('li', { 'class': 'empty' },
+      ['No job yet. A call that outlives the wait a surface gives it stays '
+       + 'here as a job: its progress moves as it runs, and the answer the '
+       + 'registry keeps is one click away.']));
+    if (typeof EventSource === 'undefined') {
+      showJobsNote('This browser has no EventSource: the job stream '
+                   + 'cannot be read here.');
+      return;
+    }
+    var es;
+    try {
+      es = new EventSource('/api/events');
+    } catch (e) {
+      showJobsNote('The job stream did not open: ' + e);
+      return;
+    }
+    ['job_started', 'job_progress', 'job_completed', 'job_error']
+      .forEach(function (name) {
+        es.addEventListener(name, function (e) {
+          var data;
+          try { data = JSON.parse(e.data); } catch (err) { return; }
+          upsertJobFromEvent(data);
+        });
+      });
+    // The stream drops and the browser reconnects on its own: the note
+    // says so while it is down, and goes when the stream is back.
+    es.onopen = function () { showJobsNote(''); };
+    es.onerror = function () {
+      showJobsNote('The event stream is down; the page reconnects on its own.');
+    };
+  }
+
   function applyStoredTheme() {
     try {
       var stored = localStorage.getItem('viz_web_theme');
@@ -2259,6 +2586,10 @@ details.tool summary strong { color: var(--accent-strong); }
     // core answers. A reload does not cost the user the prompts they
     // filed, and the values they typed for one are remembered locally.
     promptsInit();
+    // The jobs of the session, streamed: the EventSource opens here, and
+    // the events of a job that ran while the page was away arrive with
+    // it -- the registry keeps them while no stream listens.
+    jobsInit();
   });
 })();
 </script>
