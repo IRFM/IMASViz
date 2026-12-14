@@ -23,6 +23,7 @@ request there with the reason named -- the dead end the repeat guard
 makes is escaped by name, not by burning the turn budget on it.
 """
 
+import inspect
 import json
 import re
 from collections.abc import Mapping, Sequence
@@ -44,6 +45,7 @@ from imasviz.VizAgent.tools import (
     unknownParameterRefusal,
     unknownParameters,
 )
+from imasviz.VizAgent.jobs import RUNNING
 
 # The shapes of a final answer that, after a successful tool, gives the work
 # the loop just did back to the user: it names no pending work, says it has
@@ -347,6 +349,39 @@ from imasviz.VizAgent.agent_guards import (
 # (`_workCallKey`), so a request that refuses two different calls twice
 # each is two calls' worth of patience, not one call's.
 REPEAT_REFUSAL_LIMIT = 3
+
+
+# The gestures kept as jobs when they outlive the wait a surface gives
+# them. A call of one of these takes the optional `progress` callback
+# (the gesture reports where it stands, 0..100), and the ask loop opens
+# a record for it in the session's job registry BEFORE the call -- so
+# when `GuiDispatcher.call` runs out of its wait the caller is not left
+# with the refusal the same timeout used to wear and a gesture still
+# running with its answer nowhere to land: it is handed
+# `{'status': 'started', 'job_id': ...}`, the gesture goes on on the GUI
+# thread, and its answer lands in the registry, where `job_status` reads
+# it back. The threshold is the dispatcher's own wait -- nothing new is
+# measured, and a call that answers under it is the plain synchronous
+# call it was before. One gesture today (`windowed_coupling`, the
+# chantier's first); adding one is adding its name here and giving it
+# the `progress` keyword -- test_234 pins that every name in this set
+# takes the keyword, so the set and the gestures cannot drift apart.
+_LONG_GESTURES = ('windowed_coupling',)
+
+
+def _takesProgress(method):
+    """Whether a gesture takes the optional `progress` callback.
+
+    `_LONG_GESTURES` declares which gestures report; the signature is
+    what decides how a call is built -- a name declared long and not
+    taking the keyword would answer a `TypeError` on every one of its
+    calls, so the injection asks the method, not the set.
+    """
+    try:
+        parameters = inspect.signature(method).parameters
+    except (TypeError, ValueError):
+        return False
+    return 'progress' in parameters
 
 
 # A numeric array a gesture reads back -- a curve, a coordinate, a profile
@@ -851,6 +886,10 @@ class AgentLoop(QObject):
                     self._emit('  → %s(%s)' % (
                         name, json.dumps(args)[:80]),
                         live=tools_mode == 'verbose')
+                    # The job of a long call, opened below once the repeat
+                    # guard has passed -- None for every other call, and the
+                    # refusal path below closes it only when one opened.
+                    job_id = None
                     try:
                         if gesture in _WORK_GESTURES:
                             # A work call this request already ran with the
@@ -875,9 +914,40 @@ class AgentLoop(QObject):
                                     % (name,
                                        (' It drew %s.' % held) if held
                                        else ''))
-                        result = self.dispatcher.call(
-                            lambda n=name, a=args: self._dispatch(
-                                n, a, user_prompt=user_prompt))
+                        # A long gesture is kept as a job BEFORE the
+                        # call: the record is opened for the gesture, not
+                        # the offered name (the gesture is what ran, and
+                        # `job_status` answers the record), and its id is
+                        # what the caller is handed when the wait on the
+                        # other side of the dispatcher runs out. Opened
+                        # after the repeat guard, so a repeat refused
+                        # before the dispatch opens no job.
+                        if gesture in _LONG_GESTURES:
+                            job_id = self.core.jobs.start(
+                                gesture, params=dict(args))
+                        try:
+                            result = self.dispatcher.call(
+                                lambda n=name, a=args, j=job_id:
+                                self._dispatch(
+                                    n, a, user_prompt=user_prompt,
+                                    job_id=j))
+                        except TimeoutError as e:
+                            if job_id is None:
+                                raise
+                            # The gesture outlived the wait: it is still
+                            # running on the GUI thread, and its answer
+                            # lands in the job -- not nowhere, and not as
+                            # the refusal the same timeout used to wear.
+                            # The caller is handed the id; `job_status`
+                            # reads the answer back when the job closes.
+                            result = {
+                                'status': 'started',
+                                'job_id': job_id,
+                                'tool_name': gesture,
+                                'message': '%s The answer lands in the '
+                                           'job: read it back with '
+                                           'job_status(job_id="%s").'
+                                           % (e, job_id)}
                         summary = _summarize(result)
                         self._emit(
                             '  ← %s: %s' % (name, summary),
@@ -921,12 +991,34 @@ class AgentLoop(QObject):
                         # grounds nothing.
                         if gesture in _WORK_GESTURES:
                             keys = _groundedFigureKeys(args, result)
-                            acted_on.update(keys)
+                            if not (isinstance(result, dict) and
+                                    result.get('status') == 'started'):
+                                # The call landed: the figure keys it
+                                # answers with are figures this request
+                                # did work on. A `started` answer grounds
+                                # nothing -- the draw has not happened
+                                # yet; the job carries it, and
+                                # `job_status` reads it back.
+                                acted_on.update(keys)
+                            # Recorded either way: the call ran -- or is
+                            # running -- and a second identical call is a
+                            # repeat, its answer on the way either way.
                             ran_work[_workCallKey(gesture, args)] = keys
                         elif gesture in _READ_GESTURES:
                             read_from.update(
                                 _groundedFigureKeys(args, result))
                     except Exception as e:
+                        # A job opened for this call never stays running on
+                        # a call that never landed: this refusal is what
+                        # closes it. A gesture that ran and refused closed
+                        # its own job on the way out (``_runAsJob``), and
+                        # the registry refuses a second close -- so the
+                        # status is asked, and only the job still open is
+                        # closed here.
+                        if job_id is not None:
+                            record = self.core.jobs.get(job_id)
+                            if record['status'] == RUNNING:
+                                self.core.jobs.fail(job_id, e)
                         # The one call line that never hides, in any shape:
                         # it is the refusal the gesture names, and the mode
                         # that cuts the noise is not the one that cuts the
@@ -1561,7 +1653,8 @@ class AgentLoop(QObject):
             'the entries that list answered and ask which one they mean.'
             % (offerHead(name), plugin, user_prompt, plugin, plugin))
 
-    def _dispatch(self, name, args, requested_by='model', user_prompt=''):
+    def _dispatch(self, name, args, requested_by='model', user_prompt='',
+                  job_id=None):
         """Run one tool by name on the calling thread (the GUI thread,
         when reached through ``GuiDispatcher``).
 
@@ -1591,6 +1684,14 @@ class AgentLoop(QObject):
         on the screen the user never reached for: a write to the journal the
         writers all read (``SHARED_JOURNAL_GESTURES``) and the window a
         plugin entry draws (``PLUGIN_WINDOW_GESTURES``).
+
+        And ``job_id`` -- the one the ask loop opened for a long gesture
+        (``_LONG_GESTURES``) before the call: the gesture runs as a job
+        (``_runAsJob`` below), its answer landing in the session's
+        registry where ``job_status`` reads it back, the wait on the
+        other side of the dispatcher having run out or not. Left out --
+        as on every call that is not one of those, and on the page's own
+        ``callGesture`` -- the gesture runs plain.
         """
         name, args = resolveCall(name, args or {})
         method = getattr(self.core, name, None)
@@ -1649,7 +1750,10 @@ class AgentLoop(QObject):
         # the one it takes.
         spelled = argumentsForMember(name, args)
         self.gestureIssued.emit(name, spelled)
-        result = method(**spelled)
+        if job_id is not None:
+            result = self._runAsJob(method, spelled, job_id)
+        else:
+            result = method(**spelled)
         if name == 'new_session':
             # A new session is a clean slate for the loop's own memory too,
             # not just for the core it closed. The core answered the reset
@@ -1664,6 +1768,44 @@ class AgentLoop(QObject):
             # core refused never clears the memory.
             self.history = []
         return result
+
+    def _runAsJob(self, method, spelled, job_id):
+        """Run a long gesture and keep its answer in the job.
+
+        The wait on the other side of the dispatcher may already have run
+        out -- that is why the call is a job -- and the answer still has
+        to land somewhere: the registry. The gesture runs exactly as a
+        plain call would, with a ``progress`` writer added when it takes
+        one (``_takesProgress``), and the registry closes on the way out:
+        ``complete`` with the answer, ``fail`` with what stopped it. A
+        gesture that answers under the wait reaches here too, and the job
+        it kept is closed the same way -- the record stands for every
+        call of the set, not only the ones that ran out of time.
+
+        The writer is plain Python and asks the registry, which is plain
+        Python too: the gesture runs on the GUI thread, the wait that ran
+        out sits on a worker thread, and a stream may drain the events
+        from a third -- the lock in the registry is the one thing the
+        three share.
+        """
+        jobs = self.core.jobs
+        if _takesProgress(method):
+            def say(percent, message, partial_data=None):
+                jobs.progress(job_id, progress=percent, message=message,
+                              partial_data=partial_data)
+            spelled = dict(spelled)
+            spelled['progress'] = say
+        try:
+            answer = method(**spelled)
+        except BaseException as error:
+            # The job never stays running: what stopped the gesture is
+            # what closes it, and the refusal still travels on -- the
+            # dispatcher carries it to whoever is still waiting, and the
+            # registry carries it to whoever reads the job back.
+            jobs.fail(job_id, error)
+            raise
+        jobs.complete(job_id, answer)
+        return answer
 
 
 def _summarize(result, limit=120):
