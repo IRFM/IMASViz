@@ -39,6 +39,15 @@ bites:
   samples on this clock -- goes into `skipped` with the reason named in
   numbers; the window logs it and draws what there is.
 
+The isolation options -- the high-pass that takes the slow equilibrium out
+(`highpass_filter_uniform`, which resamples onto a uniform grid first
+because the WEST `magnetics` clock is not uniform), the Hilbert envelope of
+the reference, and the poloidal mode decomposition m = 1..4
+(`project_poloidal_modes`) -- are all **off by default**: `analyze_coupling`
+answers the map as it was drawn before they existed, and the y axis of that
+map comes back as `y_axis` / `y_label` so a window can say what its columns
+are.
+
 Conventions:
     The correlation is the Pearson r of each probe column against the
     reference inside a window of `window_pts` consecutive samples, stepped
@@ -56,6 +65,7 @@ Conventions:
 
 import numpy as np
 from scipy.interpolate import interp1d
+from scipy.signal import butter, filtfilt, hilbert
 
 from imasviz.VizAnalysis.phases import segment_phases
 
@@ -71,6 +81,10 @@ PHASES = ('ramp_up', 'flat_top', 'ramp_down')
 # window shows; on a slow clock they are refused per phase by name (see the
 # module docstring) rather than silently widened.
 DEFAULT_DURATIONS = (0.02, 0.20, 0.01)
+
+# The poloidal mode numbers the decomposition fits, m = 1..4: the modes a
+# MHD break of a WEST-like shock carries.
+MODE_NUMBERS = (1, 2, 3, 4)
 
 
 def sliding_pearson(sig_x, sig_y, window_pts, step_pts=1):
@@ -233,9 +247,110 @@ def ml_descriptors(corr, t_centers):
             'max_rate_change': max_rate_change}
 
 
+def highpass_filter_uniform(t, signals, f_low, order=4):
+    """A phase-less high-pass filter, applied after a uniform resampling.
+
+    Needed on WEST, where the `magnetics` clock is not uniform (measured on
+    the reference case: median step 2.05 ms, mean 4.2 ms): a Butterworth
+    filter assumes uniform sampling, so the signal is resampled linearly
+    onto a grid of the median step, filtered with `butter` + `filtfilt`
+    (zero phase shift), and re-interpolated back onto the original clock.
+
+    Arguments:
+        t : the clock of the samples, (N,).
+        signals : the signal or signals, (N,) or (N, K).
+        f_low : the cutoff frequency in Hz; `None` or <= 0 answers the
+            signal unchanged.
+        order : the Butterworth filter order.
+
+    A cutoff at or above the Nyquist frequency of the median step is
+    refused by name -- a filter there cannot mean anything.
+    """
+    if f_low is None or f_low <= 0.0:
+        return signals
+    t = np.asarray(t, dtype=float)
+    signals = np.asarray(signals, dtype=float)
+    dt_med = float(np.median(np.diff(t)))
+    fs = 1.0 / dt_med
+    nyq = 0.5 * fs
+    if f_low >= nyq:
+        raise ValueError(
+            'high-pass cutoff %.1f Hz exceeds Nyquist frequency %.1f Hz '
+            '(median dt = %g s).' % (f_low, nyq, dt_med))
+
+    # The uniform grid the IIR filter is built for: the median step over
+    # the whole span, endpoints kept so the re-interpolation back onto the
+    # original clock does not extrapolate.
+    n_unif = int(round((t[-1] - t[0]) / dt_med)) + 1
+    t_unif = np.linspace(t[0], t[-1], n_unif)
+    is_1d = (signals.ndim == 1)
+    sig_2d = signals[:, np.newaxis] if is_1d else signals
+
+    sig_unif = interp1d(t, sig_2d, axis=0, kind='linear',
+                        fill_value='extrapolate')(t_unif)
+    b, a = butter(order, f_low / nyq, btype='highpass')
+    filtered_unif = filtfilt(b, a, sig_unif, axis=0)
+    filtered = interp1d(t_unif, filtered_unif, axis=0, kind='linear',
+                        fill_value='extrapolate')(t)
+    return filtered.ravel() if is_1d else filtered
+
+
+def project_poloidal_modes(probe_matrix, angles_rad, m_list=MODE_NUMBERS):
+    """Project an (N, K) probe matrix onto cos(m·theta) and sin(m·theta).
+
+    The poloidal mode decomposition: for every sample the K probes are
+    fitted, by a Moore-Penrose pseudo-inverse, against the design matrix
+    `[cos(1·theta), sin(1·theta), ..., cos(M·theta), sin(M·theta)]` built
+    from the probes' `poloidal_angle` (in radians), and the instantaneous
+    amplitude sqrt(c_cos² + c_sin²) of every mode m is answered.
+
+    Probes that are dead on this shock -- a NaN anywhere in their column or
+    a variance at or below 1e-12 -- are masked out of the fit; at least
+    `2 * len(m_list)` active probes are needed and the ask is refused by
+    name below that.
+
+    Arguments:
+        probe_matrix : the probe signals, (N, K).
+        angles_rad : the poloidal angle of every probe, (K,), in radians.
+        m_list : the mode numbers to fit.
+
+    Answers `(N, len(m_list))`, one column per mode of `m_list`, in order.
+    """
+    if angles_rad is None:
+        raise ValueError(
+            'poloidal mode decomposition requires poloidal_angle on the '
+            'selected probe family.')
+    probe_matrix = np.asarray(probe_matrix, dtype=float)
+    angles_rad = np.asarray(angles_rad, dtype=float)
+    valid = (~np.isnan(probe_matrix).any(axis=0)) & (
+        np.std(probe_matrix, axis=0) > 1e-12)
+    if valid.sum() < 2 * len(m_list):
+        raise ValueError(
+            'only %d active probes: at least %d are needed to fit modes %s.'
+            % (int(valid.sum()), 2 * len(m_list), m_list))
+
+    theta_v = angles_rad[valid]
+    basis = []
+    for m in m_list:
+        basis.append(np.cos(m * theta_v))
+        basis.append(np.sin(m * theta_v))
+    design = np.column_stack(basis)  # (K_valid, 2M)
+    pinv = np.linalg.pinv(design)  # (2M, K_valid)
+    coeffs = probe_matrix[:, valid] @ pinv.T
+
+    amplitudes = []
+    for idx in range(len(m_list)):
+        c_cos = coeffs[:, 2 * idx]
+        c_sin = coeffs[:, 2 * idx + 1]
+        amplitudes.append(np.sqrt(c_cos ** 2 + c_sin ** 2))
+    return np.column_stack(amplitudes)
+
+
 def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
                      markers=None, durations=DEFAULT_DURATIONS,
-                     ref_name='reference'):
+                     ref_name='reference',
+                     analysis_mode='raw', highpass_hz=0.0,
+                     use_envelope=False, angles=None):
     """The whole map: aligned clocks, three phase windows, one sliding Pearson each.
 
     Arguments:
@@ -248,15 +363,32 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
             `PHASES`, in order.
         ref_name : the name the reference is read under for the phase cut
             (`segment_phases` labels a current from its name).
+        analysis_mode : `'raw'` (the default -- the K probe signals as
+            columns of the map) or `'modes'` (the poloidal mode
+            decomposition of `project_poloidal_modes`, one column per m of
+            `MODE_NUMBERS`).
+        highpass_hz : a high-pass cutoff in Hz applied to the reference on
+            the probes' clock and to the probe signals before the
+            correlation, through `highpass_filter_uniform`; 0.0 (the
+            default) leaves both untouched.
+        use_envelope : correlate against the Hilbert envelope
+            (`abs(hilbert(...))`) of the reference instead of the reference
+            itself -- what a high-passed reference is usually read with.
+        angles : the poloidal angle of every probe, (K,), in radians -- the
+            y axis of the raw map when the family carries one, and what the
+            mode decomposition fits when `analysis_mode='modes'`.
 
-    A phase whose window does not fit in its bounds, or whose window is under
-    `MIN_WINDOW` samples on this clock, is not drawn: it goes into `skipped`
-    with the reason named in numbers. The answer is:
+    The defaults are the map as it was before the isolation options: the
+    answer is:
 
         {'markers': {...}, 'dt': float, 'n_probes': int,
-         'phases': {name: {'t': centers, 'corr': (M, K), 'window_pts': int,
+         'y_axis': angles or None, 'y_label': str,
+         'phases': {name: {'t': centers, 'corr': (M, K'), 'window_pts': int,
                            'duration_s': float, 'descriptors': {...}}},
          'skipped': [(name, reason), ...]}
+
+    with K' the number of columns the map draws -- K in `'raw'` mode,
+    `len(MODE_NUMBERS)` in `'modes'` mode.
     """
     t_ref = np.asarray(t_ref, dtype=float).ravel()
     v_ref = np.asarray(v_ref, dtype=float).ravel()
@@ -303,6 +435,32 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
     v_ref_on_probes = interp1d(t_ref, v_ref, bounds_error=False,
                                fill_value=(v_ref[0], v_ref[-1]))(t_probes)
 
+    # The isolation options, all off by default -- the map below is the one
+    # the study drew until a hand asks for something else.
+    # 1. The optional high-pass that takes the slow equilibrium out.
+    if highpass_hz and highpass_hz > 0.0:
+        v_ref_on_probes = highpass_filter_uniform(
+            t_probes, v_ref_on_probes, highpass_hz)
+        target_matrix = highpass_filter_uniform(
+            t_probes, probe_matrix, highpass_hz)
+    else:
+        target_matrix = probe_matrix
+
+    # 2. The analytic envelope of the reference (what a high-passed
+    #    reference is read with: the correlation follows the burst, not the
+    #    carrier).
+    if use_envelope:
+        v_ref_on_probes = np.abs(hilbert(v_ref_on_probes))
+
+    # 3. The poloidal mode decomposition m = 1..4, when it is asked for.
+    y_axis = angles
+    y_label = 'Poloidal angle (rad)' if angles is not None else 'Probe index'
+    if analysis_mode == 'modes':
+        target_matrix = project_poloidal_modes(
+            target_matrix, angles, m_list=MODE_NUMBERS)
+        y_axis = np.asarray(MODE_NUMBERS, dtype=float)
+        y_label = 'Poloidal mode m'
+
     bounds = ((values[0], values[1]), (values[1], values[2]),
               (values[2], values[3]))
     phases = {}
@@ -326,7 +484,7 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
                 % (name, held, duration, window_pts)))
             continue
         corr, window_positions = sliding_pearson(v_ref_on_probes[mask],
-                                                 probe_matrix[mask],
+                                                 target_matrix[mask],
                                                  window_pts)
         # `sliding_pearson` answers the middle **sample** of every window;
         # the study mapped them through the segment's own clock
@@ -338,5 +496,6 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
                         'window_pts': window_pts, 'duration_s': duration,
                         'descriptors': ml_descriptors(corr, centers)}
     return {'markers': {name: float(v) for name, v in zip(names, values)},
-            'dt': dt, 'n_probes': int(probe_matrix.shape[1]),
+            'dt': dt, 'n_probes': int(target_matrix.shape[1]),
+            'y_axis': y_axis, 'y_label': y_label,
             'phases': phases, 'skipped': skipped}

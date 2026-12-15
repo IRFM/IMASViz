@@ -45,6 +45,13 @@ What the window answers, and what it deliberately does not:
 * **a refusal is a sentence in the log of the case**, never a dialog: the
   catalog logs what `run` raises, and a redraw that cannot read the case says
   so on the same log.
+* **the isolation options are asked for, and off by default.** The mode combo
+  (Raw probes / Poloidal modes m=1..4), the high-pass spin box and the Hilbert
+  envelope check box open on the study's defaults -- raw, 0.0 Hz, unchecked --
+  so the window draws the map it always drew; selecting the poloidal modes
+  pre-fills the high-pass at 50.0 Hz and checks the envelope, going back to
+  the raw probes resets both. The y axis says what the columns are, off the
+  analysis's `y_label`.
 
 Measured on the reference case (WEST 54924 run 0, DD 3.35.0): `magnetics`
 occurrence 0 holds `bpol_probe` 130 elements of 17 344 samples (all finite),
@@ -74,7 +81,7 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT \
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QGridLayout,
                                QGroupBox, QComboBox, QDoubleSpinBox,
-                               QPushButton, QLabel)
+                               QPushButton, QLabel, QCheckBox)
 
 from imasviz.VizPlugins.VizPlugin import (IDS, QVizPluginAction,
                                           QVizPluginScope, QVizPluginWindow,
@@ -320,6 +327,33 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         self.drawButton.clicked.connect(self.redraw)
         grid.addWidget(self.autoButton, 3, 0)
         grid.addWidget(self.drawButton, 3, 1)
+
+        # The isolation options: the mode the map's columns are (the raw
+        # probes, or the poloidal modes m = 1..4), the high-pass cutoff and
+        # the Hilbert envelope. All three open on the study's defaults --
+        # raw, 0.0 Hz, unchecked -- so the window draws the map it always
+        # drew until a hand asks for something else.
+        self.modeCombo = QComboBox(controls)
+        self.modeCombo.addItem('Raw probes', 'raw')
+        self.modeCombo.addItem('Poloidal modes (m=1..4)', 'modes')
+
+        self.hpSpin = QDoubleSpinBox(controls)
+        self.hpSpin.setDecimals(1)
+        self.hpSpin.setRange(0.0, 5000.0)
+        self.hpSpin.setSingleStep(10.0)
+        self.hpSpin.setValue(0.0)
+        self.hpSpin.setSuffix(' Hz')
+
+        self.envCheck = QCheckBox('Hilbert envelope', controls)
+        self.envCheck.setChecked(False)
+
+        self.modeCombo.currentIndexChanged.connect(self._onModeChanged)
+
+        grid.addWidget(QLabel('Mode', controls), 3, 2)
+        grid.addWidget(self.modeCombo, 3, 3)
+        grid.addWidget(QLabel('High-pass', controls), 3, 4)
+        grid.addWidget(self.hpSpin, 3, 5)
+        grid.addWidget(self.envCheck, 3, 6, 1, 2)
         outer.addWidget(controls)
 
         # constrained_layout, not `tight_layout` at draw time: the colorbar
@@ -456,21 +490,42 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
 
     # -- the map ------------------------------------------------------------------
 
+    def _onModeChanged(self):
+        """The mode combo pre-fills the options the mode decomposition reads with.
+
+        Selecting the poloidal modes puts the high-pass at 50.0 Hz (when it
+        stood at 0.0) and checks the Hilbert envelope -- the reading a
+        high-passed reference is correlated with; going back to the raw
+        probes resets both, so the window returns to the map it opened with.
+        """
+        if self.modeCombo.currentData() == 'modes':
+            if self.hpSpin.value() == 0.0:
+                self.hpSpin.setValue(50.0)
+            self.envCheck.setChecked(True)
+        else:
+            self.hpSpin.setValue(0.0)
+            self.envCheck.setChecked(False)
+
     def redraw(self):
         """Read the case, analyse it, draw it. A refusal is a sentence, not a dialog."""
         log = logging.getLogger(self.uri)
         try:
             t_probes, matrix, angles = self.readMatrix()
             t_ref, v_ref = self.readReference()
-            result = analyze_coupling(t_ref, v_ref, t_probes, matrix,
-                                      markers=self.markersFromBoxes(),
-                                      durations=self.durationsFromBoxes())
+            result = analyze_coupling(
+                t_ref, v_ref, t_probes, matrix,
+                markers=self.markersFromBoxes(),
+                durations=self.durationsFromBoxes(),
+                analysis_mode=self.modeCombo.currentData(),
+                highpass_hz=float(self.hpSpin.value()),
+                use_envelope=self.envCheck.isChecked(),
+                angles=angles)
         except ValueError as error:
             log.error('Pearson coupling: %s' % error)
             return None
         self.lastResult = result
-        self.lastAngles = angles
-        self.drawResult(result, angles)
+        self.lastAngles = result['y_axis']
+        self.drawResult(result, result['y_axis'])
         self.sayDescriptors(result)
         for _name, reason in result['skipped']:
             log.warning('Pearson coupling: %s' % reason)
@@ -501,11 +556,13 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                                    shading='auto')
             axis.set_title('%s (%g s window)' % (name, phase['duration_s']))
             axis.set_xlabel('Time [s]')
-            # The dictionary spells `poloidal_angle` in radians -- measured on
-            # the reference case, `bpol_probe` spans 0.023 to 6.283 rad, i.e.
-            # 2 pi -- so the axis says rad, not deg.
-            axis.set_ylabel('Poloidal angle (rad)' if angles is not None
-                            else 'Probe index')
+            # What the columns are is the analysis's answer, not the window's:
+            # the poloidal angle in radians when the family carries one (the
+            # dictionary spells `poloidal_angle` in radians -- measured on the
+            # reference case, `bpol_probe` spans 0.023 to 6.283 rad, i.e.
+            # 2 pi), the element index when it does not, and the mode number
+            # m when the decomposition was asked for.
+            axis.set_ylabel(result.get('y_label', 'Probe index'))
         if mesh is not None:
             self.fig.colorbar(mesh, ax=list(axes), label='Pearson r')
         self.fig.suptitle('Pearson coupling — %s occurrence %d, %d probes'

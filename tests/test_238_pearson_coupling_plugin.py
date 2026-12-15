@@ -31,6 +31,13 @@ phase and drawn as one heatmap per phase. What this file pins, layer by layer:
   goes into `skipped` with the reason named in numbers, and the map says so
   over an empty canvas; a case with no probe family is refused by the
   catalog in the plugin's own words.
+* **the isolation options are off by default, and pinned.** The high-pass
+  resamples onto a uniform grid first (the WEST clock is not uniform) and
+  refuses a cutoff past Nyquist by name; the poloidal mode decomposition
+  pulls one pure mode out of a matrix exactly and masks dead probes;
+  `analyze_coupling` called with its defaults answers the map it answered
+  before the options existed; and the window's mode combo pre-fills the
+  mode reading (50.0 Hz, envelope) and resets it going back.
 * **the window is a figure like the others.** Registered under its own
   `FigureTypes` prefix (`PearsonView:`), in `MENU_ORDER`, parented on the
   shot view and not embedded in the MDI area, stamped for the sessions, put
@@ -76,8 +83,9 @@ from imasviz.VizUtils import FigureTypes, QVizPreferences
 from imasviz.VizPlugins.viz_pearson import VizPearsonCoupling \
     as pearson_module
 from imasviz.VizPlugins.viz_pearson.pearson_analysis import (
-    DEFAULT_DURATIONS, MIN_WINDOW, PHASES, analyze_coupling, ml_descriptors,
-    phase_markers, sliding_pearson)
+    DEFAULT_DURATIONS, MIN_WINDOW, MODE_NUMBERS, PHASES, analyze_coupling,
+    highpass_filter_uniform, ml_descriptors, phase_markers,
+    project_poloidal_modes, sliding_pearson)
 from imasviz.VizPlugins.viz_pearson.VizPearsonCoupling import (
     VizPearsonCoupling, _subpathAfter, defaultReferenceIndex)
 
@@ -309,6 +317,174 @@ def test_analyze_coupling_refuses_what_it_cannot_read():
     with pytest.raises(ValueError, match='no span'):
         flat_t = np.zeros(t.size)
         analyze_coupling(flat_t, v_ref, flat_t, probes, markers=markers)
+
+
+# --------------------------------------------------------------------------
+# The isolation options: high-pass, Hilbert envelope, poloidal modes
+# --------------------------------------------------------------------------
+
+def test_highpass_passes_through_and_refuses_beyond_nyquist():
+    dt = 0.002  # fs 500 Hz -> Nyquist 250 Hz
+    t = np.arange(0.0, 10.0, dt)
+    sig = np.sin(2 * np.pi * 5.0 * t)
+    # A cutoff of 0.0 (the window's default) or None answers the signal as
+    # it came -- the map is untouched until a hand asks for a filter.
+    assert np.array_equal(highpass_filter_uniform(t, sig, 0.0), sig)
+    assert np.array_equal(highpass_filter_uniform(t, sig, None), sig)
+    with pytest.raises(ValueError, match='exceeds Nyquist'):
+        highpass_filter_uniform(t, sig, 300.0)
+
+
+def test_highpass_keeps_the_fast_and_takes_the_drift_out():
+    dt = 0.001  # fs 1000 Hz: the resampling grid is the clock itself here
+    t = np.arange(0.0, 10.0, dt)
+    fast = np.sin(2 * np.pi * 120.0 * t)
+    drift = np.linspace(0.0, 1.0, t.size)
+    out = highpass_filter_uniform(t, fast + drift, 50.0)
+    core = slice(2000, -2000)  # past the filter's transients
+    # The 120 Hz component survives the 50 Hz cutoff; the slow drift is gone.
+    assert np.max(np.abs(out[core] - fast[core])) < 0.15
+    alone = highpass_filter_uniform(t, drift, 50.0)
+    assert np.max(np.abs(alone[core])) < 0.02
+
+
+def test_highpass_reads_a_clock_that_is_not_uniform():
+    # The WEST magnetics clock, in miniature: gaps of two sizes around a
+    # median step (measured on the reference case: median 2.05 ms, mean
+    # 4.2 ms). The filter resamples onto the median-step grid and comes
+    # back, so the answer keeps the original clock's length.
+    rng = np.random.default_rng(19)
+    n = 4000
+    steps = np.where(rng.random(n - 1) < 0.5, 0.001, 0.004)
+    t = np.concatenate([[0.0], np.cumsum(steps)])
+    fast = np.sin(2 * np.pi * 60.0 * t)
+    drift = np.linspace(0.0, 1.0, n)
+    out = highpass_filter_uniform(t, fast + drift, 50.0)
+    assert out.shape == (n,)
+    core = slice(500, -500)
+    assert np.max(np.abs(out[core] - fast[core])) < 0.3
+
+
+def test_highpass_keeps_the_matrix_shape():
+    dt = 0.001
+    t = np.arange(0.0, 5.0, dt)
+    rng = np.random.default_rng(2)
+    matrix = rng.standard_normal((t.size, 3))
+    out = highpass_filter_uniform(t, matrix, 50.0)
+    assert out.shape == matrix.shape
+    one = highpass_filter_uniform(t, matrix[:, 0], 50.0)
+    assert one.ndim == 1
+    assert one.size == t.size
+
+
+def test_poloidal_modes_pull_one_mode_out_of_the_matrix():
+    n, k = 400, 8
+    dt = 0.001
+    theta = np.linspace(0.05, 2 * np.pi - 0.05, k)
+    t = np.arange(n) * dt
+    envelope = 0.5 + 0.5 * np.sin(2 * np.pi * 0.7 * t)
+    # A pure m = 2 mode with a breathing amplitude: every sample's spatial
+    # profile is one column of the design matrix, so the fit is exact.
+    signal = envelope[:, np.newaxis] * np.sin(2 * theta)[np.newaxis, :]
+    amps = project_poloidal_modes(signal, theta)
+    assert amps.shape == (n, len(MODE_NUMBERS))
+    assert amps[:, MODE_NUMBERS.index(2)] == pytest.approx(envelope,
+                                                           abs=1e-8)
+    for m in MODE_NUMBERS:
+        if m != 2:
+            assert np.max(amps[:, MODE_NUMBERS.index(m)]) < 1e-6
+
+
+def test_poloidal_modes_mask_dead_probes():
+    theta = np.linspace(0.1, 6.0, 10)
+    n = 100
+    t = np.arange(n) * 0.01
+    envelope = 0.5 + 0.5 * np.sin(2 * np.pi * 0.3 * t)
+    # A pure m = 1 mode over ten probes, two of them dead: a NaN column and
+    # a flat one. The fit runs on the eight that are alive.
+    signal = envelope[:, np.newaxis] * np.sin(theta)[np.newaxis, :]
+    signal[:, 3] = np.nan
+    signal[:, 7] = 0.0
+    amps = project_poloidal_modes(signal, theta)
+    assert amps.shape == (n, len(MODE_NUMBERS))
+    assert amps[:, MODE_NUMBERS.index(1)] == pytest.approx(envelope,
+                                                           abs=1e-6)
+    for m in MODE_NUMBERS:
+        if m != 1:
+            assert np.max(amps[:, MODE_NUMBERS.index(m)]) < 1e-6
+
+
+def test_poloidal_modes_refuse_what_they_cannot_fit():
+    theta = np.linspace(0.1, 6.0, 10)
+    with pytest.raises(ValueError, match='requires poloidal_angle'):
+        project_poloidal_modes(np.zeros((50, 10)), None)
+    # Six active probes out of ten: fewer than the two per mode the fit
+    # needs for m = 1..4.
+    t = np.arange(50) * 0.01
+    envelope = 0.5 + 0.5 * np.sin(2 * np.pi * 0.3 * t)
+    signal = np.zeros((50, 10))
+    signal[:, :6] = envelope[:, np.newaxis] * np.sin(theta[:6])
+    with pytest.raises(ValueError, match='only 6 active probes'):
+        project_poloidal_modes(signal, theta)
+
+
+def test_analyze_coupling_defaults_are_the_map_before_the_options():
+    dt = 0.002
+    t, v_ref = _current_like(dt, span=10.0)
+    probes = np.random.default_rng(13).standard_normal((t.size, 4))
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    default = analyze_coupling(t, v_ref, t, probes, markers=markers)
+    explicit = analyze_coupling(t, v_ref, t, probes, markers=markers,
+                                analysis_mode='raw', highpass_hz=0.0,
+                                use_envelope=False, angles=None)
+    assert default['n_probes'] == explicit['n_probes'] == 4
+    assert default['y_axis'] is None and explicit['y_axis'] is None
+    assert default['y_label'] == explicit['y_label'] == 'Probe index'
+    for name in PHASES:
+        assert default['phases'][name]['corr'] == pytest.approx(
+            explicit['phases'][name]['corr'])
+
+
+def test_analyze_coupling_modes_answers_one_column_per_mode():
+    dt = 0.001
+    t, v_ref = _current_like(dt, span=10.0)
+    theta = np.linspace(0.05, 2 * np.pi - 0.05, 8)
+    probes = np.random.default_rng(11).standard_normal((t.size, 8))
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    result = analyze_coupling(t, v_ref, t, probes, markers=markers,
+                              analysis_mode='modes', angles=theta)
+    assert result['n_probes'] == len(MODE_NUMBERS)
+    assert result['y_label'] == 'Poloidal mode m'
+    assert result['y_axis'].tolist() == [float(m) for m in MODE_NUMBERS]
+    assert set(result['phases']) == set(PHASES)
+    for name in PHASES:
+        phase = result['phases'][name]
+        assert phase['corr'].shape[1] == len(MODE_NUMBERS)
+        assert phase['corr'].shape[0] == phase['t'].size
+    # The decomposition needs the angles: asked for the modes without
+    # them, the refusal names what is missing.
+    with pytest.raises(ValueError, match='requires poloidal_angle'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         analysis_mode='modes', angles=None)
+
+
+def test_analyze_coupling_highpass_and_envelope_run_together():
+    dt = 0.001  # Nyquist 500 Hz: a 50 Hz cutoff is inside the band
+    t, v_ref = _current_like(dt, span=10.0)
+    probes = np.random.default_rng(17).standard_normal((t.size, 3))
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    result = analyze_coupling(t, v_ref, t, probes, markers=markers,
+                              highpass_hz=50.0, use_envelope=True)
+    assert set(result['phases']) == set(PHASES)
+    for name in PHASES:
+        assert result['phases'][name]['corr'].shape[1] == 3
+    # A cutoff above the band is refused, envelope or not.
+    with pytest.raises(ValueError, match='exceeds Nyquist'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         highpass_hz=600.0, use_envelope=True)
 
 
 # --------------------------------------------------------------------------
@@ -593,6 +769,60 @@ def test_the_auto_phases_button_reads_the_markers_back(session):
     for name, value in MARKERS.items():
         assert frame.markerBoxes[name].value() == pytest.approx(value,
                                                                 abs=0.01)
+
+
+def modesIndex(frame):
+    return [frame.modeCombo.itemData(i)
+            for i in range(frame.modeCombo.count())].index('modes')
+
+
+def test_the_mode_controls_prefill_the_mode_reading(session):
+    frame = session.frame
+    # The window opens on the study's defaults: the raw map, no filter.
+    assert frame.modeCombo.currentData() == 'raw'
+    assert frame.hpSpin.value() == 0.0
+    assert not frame.envCheck.isChecked()
+    # Selecting the poloidal modes pre-fills the high-pass at 50.0 Hz and
+    # checks the envelope -- the reading a high-passed reference is read
+    # with.
+    frame.modeCombo.setCurrentIndex(modesIndex(frame))
+    assert frame.hpSpin.value() == 50.0
+    assert frame.envCheck.isChecked()
+    # Back to the raw probes, both reset: the window returns to the map it
+    # opened with.
+    frame.modeCombo.setCurrentIndex(0)
+    assert frame.hpSpin.value() == 0.0
+    assert not frame.envCheck.isChecked()
+
+
+def test_the_modes_map_draws_one_column_per_mode(session):
+    frame = session.frame
+    try:
+        frame.modeCombo.setCurrentIndex(modesIndex(frame))
+        result = frame.redraw()
+        assert result is not None, \
+            'the modes map was refused: see the log of the case'
+        assert result['n_probes'] == len(MODE_NUMBERS)
+        assert result['y_label'] == 'Poloidal mode m'
+        assert result['y_axis'].tolist() == [float(m) for m in MODE_NUMBERS]
+        assert result['skipped'] == []
+        for name in PHASES:
+            phase = result['phases'][name]
+            assert phase['corr'].shape[1] == len(MODE_NUMBERS)
+            assert phase['corr'].shape[0] == phase['t'].size
+        # Three pictures plus the colorbar, and the y axis says what the
+        # columns are now.
+        assert len(frame.fig.axes) == 4
+        assert frame.fig.axes[0].get_ylabel() == 'Poloidal mode m'
+        assert frame.lastAngles.tolist() == [float(m) for m in MODE_NUMBERS]
+    finally:
+        # The window comes back as it opened: the raw map of this case, so
+        # the tests below read the state the entry drew.
+        frame.modeCombo.setCurrentIndex(0)
+        result = frame.redraw()
+        assert result is not None
+        assert result['n_probes'] == N_PROBES
+        assert result['y_label'] == 'Poloidal angle (rad)'
 
 
 def test_a_duration_below_the_floor_is_named_not_drawn(session, caplog):
