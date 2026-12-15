@@ -1,0 +1,640 @@
+# Copyright holders : Commissariat à l'Energie Atomique et aux Energies
+# Alternatives (CEA), France; and Laboratory for Engineering Design - LECAD,
+# University of Ljubljana, Slovenia
+# CEA and LECAD authorize the use of the METIS software under the CeCILL-C
+# open source license https://cecill.info/licences/Licence_CeCILL-C_V1-en.html
+# The terms and conditions of the CeCILL-C license are deemed to be accepted
+# upon downloading the software and/or exercising any of the rights granted
+# under this.
+#
+# ****************************************************
+#     Authors L. Fleury, X. Li, D. Penko
+# ****************************************************
+
+"""The Pearson coupling plugin: one line on the `magnetics` root, one matplotlib map.
+
+The study this plugin adapts (`pearson.md`) read a 130-probe poloidal matrix
+and a passive-coil current out of a script and drew its heatmaps with bare
+matplotlib. Here the whole solution is the plugin: the analysis is
+`pearson_analysis.py` beside it (pure numpy/scipy, no Qt), and the window is
+the matplotlib pattern the Equilibrium chart already wears -- a
+`QMainWindow` holding a `FigureCanvasQTAgg` and its navigation toolbar,
+registered in `figureframes` under its own `FigureTypes` prefix so the
+*Windows* menu, its *Delete* sub-menu, the sessions and the screenshots reach
+it like any other window.
+
+What the window answers, and what it deliberately does not:
+
+* **the probes and the reference are chosen, not hardcoded.** The study's
+  paths were literals. The combos walk the view's own tree -- one entry per
+  array of structures and quantity the `magnetics` occurrence holds
+  (`bpol_probe / field/data — 130 elements` on the reference case), and one
+  entry per quantity for the reference (`magnetics.method[i].ip.data` by
+  default: the plasma current is what `VizAnalysis.phases` labels a flat-top
+  on). A case with no `i_passive` -- which is every case this node holds --
+  reads its reference from whatever it does hold.
+* **the phases are read, and a hand moves them.** The four markers are
+  detected from the reference signal when the window opens (`phase_markers`,
+  over `VizAnalysis.phases.segment_phases`) and the four spin boxes stay
+  editable; *Auto phases* reads them again.
+* **the window opens with the map already drawn.** The entry asks nothing --
+  no dialog, no occurrence question -- so a session replay rebuilds it with
+  its defaults, the way the Equilibrium chart does. The choices a hand made
+  in the combos are not part of the stamp and are not put back; the window
+  comes back as its entry draws it.
+* **a refusal is a sentence in the log of the case**, never a dialog: the
+  catalog logs what `run` raises, and a redraw that cannot read the case says
+  so on the same log.
+
+Measured on the reference case (WEST 54924 run 0, DD 3.35.0): `magnetics`
+occurrence 0 holds `bpol_probe` 130 elements of 17 344 samples (all finite),
+`poloidal_angle` per element, and a clock of 1.84 to 74.69 s with
+`homogeneous_time = 1` whose **median** step is 2.05 ms (its mean is 4.2 ms
+-- the clock is not uniform, and `analyze_coupling` reads the median). The
+study's default window durations (0.02 / 0.20 / 0.01 s) answer 10 / 98 / 5
+samples on that clock: all three phases are cut, the ramp-down window
+standing right on the `MIN_WINDOW` floor, and a duration a hand shortens
+below it is named as skipped rather than drawn empty.
+
+The probe combo opens on the array with the most elements -- `bpol_probe`
+(130) on this case, not the `flux_loop` (17) the tree holds first: the map
+is a study of a probe matrix, and the widest array is the one it means.
+"""
+
+import logging
+import weakref
+
+import numpy as np
+
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigCanvas
+from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT \
+    as NavigationToolbar
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QGridLayout,
+                               QGroupBox, QComboBox, QDoubleSpinBox,
+                               QPushButton, QLabel)
+
+from imasviz.VizPlugins.VizPlugin import (IDS, QVizPluginAction,
+                                          QVizPluginScope, QVizPluginWindow,
+                                          VizPlugin)
+from imasviz.VizUtils import FigureTypes
+from imasviz.Viz_API import (QVizClosableWindow, caseTooltip,
+                             titleWithCases)
+from imasviz.VizDataAccess.QVizAxesSpec import (QVizAxis, QVizAxesSpec,
+                                                leafDataDimension)
+from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+    import QVizLoadOccurrence
+from imasviz.VizGUI.VizTreeView.QVizTreeNode import resolveIDSPath
+
+from imasviz.VizPlugins.viz_pearson.pearson_analysis import (
+    DEFAULT_DURATIONS, PHASES, analyze_coupling, phase_markers)
+
+
+# The marker the dictionary puts on an error field, spelled as everywhere
+# else in the application (QVizProfileOffer holds the same one): an error
+# field is a bar on the curve it belongs to, not a quantity of a map.
+ERROR_FIELD = '_error_'
+
+
+class ProbeFamily:
+    """One array of structures of the IDS, and one quantity its elements hold.
+
+    `nodes` are the view's own tree nodes, one per element of a **static**
+    array, in element order -- the tree keeps one node per element, which is
+    what makes the element count a count of nodes and never a second walk of
+    the dictionary.
+    """
+
+    def __init__(self, name, subpath, members):
+        self.name = name
+        self.subpath = subpath
+        self.members = members  # [(element index, node)], in element order
+
+    @property
+    def count(self):
+        return len(self.members)
+
+    def label(self):
+        return '%s / %s — %d elements' % (self.name, self.subpath, self.count)
+
+    def __repr__(self):
+        return '<ProbeFamily %s>' % self.label()
+
+
+def _subpathAfter(path, familyName):
+    """The quantity path held by one element of `familyName`, or None.
+
+    `magnetics.bpol_probe[i].field.data` answers `field.data`: everything the
+    leaf holds under the array of structures it stands in.
+    """
+    segments = path.split('.')
+    for position, segment in enumerate(segments):
+        if '[' in segment and segment.split('[')[0] == familyName:
+            rest = segments[position + 1:]
+            return '.'.join(rest) if rest else None
+    return None
+
+
+def probeFamilies(view, idsName, occurrence):
+    """The probe families one IDS occurrence offers: arrays with more than one element.
+
+    Walked off the view's own nodes -- the tree is the truth of what is
+    loaded and of what the user set on a node -- and read through
+    `QVizAxesSpec`, the same axes reader the plots ask. Three filters, each
+    measured on the reference case to be one the map needs:
+
+    * only arrays of exactly one nesting level with more than one element:
+      a matrix of probes is (N, K) with K > 1, and a rank-3 quantity is a
+      picture, not a column of a map;
+    * only leaves the dictionary spells one-dimensional: the map reads one
+      **time series** per element, and `bpol_probe` holds coordinates
+      (`position.r`, `poloidal_angle`, `area`, ...) as 0D leaves whose
+      element is a number, not a curve -- measured, offering them handed the
+      window a "matrix" of 130 scalars and a refusal at the first read;
+    * no error field: `ERROR_FIELD` is the marker the application filters on
+      everywhere it walks a tree for quantities.
+    """
+    byKey = {}
+    order = []
+    for node in view.signalsList:
+        if node.getIDSName() != idsName:
+            continue
+        if node.getOccurrence() != occurrence:
+            continue
+        path = node.getParametrizedDataPath()
+        if path is None or ERROR_FIELD in path:
+            continue
+        if leafDataDimension(node.getDataType()) != 1:
+            continue
+        axes = [axis for axis in QVizAxesSpec.fromTreeNode(node).axes
+                if axis.origin == QVizAxis.AOS]
+        if len(axes) != 1 or axes[0].index is None:
+            continue
+        subpath = _subpathAfter(path, axes[0].name)
+        if subpath is None:
+            continue
+        key = (axes[0].name, subpath)
+        if key not in byKey:
+            byKey[key] = []
+            order.append(key)
+        byKey[key].append((int(axes[0].index), node))
+    families = []
+    for key in order:
+        members = sorted(byKey[key], key=lambda pair: pair[0])
+        if len(members) < 2:
+            continue
+        families.append(ProbeFamily(key[0], key[1], members))
+    return families
+
+
+def referenceQuantities(view, idsName, occurrence):
+    """The reference candidates: one entry per quantity path of one occurrence.
+
+    A reference is a single signal on the IDS's clock, so the entries are the
+    one-dimensional, non-error quantity paths the tree holds -- not one per
+    element -- and each stands on the first node the tree holds for it. A
+    0D leaf (a coordinate, an angle) is not a signal: it holds one number,
+    and the map would refuse it at the first read for a reason the combo
+    could have kept out of the list.
+    """
+    byPath = {}
+    order = []
+    for node in view.signalsList:
+        if node.getIDSName() != idsName:
+            continue
+        if node.getOccurrence() != occurrence:
+            continue
+        path = node.getParametrizedDataPath()
+        if path is None or path in byPath:
+            continue
+        if ERROR_FIELD in path:
+            continue
+        if leafDataDimension(node.getDataType()) != 1:
+            continue
+        byPath[path] = node
+        order.append(path)
+    return [(path, byPath[path]) for path in order]
+
+
+def defaultReferenceIndex(references):
+    """Where the reference combo opens: the plasma current when the case holds one.
+
+    `VizAnalysis.phases` labels a flat-top on a signal whose name says it is
+    the current, and `method[i].ip.data` is the leaf this stack spells it by
+    -- so a window that opens on the current detects its phases, and a case
+    with no `ip` opens on the first quantity the tree holds.
+    """
+    for index, (path, _node) in enumerate(references):
+        if path.endswith('.ip.data'):
+            return index
+    return 0
+
+
+class PearsonWindow(QVizClosableWindow, QMainWindow):
+    """The controls and the matplotlib map of one case's Pearson coupling.
+
+    A window the plugin shows itself: it is not an MDI subwindow, so nothing
+    routes its close box -- mixing in :class:`QVizClosableWindow` and
+    answering `windowApi()` with the api it is registered in is what makes
+    that box hide the window and keep its key, like every other window's.
+    """
+
+    def __init__(self, vizAPI, view, idsName, occurrence, families,
+                 references, title):
+        super(PearsonWindow, self).__init__(view)
+        # Held weakly, per the rule a plain helper owned by a Qt widget lives
+        # by: this window is the Qt owner of nothing that may keep the api's
+        # lifetime back.
+        self._api = weakref.ref(vizAPI)
+        self.view = view
+        self.idsName = idsName
+        self.occurrence = occurrence
+        self.uri = view.dataSource.uri
+        self.families = families
+        self.references = references
+        # The last analysis this window drew, and what the tests and a hand
+        # read back off it.
+        self.lastResult = None
+        self.lastAngles = None
+
+        self.setWindowTitle(titleWithCases(title, [self.uri],
+                                           fromIds=idsName))
+        self.setToolTip(caseTooltip([self.uri]))
+        self.resize(1180, 560)
+
+        self.mainWidget = QWidget(self)
+        self.setCentralWidget(self.mainWidget)
+        outer = QVBoxLayout(self.mainWidget)
+
+        controls = QGroupBox('Inputs', self.mainWidget)
+        grid = QGridLayout(controls)
+        self.probeCombo = QComboBox(controls)
+        for family in families:
+            self.probeCombo.addItem(family.label(), family)
+        # The combo opens on the widest array -- `bpol_probe` (130 elements)
+        # on the reference case, not the `flux_loop` (17) the tree holds
+        # first: the map is a study of a probe matrix.
+        self.probeCombo.setCurrentIndex(
+            max(range(len(families)), key=lambda i: families[i].count))
+        self.refCombo = QComboBox(controls)
+        for path, _node in references:
+            self.refCombo.addItem(path)
+        self.refCombo.setCurrentIndex(defaultReferenceIndex(references))
+
+        grid.addWidget(QLabel('Probes', controls), 0, 0)
+        grid.addWidget(self.probeCombo, 0, 1)
+        grid.addWidget(QLabel('Reference', controls), 0, 2)
+        grid.addWidget(self.refCombo, 0, 3)
+
+        self.markerBoxes = {}
+        markerLabels = (('t_start', 't start [s]'),
+                        ('t_flat_start', 'flat top start [s]'),
+                        ('t_flat_end', 'flat top end [s]'),
+                        ('t_end', 't end [s]'))
+        for column, (name, label) in enumerate(markerLabels):
+            box = QDoubleSpinBox(controls)
+            box.setDecimals(4)
+            box.setRange(0.0, 1.0e7)
+            box.setSingleStep(0.01)
+            self.markerBoxes[name] = box
+            grid.addWidget(QLabel(label, controls), 1, 2 * column)
+            grid.addWidget(box, 1, 2 * column + 1)
+
+        self.durationBoxes = []
+        for position, name in enumerate(PHASES):
+            box = QDoubleSpinBox(controls)
+            box.setDecimals(4)
+            box.setRange(0.0001, 1000.0)
+            box.setSingleStep(0.001)
+            box.setValue(DEFAULT_DURATIONS[position])
+            self.durationBoxes.append(box)
+            grid.addWidget(QLabel('Window %s [s]' % name, controls), 2,
+                           2 * position)
+            grid.addWidget(box, 2, 2 * position + 1)
+
+        self.autoButton = QPushButton('Auto phases', controls)
+        self.autoButton.clicked.connect(self.autoPhases)
+        self.drawButton = QPushButton('Draw', controls)
+        self.drawButton.clicked.connect(self.redraw)
+        grid.addWidget(self.autoButton, 3, 0)
+        grid.addWidget(self.drawButton, 3, 1)
+        outer.addWidget(controls)
+
+        # constrained_layout, not `tight_layout` at draw time: the colorbar
+        # axis is not compatible with it, and asking for it measured one
+        # UserWarning per draw ("This figure includes Axes that are not
+        # compatible with tight_layout").
+        self.fig = Figure(dpi=110, constrained_layout=True)
+        self.canvas = FigCanvas(self.fig)
+        outer.addWidget(NavigationToolbar(self.canvas, self.mainWidget))
+        outer.addWidget(self.canvas)
+
+        self.descriptorsLabel = QLabel('', self.mainWidget)
+        self.descriptorsLabel.setWordWrap(True)
+        self.descriptorsLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        outer.addWidget(self.descriptorsLabel)
+
+        # The window opens with the map already drawn: the entry asks nothing,
+        # and a refusal of the first read is a sentence in the log of the case
+        # over an empty canvas, not a window that never appears.
+        self.autoPhases()
+        self.redraw()
+
+    def windowApi(self):
+        """The api this window is registered in -- the one that holds the rule."""
+        return self._api()
+
+    # -- the reads ------------------------------------------------------------
+
+    def _ids(self):
+        return self.view.dataSource.get(self.idsName, self.occurrence)
+
+    def _clock(self):
+        ids = self._ids()
+        homogeneous = ids.ids_properties.homogeneous_time
+        if int(homogeneous) != 1:
+            raise ValueError(
+                'the %s IDS of this case does not hold a single clock '
+                '(homogeneous_time = %s): the map reads one clock.'
+                % (self.idsName, homogeneous))
+        return np.asarray(ids.time, dtype=float)
+
+    def readReference(self):
+        """The reference signal as (t, v) on the IDS's clock."""
+        path, node = self.references[self.refCombo.currentIndex()]
+        t = self._clock()
+        v = np.asarray(node.resolvePath(node.evaluateDataPath()),
+                       dtype=float).ravel()
+        if v.size != t.size:
+            raise ValueError(
+                'the reference %s holds %d samples and the %s clock %d: it is '
+                'not read on one clock.' % (path, v.size, self.idsName,
+                                            t.size))
+        return t, v
+
+    def readMatrix(self):
+        """The probe matrix as (t, matrix, angles), angles None when unread.
+
+        The columns come back in poloidal angle order when the family carries
+        one. Measured on the reference case, `bpol_probe`'s element order is
+        not its angle order -- 72 of its 129 steps go backwards and 51 pairs
+        are equal -- so a map drawn in element order answers a y axis that
+        jumps, which is also what matplotlib refuses to build cell edges on
+        (it warns and draws them anyway). A stable sort keeps equal angles in
+        element order. The descriptors are order-invariant, so nothing
+        downstream of this read changes.
+        """
+        family = self.probeCombo.currentData()
+        t = self._clock()
+        columns = [np.asarray(node.resolvePath(node.evaluateDataPath()),
+                              dtype=float).ravel()
+                   for _index, node in family.members]
+        lengths = set(column.size for column in columns)
+        if len(lengths) != 1:
+            raise ValueError(
+                'the %d elements of %s hold %d different lengths: a matrix '
+                'reads one clock.' % (len(columns), family.name,
+                                      len(lengths)))
+        held = lengths.pop()
+        if held != t.size:
+            raise ValueError(
+                'the elements of %s hold %d samples and the %s clock %d: the '
+                'matrix does not read on the clock it is drawn against.'
+                % (family.name, held, self.idsName, t.size))
+        angles = self.readAngles(family)
+        matrix = np.column_stack(columns)
+        if angles is not None:
+            order = np.argsort(angles, kind='stable')
+            matrix = matrix[:, order]
+            angles = angles[order]
+        return t, matrix, angles
+
+    def readAngles(self, family):
+        """The poloidal angle of every element, or None when the case holds none.
+
+        The y axis of the map is the angle when the array carries one --
+        `bpol_probe` does -- and the element index when it does not: the
+        order of the columns is the order of the elements either way.
+        """
+        ids = self._ids()
+        angles = []
+        try:
+            for index, _node in family.members:
+                value = resolveIDSPath(
+                    '%s.%s[%d].poloidal_angle' % (self.idsName, family.name,
+                                                  index),
+                    self.idsName, ids)
+                angles.append(float(value))
+        except Exception:
+            return None
+        return np.asarray(angles, dtype=float)
+
+    # -- the controls -----------------------------------------------------------
+
+    def markersFromBoxes(self):
+        return {name: float(box.value())
+                for name, box in self.markerBoxes.items()}
+
+    def durationsFromBoxes(self):
+        return tuple(float(box.value()) for box in self.durationBoxes)
+
+    def autoPhases(self):
+        """Read the four markers off the reference; keep what a hand set on refusal."""
+        try:
+            t, v = self.readReference()
+            markers = phase_markers(t, v,
+                                    self.references[self.refCombo.currentIndex()][0])
+        except ValueError as error:
+            logging.getLogger(self.uri).error(
+                'Pearson coupling: the phases were not read: %s' % error)
+            return False
+        for name, box in self.markerBoxes.items():
+            box.setValue(markers[name])
+        return True
+
+    # -- the map ------------------------------------------------------------------
+
+    def redraw(self):
+        """Read the case, analyse it, draw it. A refusal is a sentence, not a dialog."""
+        log = logging.getLogger(self.uri)
+        try:
+            t_probes, matrix, angles = self.readMatrix()
+            t_ref, v_ref = self.readReference()
+            result = analyze_coupling(t_ref, v_ref, t_probes, matrix,
+                                      markers=self.markersFromBoxes(),
+                                      durations=self.durationsFromBoxes())
+        except ValueError as error:
+            log.error('Pearson coupling: %s' % error)
+            return None
+        self.lastResult = result
+        self.lastAngles = angles
+        self.drawResult(result, angles)
+        self.sayDescriptors(result)
+        for _name, reason in result['skipped']:
+            log.warning('Pearson coupling: %s' % reason)
+        return result
+
+    def drawResult(self, result, angles):
+        self.fig.clf()
+        names = [name for name in PHASES if name in result['phases']]
+        if not names:
+            axis = self.fig.add_subplot(111)
+            axis.text(0.5, 0.5,
+                      'No phase could be cut on this clock:\n'
+                      + '\n'.join(reason for _name, reason
+                                  in result['skipped']),
+                      ha='center', va='center', transform=axis.transAxes)
+            axis.set_axis_off()
+            self.canvas.draw_idle()
+            return
+        self.fig.set_size_inches(4.2 * len(names), 3.2)
+        axes = self.fig.subplots(1, len(names), sharey=True)
+        mesh = None
+        for axis, name in zip(axes, names):
+            phase = result['phases'][name]
+            y = angles if angles is not None \
+                else np.arange(result['n_probes'])
+            mesh = axis.pcolormesh(phase['t'], y, phase['corr'].T,
+                                   cmap='RdBu_r', vmin=-1.0, vmax=1.0,
+                                   shading='auto')
+            axis.set_title('%s (%g s window)' % (name, phase['duration_s']))
+            axis.set_xlabel('Time [s]')
+            # The dictionary spells `poloidal_angle` in radians -- measured on
+            # the reference case, `bpol_probe` spans 0.023 to 6.283 rad, i.e.
+            # 2 pi -- so the axis says rad, not deg.
+            axis.set_ylabel('Poloidal angle (rad)' if angles is not None
+                            else 'Probe index')
+        if mesh is not None:
+            self.fig.colorbar(mesh, ax=list(axes), label='Pearson r')
+        self.fig.suptitle('Pearson coupling — %s occurrence %d, %d probes'
+                          % (self.idsName, self.occurrence,
+                             result['n_probes']))
+        self.canvas.draw_idle()
+
+    def sayDescriptors(self, result):
+        lines = []
+        for name in PHASES:
+            if name not in result['phases']:
+                continue
+            values = result['phases'][name]['descriptors']
+            lines.append('%s: |r| mean %.3f, spatial spread %.3f, '
+                         'max rate %.3g /s'
+                         % (name, values['mean_abs_corr'],
+                            values['std_spatial'],
+                            values['max_rate_change']))
+        for name, reason in result['skipped']:
+            lines.append('%s: skipped — %s' % (name, reason))
+        self.descriptorsLabel.setText('\n'.join(lines))
+
+
+class VizPearsonCoupling(VizPlugin):
+    """The Pearson coupling plugin, offered on the `magnetics` IDS root."""
+
+    def __init__(self):
+        self.frame = None
+        # Offered on the `magnetics` root and nowhere else: the map reads the
+        # probes of that IDS and the current that phases it, and the line is
+        # declared once, not tested under every node the gesture reaches.
+        self.SCOPE = QVizPluginScope(IDS, ids=('magnetics',))
+        self.ACTIONS = (
+            QVizPluginAction(
+                0,
+                'Pearson coupling map...',
+                run=self.draw,
+                description=('Sliding Pearson correlation of every probe of '
+                             'an array of structures against one reference '
+                             'signal, cut into the ramp-up, flat-top and '
+                             'ramp-down phases of the shot and drawn as one '
+                             'matplotlib picture per phase, with the mean '
+                             'correlation, the spatial spread and the rate '
+                             'of change of each phase.')),
+        )
+
+    def draw(self, context):
+        """Draw the map, from the IDS it was offered on.
+
+        `context` carries the api, the case it was offered from, and the node
+        it was offered on. `answers` is in `context.answers`, and from the
+        menu it is None -- nothing has been asked, and an entry that asks
+        nothing re-asks nothing, whatever the user was about to do.
+        """
+        api = context.api
+        view = context.view
+        idsName = context.node.getIDSName()
+        occurrence = context.occurrence
+
+        # A second call of this entry on a window that already stands gets
+        # that window back on the screen, not a second map of the same case:
+        # the caller found the window by the stamp this entry leaves on the
+        # frame and handed its key with `reuse`. A session replay is not a
+        # reuse -- it names the key its file gave the window and means to
+        # build it.
+        if context.answers is not None and context.answers.reuse:
+            standing = api.figureframes.get(context.answers.figureKey)
+            if standing is not None:
+                self.frame = standing
+                api.setWindowVisible(standing, True)
+                standing.raise_()
+                standing.activateWindow()
+                logging.getLogger(view.uri).info(
+                    'The Pearson coupling map of this case is already open: '
+                    '%s is put back on the screen instead of drawing a second '
+                    'one.' % context.answers.figureKey)
+                return
+
+        # The key is taken before the window is built and handed to the
+        # registry only once it exists: a refused run costs no key.
+        figureKey = api.FigureKeyFor(FigureTypes.PEARSONPLOTTYPE,
+                                     None if context.answers is None
+                                     else context.answers.figureKey)
+
+        occurrences = view.occurrences.occurrencesOf(idsName)
+        if occurrence not in occurrences:
+            raise ValueError(
+                'the opened case holds no occurrence %d of the %s IDS: it '
+                'answers %s.'
+                % (occurrence, idsName,
+                   ' and '.join(str(one) for one in occurrences)))
+
+        # The menu stands on the IDS root, which is there before any
+        # occurrence is loaded: the tree the combos walk is the one the load
+        # command builds, asked synchronously the way the Profiles plugin
+        # asks it -- an asynchronous load answers "no tree" and refuses an
+        # IDS that has everything.
+        root = getattr(view, 'ids_roots_occurrence', {}).get(
+            '%s/%d' % (idsName, occurrence))
+        if root is None:
+            QVizLoadOccurrence(view, idsName, occurrence,
+                               asynch=False).execute()
+
+        families = probeFamilies(view, idsName, occurrence)
+        if not families:
+            raise ValueError(
+                'the %s IDS occurrence %d holds no array of structures with '
+                'more than one element: the map needs a matrix of probes.'
+                % (idsName, occurrence))
+        references = referenceQuantities(view, idsName, occurrence)
+        if not references:
+            raise ValueError(
+                'the %s IDS occurrence %d holds no quantity: the map needs a '
+                'reference signal.' % (idsName, occurrence))
+
+        self.frame = PearsonWindow(api, view, idsName, occurrence, families,
+                                   references, figureKey)
+        uri = view.dataSource.uri
+        # The case this window serves is registered before the frame is, the
+        # way the Equilibrium chart does it, so the *Windows* menu lists the
+        # window in the case's group and the case's gestures reach it.
+        api.AddNodeToFigure(figureKey,
+                            view.dataSource.dataKey2(figureKey),
+                            (uri, None))
+        api.figureframes[figureKey] = self.frame
+        # What a session needs to put this window back: the frame answers
+        # neither its key nor its entry, and `mdiWindowOf` answers None -- it
+        # is a top-level window parented to the shot view.
+        self.frame.pluginWindow = QVizPluginWindow(
+            uri=uri, plugin='VizPearsonCoupling', entry=0,
+            ids=idsName, occurrence=occurrence)
+        self.frame.show()

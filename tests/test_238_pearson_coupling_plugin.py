@@ -1,0 +1,692 @@
+# Copyright holders : Commissariat à l’Energie Atomique et aux Energies Alternatives (CEA), France;
+# and Laboratory for Engineering Design - LECAD, University of Ljubljana, Slovenia
+# CEA and LECAD authorize the use of the METIS software under the CeCILL-C open source license https://cecill.info/licences/Licence_CeCILL-C_V1-en.html
+# The terms and conditions of the CeCILL-C license are deemed to be accepted upon downloading the software and/or exercising any of the rights granted under the CeCILL-C license.
+
+# ****************************************************
+#     Authors L. Fleury, X. Li, D. Penko
+# ****************************************************
+
+"""The Pearson coupling plugin, pinned on all three of its layers.
+
+The plugin adapts the study of `pearson.md`: a sliding Pearson correlation of
+a 1D reference against a matrix of K probe signals, cut into the ramp-up,
+flat-top and ramp-down phases of the shot, reported as three descriptors per
+phase and drawn as one heatmap per phase. What this file pins, layer by layer:
+
+* **the analysis is the study's, with its vectorisation bugs fixed.**
+  `sliding_pearson` is checked against `np.corrcoef` brute force, window by
+  window: the study averaged `windows_y` over the **column** axis instead of
+  the window axis, spelled `var_x * var_y` -- shapes (M,) against (M, K),
+  which cannot broadcast -- strided `n - window_pts` positions and dropped
+  the last window, and took its window centres from an `arange` one sample
+  short whenever the window is even. The reference case's flat-top window
+  (98 samples) is even, so that last one would have answered a correlation
+  and its times at different lengths.
+* **the phases are read, and a hand moves them.** `phase_markers` over
+  `VizAnalysis.phases.segment_phases` finds the flat-top of a current-shaped
+  signal; the spin boxes stay editable and *Auto phases* reads them again.
+* **a window the case cannot answer costs a sentence, not a dialog.** A
+  duration a hand shortens below `MIN_WINDOW` samples on the case's clock
+  goes into `skipped` with the reason named in numbers, and the map says so
+  over an empty canvas; a case with no probe family is refused by the
+  catalog in the plugin's own words.
+* **the window is a figure like the others.** Registered under its own
+  `FigureTypes` prefix (`PearsonView:`), in `MENU_ORDER`, parented on the
+  shot view and not embedded in the MDI area, stamped for the sessions, put
+  back on the screen by a reuse call, hidden and keyed by its close box.
+
+Measured on the reference case (WEST 54924 run 0, DD 3.35.0): `magnetics`
+holds occurrences **[0, 1]**; occurrence 0 carries **17 344** samples on a
+clock of 1.84 to 74.69 s (`homogeneous_time = 1`, **median** step
+**2.05 ms** -- its mean is 4.2 ms, the clock is not uniform), `bpol_probe`
+**130** elements of `field.data` and `flux_loop` **17**; the study's default
+window durations (0.02 / 0.20 / 0.01 s) answer **10 / 98 / 5** samples and
+all three phases are cut, the ramp-down window standing right on the floor.
+The element order of `bpol_probe` is **not** its angle order -- 72 of its
+129 steps go backwards and 51 pairs are equal -- so `readMatrix` sorts the
+columns by `poloidal_angle` (radians, 0.023 to 6.283 rad): unsorted, the map
+answers a jumping y axis and matplotlib warns it cannot build cell edges.
+The first run costs **1.34 s**, a second one **0.82 s**.
+"""
+
+import logging
+
+import numpy as np
+import pytest
+
+# PySide6 before the plugin's matplotlib backend: `backend_qt5agg` walks the
+# Qt bindings in order and falls back on PyQt5/PySide2 candidates when
+# PySide6.QtCore is not in sys.modules yet, which answers an ImportError at
+# import time -- and this file imports the plugin at collection time, before
+# any fixture has run.
+from PySide6.QtWidgets import QMainWindow, QMenu, QMdiArea  # noqa: F401
+
+from imasviz.Viz_API import titleWithCases
+from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
+from imasviz.VizDataSource.QVizIMASDataSource import caseLabel
+from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMainMenuController \
+    import QVizMainMenuController
+from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizWindowMenu \
+    import QVizWindowMenu
+from imasviz.VizPlugins.QVizPluginCatalog import QVizPluginCatalog
+from imasviz.VizPlugins.VizPlugin import (IDS, QVizPluginAnswers,
+                                          RegisteredPlugins)
+from imasviz.VizUtils import FigureTypes, QVizPreferences
+from imasviz.VizPlugins.viz_pearson import VizPearsonCoupling \
+    as pearson_module
+from imasviz.VizPlugins.viz_pearson.pearson_analysis import (
+    DEFAULT_DURATIONS, MIN_WINDOW, PHASES, analyze_coupling, ml_descriptors,
+    phase_markers, sliding_pearson)
+from imasviz.VizPlugins.viz_pearson.VizPearsonCoupling import (
+    VizPearsonCoupling, _subpathAfter, defaultReferenceIndex)
+
+from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI,
+                      case_uri_or_skip)
+from support import ownership
+
+IDS_NAME = 'magnetics'
+PLUGIN = 'VizPearsonCoupling'
+ENTRY_LABEL = 'Pearson coupling map...'
+KIND = FigureTypes.PEARSONPLOTTYPE
+FIRST_KEY = KIND + '1'
+SECOND_KEY = KIND + '2'
+REFERENCE_PATH = 'magnetics.method[i].ip.data'
+
+# What the reference case answers, which is what the numbers below are read
+# from (see the module docstring for where each one was measured).
+OCCURRENCES = [0, 1]
+N_SAMPLES = 17344
+N_PROBES = 130
+FLUX_LOOP_ELEMENTS = 17
+DT_MEDIAN = 0.002048492431640625
+CORR_SHAPES = {'ramp_up': (7107, N_PROBES),
+               'flat_top': (6598, N_PROBES),
+               'ramp_down': (3527, N_PROBES)}
+WINDOW_PTS = {'ramp_up': 10, 'flat_top': 98, 'ramp_down': 5}
+MARKERS = {'t_start': 1.8358, 't_flat_start': 35.0889,
+           't_flat_end': 48.8063, 't_end': 74.6867}
+
+pytestmark = [pytest.mark.case, pytest.mark.dd, pytest.mark.ui]
+
+
+# --------------------------------------------------------------------------
+# The analysis: the study's numbers, without its vectorisation bugs
+# --------------------------------------------------------------------------
+
+def test_sliding_pearson_matches_brute_force():
+    rng = np.random.default_rng(7)
+    n, k, window, step = 40, 3, 6, 2
+    x = np.cumsum(rng.standard_normal(n))
+    y = rng.standard_normal((n, k))
+    corr, centers = sliding_pearson(x, y, window, step_pts=step)
+    starts = np.arange(0, n - window + 1, step)
+    assert corr.shape == (starts.size, k)
+    # The centres are the middle sample of every kept window: the study took
+    # them from an arange one sample short whenever the window is even.
+    assert centers.tolist() == (starts + window // 2).tolist()
+    for m, start in enumerate(starts):
+        for j in range(k):
+            expected = np.corrcoef(x[start:start + window],
+                                   y[start:start + window, j])[0, 1]
+            assert corr[m, j] == pytest.approx(expected), (m, j)
+
+
+def test_the_last_window_is_kept():
+    # The study strided `n - window_pts` positions and dropped the last one.
+    n, window = 12, MIN_WINDOW
+    x = np.arange(n, dtype=float)
+    corr, centers = sliding_pearson(x, np.column_stack([x * 2 + 1]), window)
+    assert corr.shape == (n - window + 1, 1)
+    assert centers.tolist() == \
+        list(range(window // 2, n - window + 1 + window // 2))
+
+
+def test_sliding_pearson_refuses_what_it_cannot_read():
+    x = np.arange(20, dtype=float)
+    with pytest.raises(ValueError, match='rank 1'):
+        sliding_pearson(x, x, 5)
+    with pytest.raises(ValueError, match='one clock'):
+        sliding_pearson(x, np.zeros((19, 2)), 5)
+    with pytest.raises(ValueError, match='too short'):
+        sliding_pearson(x, np.zeros((20, 2)), MIN_WINDOW - 1)
+    with pytest.raises(ValueError, match='does not fit'):
+        sliding_pearson(x, np.zeros((20, 2)), 21)
+    with pytest.raises(ValueError, match='not a step'):
+        sliding_pearson(x, np.zeros((20, 2)), 5, step_pts=0)
+
+
+def test_a_flat_column_answers_zero_not_a_warning():
+    # A column with no variance divides by nothing: the guard answers 0 for
+    # every window, and numpy is told to keep quiet about it.
+    x = np.arange(20, dtype=float)
+    y = np.zeros((20, 2))
+    corr, _centers = sliding_pearson(x, y, 5)
+    assert corr.shape == (16, 2)
+    assert np.all(corr == 0.0)
+
+
+def test_phase_markers_read_a_current_shaped_signal():
+    t = np.arange(0.0, 100.0, 0.1)
+    v = np.piecewise(t, [t < 20, (t >= 20) & (t <= 80), t > 80],
+                     [lambda t: 0.25 * t, lambda t: 5.0,
+                      lambda t: 5.0 - 0.25 * (t - 80)])
+    markers = phase_markers(t, v, 'ip')
+    assert markers['t_start'] < markers['t_flat_start'] \
+        < markers['t_flat_end'] < markers['t_end']
+    assert markers['t_flat_start'] == pytest.approx(20.0, abs=3.0)
+    assert markers['t_flat_end'] == pytest.approx(80.0, abs=3.0)
+
+
+def test_phase_markers_fall_back_to_the_longest_plateau():
+    # A reference that is not the current carries no `flat_top` label: the
+    # longest plateau of the signal is what the map is cut on -- not the
+    # midpoint the no-plateau fallback answers.
+    t = np.arange(0.0, 50.0, 0.1)
+    v = np.piecewise(t, [t < 15, (t >= 15) & (t <= 35), t > 35],
+                     [lambda t: t / 15.0 * 2.0, lambda t: 2.0,
+                      lambda t: 2.0 * (50.0 - t) / 15.0])
+    markers = phase_markers(t, v, 'some_quantity')
+    assert markers['t_flat_start'] == pytest.approx(15.0, abs=3.0)
+    assert markers['t_flat_end'] == pytest.approx(35.0, abs=3.0)
+
+
+def test_phase_markers_refuse_a_flat_signal():
+    with pytest.raises(ValueError):
+        phase_markers(np.arange(10.0), np.ones(10), 'ip')
+
+
+def test_ml_descriptors_are_the_studys_three():
+    corr = np.array([[0.0], [1.0], [0.5]])
+    out = ml_descriptors(corr, [0.0, 1.0, 2.0])
+    assert out['mean_abs_corr'] == pytest.approx((0.0 + 1.0 + 0.5) / 3.0)
+    # One column: the probes cannot disagree, and the profile's largest step
+    # is 1.0 over a median step of 1 s.
+    assert out['std_spatial'] == pytest.approx(0.0)
+    assert out['max_rate_change'] == pytest.approx(1.0)
+
+    two = ml_descriptors(np.array([[1.0, -1.0]]), [0.0])
+    assert two['mean_abs_corr'] == pytest.approx(1.0)
+    assert two['std_spatial'] == pytest.approx(1.0)
+    assert two['max_rate_change'] == pytest.approx(0.0)
+
+    empty = ml_descriptors(np.zeros((0, 3)), [])
+    assert empty == {'mean_abs_corr': 0.0, 'std_spatial': 0.0,
+                     'max_rate_change': 0.0}
+
+
+def _current_like(dt=0.001, span=100.0):
+    t = np.arange(0.0, span, dt)
+    v = np.piecewise(t, [t < 0.2 * span, (t >= 0.2 * span) & (t <= 0.7 * span),
+                         t > 0.7 * span],
+                     [lambda t: 5.0 * t / (0.2 * span), lambda t: 5.0,
+                      lambda t: 5.0 * (span - t) / (0.3 * span)])
+    return t, v
+
+
+def test_analyze_coupling_cuts_the_three_phases():
+    dt = 0.001
+    t, v_ref = _current_like(dt)
+    rng = np.random.default_rng(3)
+    probes = rng.standard_normal((t.size, 5))
+    markers = {'t_start': 0.0, 't_flat_start': 0.2 * 100.0,
+               't_flat_end': 0.7 * 100.0, 't_end': 100.0}
+    result = analyze_coupling(t, v_ref, t, probes, markers=markers)
+    assert result['dt'] == pytest.approx(dt)
+    assert result['n_probes'] == 5
+    assert set(result['phases']) == set(PHASES)
+    assert result['skipped'] == []
+    for name, duration in zip(PHASES, DEFAULT_DURATIONS):
+        phase = result['phases'][name]
+        window_pts = int(round(duration / dt))
+        assert phase['window_pts'] == window_pts
+        assert phase['corr'].shape[1] == 5
+        assert phase['corr'].shape[0] == phase['t'].size
+        assert phase['corr'].shape[0] > 0
+        assert set(phase['descriptors']) == {'mean_abs_corr', 'std_spatial',
+                                             'max_rate_change'}
+
+
+def test_a_phase_the_window_cannot_cut_is_named_not_drawn():
+    dt = 0.001
+    t, v_ref = _current_like(dt)
+    probes = np.zeros((t.size, 3))
+    markers = {'t_start': 0.0, 't_flat_start': 20.0, 't_flat_end': 70.0,
+               't_end': 100.0}
+    # A window under the floor on this clock.
+    result = analyze_coupling(t, v_ref, t, probes, markers=markers,
+                              durations=(0.0001, 0.0001, 0.0001))
+    assert result['phases'] == {}
+    assert [name for name, _reason in result['skipped']] == list(PHASES)
+    assert all('at least %d' % MIN_WINDOW in reason
+               for _name, reason in result['skipped'])
+
+    # A phase too short to hold its window: the flat-top window is 0.2 s
+    # (200 samples on this clock), and this phase holds 101.
+    short = {'t_start': 0.0, 't_flat_start': 49.0, 't_flat_end': 49.1,
+             't_end': 100.0}
+    result = analyze_coupling(t, v_ref, t, probes, markers=short)
+    assert 'flat_top' not in result['phases']
+    reasons = [reason for name, reason in result['skipped']
+               if name == 'flat_top']
+    assert reasons and 'widen the phase or shorten the window' in reasons[0]
+
+
+def test_a_probe_clock_a_hair_longer_than_the_reference_does_not_empty_a_phase():
+    # The reference is interpolated onto the probes' clock with its ends
+    # clamped, so the samples past the reference's last instant read the last
+    # value instead of emptying the ramp-down.
+    dt = 0.001
+    t_ref, v_ref = _current_like(dt, span=10.0)
+    t_probes = np.arange(0.0, 10.5, dt)
+    probes = np.random.default_rng(5).standard_normal((t_probes.size, 4))
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.4}
+    result = analyze_coupling(t_ref, v_ref, t_probes, probes, markers=markers)
+    assert result['skipped'] == []
+    assert set(result['phases']) == set(PHASES)
+
+
+def test_analyze_coupling_refuses_what_it_cannot_read():
+    t, v_ref = _current_like(0.001, span=10.0)
+    probes = np.zeros((t.size, 3))
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    with pytest.raises(ValueError, match='rank 1'):
+        analyze_coupling(t, v_ref, t, np.zeros(t.size))
+    with pytest.raises(ValueError, match='rows'):
+        analyze_coupling(t, v_ref, t[:-1], probes)
+    with pytest.raises(ValueError, match='not in order'):
+        analyze_coupling(t, v_ref, t, probes,
+                         markers={'t_start': 0.0, 't_flat_start': 8.0,
+                                  't_flat_end': 2.0, 't_end': 10.0})
+    with pytest.raises(ValueError, match='window durations'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         durations=(0.02, 0.2))
+    with pytest.raises(ValueError, match='lengths of time'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         durations=(0.0, 0.2, 0.01))
+    with pytest.raises(ValueError, match='no span'):
+        flat_t = np.zeros(t.size)
+        analyze_coupling(flat_t, v_ref, flat_t, probes, markers=markers)
+
+
+# --------------------------------------------------------------------------
+# The plugin's declared surface: no case needed
+# --------------------------------------------------------------------------
+
+def test_the_plugin_is_registered_under_its_class_name():
+    assert RegisteredPlugins['VizPearsonCoupling'] == \
+        'viz_pearson.VizPearsonCoupling'
+
+
+def test_the_plugin_declares_one_line_on_the_magnetics_root():
+    plugin = VizPearsonCoupling()
+    assert plugin.SCOPE.kind == IDS
+    assert plugin.SCOPE.ids == frozenset({'magnetics'})
+    assert len(plugin.ACTIONS) == 1
+    action = plugin.ACTIONS[0]
+    assert (action.key, action.label) == (0, ENTRY_LABEL)
+    assert callable(action.run)
+
+
+def test_the_kind_is_in_the_menu_order():
+    assert KIND == 'PearsonView:'
+    assert ('Pearson', 'Figure', KIND) in FigureTypes.MENU_ORDER
+
+
+def test_the_subpath_after_names_the_quantity_inside_the_array():
+    assert _subpathAfter('magnetics.bpol_probe[i].field.data',
+                         'bpol_probe') == 'field.data'
+    assert _subpathAfter('magnetics.flux_loop[j].flux.data',
+                         'bpol_probe') is None
+    assert _subpathAfter('magnetics.method[i].ip.data', 'bpol_probe') is None
+
+
+def test_the_reference_combo_prefers_the_plasma_current():
+    references = [('magnetics.a.b.data', None),
+                  ('magnetics.method[i].ip.data', None)]
+    assert defaultReferenceIndex(references) == 1
+    assert defaultReferenceIndex([references[0]]) == 0
+
+
+# --------------------------------------------------------------------------
+# The plugin run end to end on the reference case
+# --------------------------------------------------------------------------
+
+class BrowserStub:
+    """The database browser, reduced to what the session reads from it."""
+
+    def getActiveUsername(self):
+        return ''
+
+    def addUserDB(self, username):
+        pass
+
+
+class RootWindow(QMainWindow):
+    """The application's root window, named the way the application names it."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName('IMASViz root window')
+        self.MDI = QMdiArea(self)
+        self.IMASdbBrowserWidget = BrowserStub()
+
+    def getMDI(self):
+        return self.MDI
+
+
+def subMenuNamed(menu, title):
+    for action in menu.actions():
+        if action.menu() is not None and action.text() == title:
+            return action.menu()
+    return None
+
+
+def windowsMenu(api):
+    """The *Windows* menu, as a menu bar builds it."""
+    menu = QMenu()
+    ownership.keep(menu)
+    QVizWindowMenu(menu, api).show()
+    return menu
+
+
+class Session:
+    """One application session: one case, one shot view, one plugin entry run.
+
+    Built the way test_53 builds it: a source from the factory, the data
+    dictionary the case was written with, then the api building the view, and
+    the view's own catalog so the plugin is asked on the node the menu was
+    built on.
+    """
+
+    def __init__(self, qapp, root):
+        self.qapp = qapp
+        self.root = root
+        self.api = QVizMainMenuController(root).openShotView.api
+        self.view = None
+        self.catalog = None
+        self.entry = None
+        self.frame = None
+        self.keys = []
+
+    def openCase(self, uri, ddVersion):
+        source = QVizDataSourceFactory().create(uri)
+        source.dd_version = ddVersion
+        self.view = self.api.CreateDataTree(source).dataTreeView
+        self.catalog = self.view.pluginCatalog or QVizPluginCatalog(self.view)
+        self.view.pluginCatalog = self.catalog
+        self.api.ShowDataTree(self.view)
+        self.qapp.processEvents()
+
+    def entriesOn(self, idsName):
+        return self.catalog.entriesFor(self.view.IDSRoots[idsName])
+
+    def pearsonEntry(self):
+        chosen = [entry for entry in self.entriesOn(IDS_NAME)
+                  if entry.pluginName == PLUGIN]
+        assert len(chosen) == 1, [entry.pluginName
+                                  for entry in self.entriesOn(IDS_NAME)]
+        self.entry = chosen[0]
+        return self.entry
+
+    def run(self, entry=None):
+        before = set(self.api.figureframes)
+        refusal = self.catalog.run(entry or self.entry)
+        self.qapp.processEvents()
+        new = sorted(set(self.api.figureframes) - before)
+        self.keys.extend(new)
+        if new:
+            self.frame = self.api.figureframes[new[-1]]
+        return new, refusal
+
+
+@pytest.fixture(scope='module')
+def session(qapp):
+    """One case, one entry, one run -- shared below, so these tests run in the
+    order written and each reads what the one before it left on the screen.
+    """
+    if case_uri_or_skip() is None:
+        pytest.skip('reference case not reachable: %s' % CASE_URI)
+    QVizPreferences.Ignore_GGD = 1
+    root = RootWindow()
+    root.show()
+    qapp.processEvents()
+    made = Session(qapp, root)
+    made.openCase(CASE_URI, CASE_DATA_DICTIONARY_VERSION)
+    made.run(made.pearsonEntry())
+    # The api holding `figureframes`, and the view holding that api, are what
+    # keeps every matplotlib canvas in this file alive.
+    ownership.keep(made)
+    yield made
+
+
+def test_the_case_holds_the_probe_matrix(session):
+    assert session.view.occurrences.occurrencesOf(IDS_NAME) == OCCURRENCES
+    ids = session.view.dataSource.get(IDS_NAME, 0)
+    assert int(ids.ids_properties.homogeneous_time) == 1
+    assert len(ids.time) == N_SAMPLES
+    assert len(ids.bpol_probe) == N_PROBES
+    assert len(ids.flux_loop) == FLUX_LOOP_ELEMENTS
+
+
+def test_the_entry_is_offered_on_the_magnetics_root_only(session):
+    entry = session.entry
+    assert (entry.number, entry.label) == (0, ENTRY_LABEL)
+    assert PLUGIN not in [e.pluginName
+                          for e in session.entriesOn('equilibrium')]
+
+
+def test_the_window_is_registered_under_its_own_kind(session):
+    assert session.keys == [FIRST_KEY]
+    assert session.api.GetFiguresKeys(figureType=KIND) == [FIRST_KEY]
+    assert session.api.GetFiguresCount(figureType=KIND) == 1
+    assert type(session.frame).__name__ == 'PearsonWindow'
+    assert session.frame.isVisible()
+    # A plugin window is not embedded in the MDI area: its parent is the shot
+    # view that opened it, and `mdiWindowOf` answers None.
+    assert session.frame.parent() is session.view
+    assert session.api.mdiWindowOf(session.frame) is None
+
+
+def test_the_window_is_titled_with_the_key_it_is_registered_under(session):
+    expected = titleWithCases(FIRST_KEY, (CASE_URI,), fromIds=IDS_NAME)
+    assert session.frame.windowTitle() == expected
+    assert session.frame.toolTip() == CASE_URI
+
+
+def test_the_window_serves_the_case_that_opened_it(session):
+    assert session.api.casesServedBy(session.frame) == (CASE_URI,)
+    [served] = session.api.figToNodes[FIRST_KEY].values()
+    assert served == (CASE_URI, None)
+    # The stamp a session replay reads the window back through.
+    stamp = session.frame.pluginWindow
+    assert stamp.uri == CASE_URI
+    assert stamp.plugin == PLUGIN
+    assert stamp.entry == 0
+    assert stamp.ids == IDS_NAME
+    assert stamp.occurrence == 0
+    assert stamp.time is None
+    # The *Windows* menu lists it in the case's group, beside the case view.
+    menu = windowsMenu(session.api)
+    submenu = subMenuNamed(menu, caseLabel(CASE_URI))
+    assert submenu is not None, [a.text() for a in menu.actions()]
+    line = titleWithCases(FIRST_KEY, (CASE_URI,), fromIds=IDS_NAME)
+    texts = [a.text() for a in submenu.actions() if not a.isSeparator()]
+    assert line in texts
+
+
+def test_the_combos_open_on_the_widest_array_and_the_current(session):
+    frame = session.frame
+    labels = [family.label() for family in frame.families]
+    assert labels == ['flux_loop / flux.data — %d elements'
+                      % FLUX_LOOP_ELEMENTS,
+                      'bpol_probe / field.data — %d elements' % N_PROBES]
+    # The map is a study of a probe matrix: the combo opens on the widest
+    # array, not the one the tree holds first.
+    family = frame.probeCombo.currentData()
+    assert (family.name, family.count) == ('bpol_probe', N_PROBES)
+    assert frame.probeCombo.currentText() == family.label()
+    assert frame.refCombo.currentText() == REFERENCE_PATH
+
+
+def test_the_matrix_reads_in_angle_order(session):
+    frame = session.frame
+    t, matrix, angles = frame.readMatrix()
+    assert t.shape == (N_SAMPLES,)
+    assert matrix.shape == (N_SAMPLES, N_PROBES)
+    assert angles.shape == (N_PROBES,)
+    # Measured: the element order of `bpol_probe` is not its angle order
+    # (72 steps go backwards), and the read sorts the columns -- otherwise
+    # the map answers a jumping y axis and matplotlib cannot build cell
+    # edges on it. `poloidal_angle` is in radians: the array spans 2 pi.
+    assert np.all(np.diff(angles) >= 0)
+    assert angles[0] == pytest.approx(0.0228, abs=0.001)
+    assert angles[-1] == pytest.approx(2 * np.pi, abs=0.001)
+
+
+def test_the_window_draws_the_three_phases(session):
+    frame = session.frame
+    result = frame.lastResult
+    assert result is not None, 'the window opened without drawing anything'
+    assert result['dt'] == pytest.approx(DT_MEDIAN)
+    assert result['n_probes'] == N_PROBES
+    assert result['skipped'] == []
+    assert set(result['phases']) == set(PHASES)
+    for name in PHASES:
+        phase = result['phases'][name]
+        assert phase['window_pts'] == WINDOW_PTS[name]
+        assert phase['corr'].shape == CORR_SHAPES[name]
+        assert phase['t'].size == phase['corr'].shape[0]
+        assert set(phase['descriptors']) == {'mean_abs_corr', 'std_spatial',
+                                             'max_rate_change'}
+    # The detected markers, read off the plasma current when the window
+    # opened: the flat-top of WEST 54924's current.
+    for name, value in MARKERS.items():
+        assert result['markers'][name] == pytest.approx(value, abs=0.01)
+    # Three pictures, one per phase, plus the colorbar: four axes, and one
+    # QuadMesh per phase axis.
+    assert len(frame.fig.axes) == 4
+    assert sum(len(axis.collections) for axis in frame.fig.axes[:3]) == 3
+    assert frame.fig.axes[0].get_title().startswith('ramp_up')
+    assert frame.fig.axes[2].get_title().startswith('ramp_down')
+    assert frame.fig.axes[0].get_xlabel() == 'Time [s]'
+    # The dictionary spells `poloidal_angle` in radians.
+    assert frame.fig.axes[0].get_ylabel() == 'Poloidal angle (rad)'
+
+
+def test_the_descriptors_label_reports_the_three_phases(session):
+    text = session.frame.descriptorsLabel.text()
+    for name in PHASES:
+        assert name in text
+    assert 'skipped' not in text
+    # The numbers on the label are the ones the analysis answered.
+    flat = session.frame.lastResult['phases']['flat_top']['descriptors']
+    assert 'flat_top: |r| mean %.3f' % flat['mean_abs_corr'] in text
+
+
+def test_the_auto_phases_button_reads_the_markers_back(session):
+    frame = session.frame
+    frame.markerBoxes['t_flat_start'].setValue(1.0)
+    assert frame.autoPhases() is True
+    for name, value in MARKERS.items():
+        assert frame.markerBoxes[name].value() == pytest.approx(value,
+                                                                abs=0.01)
+
+
+def test_a_duration_below_the_floor_is_named_not_drawn(session, caplog):
+    frame = session.frame
+    # 0.001 s is under half a sample on this clock (median step 2.05 ms):
+    # every window is refused, and the map says so over an empty canvas.
+    for box in frame.durationBoxes:
+        box.setValue(0.001)
+    with caplog.at_level(logging.WARNING, logger=CASE_URI):
+        result = frame.redraw()
+    assert set(result['phases']) == set()
+    assert [name for name, _reason in result['skipped']] == list(PHASES)
+    assert 'needs at least %d' % MIN_WINDOW in caplog.text
+    assert len(frame.fig.axes) == 1
+    assert frame.descriptorsLabel.text().count('skipped') == len(PHASES)
+
+    # The study's defaults cut all three again: the refusal was the duration,
+    # not the case.
+    for box, duration in zip(frame.durationBoxes, DEFAULT_DURATIONS):
+        box.setValue(duration)
+    result = frame.redraw()
+    assert result['skipped'] == []
+    assert set(result['phases']) == set(PHASES)
+    assert len(frame.fig.axes) == 4
+
+
+def test_a_second_click_earns_its_own_key(session):
+    before = set(session.api.figureframes)
+    new, refusal = session.run()
+    assert new == [SECOND_KEY]
+    assert refusal is None
+    assert set(session.api.figureframes) == before | {SECOND_KEY}
+
+
+def test_a_tool_call_for_the_map_that_stands_gets_it_back(session):
+    """A second *call* is not a second click on the line.
+
+    The id above pins that a click earns its own key. The agent's `run_plugin`
+    is different: it looks the window up by the stamp this entry leaves on the
+    frame and hands its key with `reuse`. The window is hidden first: one the
+    close box only hides keeps its key, and putting it back on the screen is
+    what the redraw owes whoever asked.
+    """
+    frame = session.api.figureframes[SECOND_KEY]
+    session.api.setWindowVisible(frame, False)
+    assert not frame.isVisible()
+    keys = list(session.api.GetFiguresKeys(figureType=KIND))
+
+    answers = QVizPluginAnswers(occurrence=0, figureKey=SECOND_KEY,
+                                reuse=True)
+    refusal = session.catalog.run(session.entry, answers=answers)
+    session.qapp.processEvents()
+
+    assert refusal is None, refusal
+    assert session.api.GetFiguresKeys(figureType=KIND) == keys, \
+        'the call drew a second map of the same case'
+    assert session.api.figureframes[SECOND_KEY] is frame
+    assert frame.isVisible(), 'the map was left off the screen'
+
+
+def test_the_close_box_hides_the_window_and_keeps_its_key(session,
+                                                          monkeypatch):
+    # The window is not in the MDI area, so nothing routes its close box but
+    # the mixin: it hides the window and keeps the key, like every other.
+    monkeypatch.setattr(QVizPreferences, 'Close_button_deletes', 0)
+    frame = session.api.figureframes[SECOND_KEY]
+    assert frame.isVisible()
+
+    frame.close()
+    session.qapp.processEvents()
+    assert not frame.isVisible()
+    assert session.api.GetFiguresKeys(figureType=KIND) == [FIRST_KEY,
+                                                           SECOND_KEY]
+
+
+def test_a_case_that_holds_no_probe_family_is_refused_by_name(session,
+                                                              monkeypatch,
+                                                              caplog):
+    # The refusal is the plugin's own words, named in the log of the case and
+    # handed back by the catalog: a window that cannot read its matrix says so
+    # instead of drawing nothing.
+    monkeypatch.setattr(pearson_module, 'probeFamilies',
+                        lambda view, idsName, occurrence: [])
+    before = set(session.api.figureframes)
+    nextKeyBefore = session.api.GetNextKeyForFigure(KIND)
+    with caplog.at_level(logging.ERROR, logger=CASE_URI):
+        new, refusal = session.run()
+    assert new == []
+    assert refusal is not None
+    assert 'holds no array of structures with more than one element' \
+        in refusal
+    assert 'Plugin %s could not run:' % PLUGIN in caplog.text
+    assert set(session.api.figureframes) == before
+    # A key is taken before the window is built but the registry is only
+    # written once that window exists, so a refused run hands the same number
+    # to the next one.
+    assert session.api.GetNextKeyForFigure(KIND) == nextKeyBefore

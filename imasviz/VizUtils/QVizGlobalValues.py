@@ -62,6 +62,15 @@ class FigureTypes:
     # *Windows* menu, its *Delete* sub-menu, the sessions and the screenshots
     # reach it like any other.
     COUPLINGPLOTTYPE = "CouplingImage:"
+    # The Pearson coupling map (`viz_pearson.VizPearsonCoupling`): one
+    # matplotlib picture per phase of the shot, the sliding correlation of
+    # every probe of an array of structures against one reference signal. It
+    # does not draw a curve through the axes model -- the pictures are
+    # computed arrays, not leaves the case holds -- so, like its coupling
+    # sibling, it keeps its own prefix. Registered in `figureframes`, the
+    # *Windows* menu, its *Delete* sub-menu, the sessions and the screenshots
+    # reach it like any other.
+    PEARSONPLOTTYPE = "PearsonView:"
     # The agent panel is a window like the others: it is registered in
     # `figureframes`, so the *Windows* menu and its *Delete* sub-menu reach it.
     # It is not a figure (it draws no curves), so it keeps its own prefix.
@@ -97,6 +106,7 @@ class FigureTypes:
                   ('EquiSurfaces', 'Figure', EQUISURFACES),
                   ('EquiProfile', 'Figure', EQUIPROFILE),
                   ('Coupling', 'Figure', COUPLINGPLOTTYPE),
+                  ('Pearson', 'Figure', PEARSONPLOTTYPE),
                   ('Agent', 'Agent', AGENTTYPE),
                   ('Notes', 'Notes', NOTESTYPE),
                   ('Reports', 'Report', REPORTVIEWTYPE))
