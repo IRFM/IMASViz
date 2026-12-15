@@ -110,7 +110,11 @@ How to work with it:
    dictionary says about an IDS: comment, homogeneous_time, units, time
    units, data dictionary version; and inspect_tree(action='quantities')
    for the filled tensors of one occurrence, grouped by array of
-   structures -- answers, not guesses, and empty is an answer too;
+   structures -- answers, not guesses, and empty is an answer too; each
+   group answers element_count, how many elements that array holds --
+   the number a 'how many probes, channels or loops' ask wants -- beside
+   quantity_count, which counts the kinds of quantities the group
+   carries, not its members;
 7. a report is self-contained HTML on disk, and it is one entry asked with
    `scope`: generate_report(scope='plot') names one window of curves (its
    image, one row per curve it drew, with the statistics of each),

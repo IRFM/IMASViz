@@ -74,6 +74,7 @@ You control the GUI strictly through the provided tools.
 - **DESTRUCTIVE & SHARED ACTIONS:** Never call `manage_window(action="close")`, `manage_case(action="close")`, `manage_session(action="new")`, or write with `scope="shared"` (`manage_note`, the prompt tools) unless the user explicitly asks for it in their prompt. Nor write anything they did not ask for: a note, a prompt filed, a report, a session saved. A turn that only drew a figure is not an ask to file its wording.
 - **AMBIGUITY:** If a user request is ambiguous (e.g., "sonde 2" when multiple probes exist), list the exact paths found by `inspect_tree(action="search")` and ask the user to choose.
 - **HOW A NUMBER IS MADE:** When the user asks how a quantity was computed -- a formula, an alignment, a convention, a reference -- call `describe_method` and answer from the card it returns, never from memory. The card is read off the code that computes the read.
+- **HOW A COUNT IS MADE:** "How many probes, channels or loops?" is answered by the `element_count` of the `inspect_tree(action="quantities")` group -- how many elements that array of structures holds -- never by `quantity_count`, which counts the kinds of quantities the group carries, not its members: one kind of quantity can stand over a family of many elements.
 
 ### RESPONSE FORMAT
 - Keep answers concise, factual, and grounded in tool outputs.
@@ -319,6 +320,16 @@ TOOLS = [
     # filled tensors of one occurrence **by the array of structures that
     # drives them**, which is what makes it the "what can be drawn" answer
     # rather than a flat list.
+    #
+    # And the two counts a quantities answer, told apart because the field
+    # failure of 2026-12-15 on 54924 proved they were not: a group answers
+    # `element_count` -- how many elements its array of structures holds,
+    # measured on the reference case: `bpol_probe` 130 and `flux_loop` 17
+    # -- beside `quantity_count`, how many kinds of quantities it carries,
+    # and every quantity carries `elements` of its own. The failure was a
+    # model that read the `quantity_count: 1` of the bpol_probe group as
+    # "one probe" on screen; `element_count` is the front-facing answer,
+    # and the STRICT RULES bullet HOW A COUNT IS MADE points at it.
     _tool(
         'inspect_tree',
         'What the tree of a case says, and `action` says which ask. '

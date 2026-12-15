@@ -571,7 +571,7 @@ pas par valeur.
 | `list_idss` | 0,003 s | 3 171 | ~0,36 s |
 | `load_ids_first` | 0,6 s | 65 | — |
 | `search_nodes` | 0,007 s | 67 770 | plafonné à 16 Ki ≈ +1,85 s |
-| `list_quantities` | 0,05 s | 11 127 | ~1,26 s |
+| `list_quantities` | 0,05 s | 11 207 | ~1,27 s |
 | `describe_node` | 0,003 s | 235 | — |
 | `describe_ids` | 0,003 s | 214 | — |
 | `plot_one` | 2,6 s | 123 | — |
@@ -580,6 +580,14 @@ pas par valeur.
 La colonne « queue » est `min(octets, 16 Ki)` convertie aux taux de §6.3 : la
 boucle (`agent.py:_boundedList`) n'ajoute au tour suivant que 16 Ki − 512
 caractères d'enveloppe, au-delà elle répond la tête et une note de coupe.
+
+**Note du 2026-12-15 (changement de code après l'audit).** La réponse de
+`list_quantities` porte depuis cette date un champ `element_count` par
+groupe — le compteur que l'ask « combien de sondes, canaux ou boucles »
+attend, ajouté par le correctif de comptage de 2026-12-15 (test_238). Les
+octets de cette ligne ont été re-mesurés (11 127 → 11 207, la réponse
+déterministe du cas épinglé avec un champ par groupe de plus) ; le reste
+de l'instantané date toujours du 2026-12-06.
 
 **Ce que la mesure montre.**
 
@@ -592,7 +600,7 @@ caractères d'enveloppe, au-delà elle répond la tête et une note de coupe.
   67,8 Ko bruts — sa limite par défaut de 200 correspondances est atteinte, et
   le plafond de 16 Ki de la boucle lie (le modèle lit la tête plus la note de
   coupe qui lui dit de resserrer la question) ; `list_quantities` produit
-  11,1 Ko, sous le plafond, ajouté entier (~1,3 s par tour). Tout le reste est
+  11,2 Ko, sous le plafond, ajouté entier (~1,3 s par tour). Tout le reste est
   à 3,2 Ko ou moins — sous 0,4 s.
 * **Le plafond de R1 fait son travail et c'est lui qui lie pour la recherche** :
   la production brute vaut quatre fois le plafond ; le modèle ne voit de toute

@@ -28,6 +28,13 @@ changes shape fails here, and the snapshot is regenerated on purpose,
 visible rather than discovered in a report. The walls are node-bound and
 are pinned by order and margin, not by value.
 
+The `list_quantities` byte count is the one number re-measured after the
+campaign: on 2026-12-15 the group answer of the quantities ask gained
+its `element_count` field (the number a "how many probes" ask is
+answered with -- test_238), and the same deterministic answer on the
+same case weighs 11 207 bytes where it weighed 11 127. Everything else
+in the snapshot still dates from 2026-12-06.
+
 What is pinned:
 
 * the snapshot carries what the report reads -- the date, the case and
@@ -40,7 +47,7 @@ What is pinned:
   16 KiB the loop appends -- the cap binds -- while `list_quantities`
   fits under it and is appended whole;
 * the headline byte counts stand: 67 770 for `search_nodes` (200 matches
-  at the default limit), 11 127 for `list_quantities`, 3 171 for
+  at the default limit), 11 207 for `list_quantities`, 3 171 for
   `list_idss` against 1 236 for `list_case_idss`;
 * the registry section §6.7 names every audited gesture -- the report
   cannot drift from the measurement it reports.
@@ -156,7 +163,7 @@ def test_the_headline_byte_counts_stand():
     rows = _rows(_snapshot())
     assert rows['search_nodes']['bytes'] == 67770
     assert rows['search_nodes']['count'] == 200
-    assert rows['list_quantities']['bytes'] == 11127
+    assert rows['list_quantities']['bytes'] == 11207
     assert rows['list_quantities']['count'] == 44
     assert rows['list_idss']['bytes'] == 3171
     assert rows['list_idss']['count'] == 69

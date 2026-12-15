@@ -439,6 +439,16 @@ class CaseOps:
                 result.append({
                     'label': group.label or '(no array of structures)',
                     'along_time': bool(group.alongTime),
+                    # The count a "how many probes/channels/loops" ask
+                    # wants: how many elements the array of structures
+                    # holds, front and centre at the group -- beside
+                    # quantity_count, which counts the kinds of quantities
+                    # the group carries, not the elements of its array.
+                    # Measured on the reference case: bpol_probe answers
+                    # element_count 130 with quantity_count 1, and a model
+                    # that read the 1 as "one probe" is the misread this
+                    # field exists to refuse.
+                    'element_count': group.elementCount(),
                     'quantity_count': len(quantities),
                     'quantities': quantities,
                 })
