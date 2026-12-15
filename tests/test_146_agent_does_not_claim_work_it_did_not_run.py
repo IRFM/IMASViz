@@ -65,6 +65,7 @@ import pytest
 
 from imasviz.VizAgent.agent import (
     AgentLoop, _groundedFigureKeys, unperformedWorkOn)
+from imasviz.VizAgent.jobs import JobRegistry
 from imasviz.VizAgent.llm_client import LLMResponse
 
 from test_110_agent_loop import FakeDispatcher
@@ -76,12 +77,16 @@ class Core:
     (``list_windows``), the key a draw or a mutation worked on (the
     ``figure`` / ``window`` field of the answer), and the state a read
     reports (``curve_stats``). A tool that cannot run is refused by
-    name, the way the real core does."""
+    name, the way the real core does. The job registry is the real one:
+    the loop opens a job for every gesture of ``_LONG_GESTURES`` before
+    it dispatches, and the stub's long gestures run through it the way
+    the real ones do."""
 
     def __init__(self):
         self._open = set()
         self.calls = []
         self.refuse_scale = False
+        self.jobs = JobRegistry()
 
     def list_windows(self):
         return [{'kind': 'Plot', 'label': k, 'key': k,

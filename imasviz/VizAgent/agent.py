@@ -362,11 +362,12 @@ REPEAT_REFUSAL_LIMIT = 3
 # thread, and its answer lands in the registry, where `job_status` reads
 # it back. The threshold is the dispatcher's own wait -- nothing new is
 # measured, and a call that answers under it is the plain synchronous
-# call it was before. One gesture today (`windowed_coupling`, the
-# chantier's first); adding one is adding its name here and giving it
-# the `progress` keyword -- test_234 pins that every name in this set
+# call it was before. Two gestures today (`windowed_coupling`, the
+# chantier's first, and `find_plasma_phases`, the phase cut kept as a
+# job); adding one is adding its name here and giving it the
+# `progress` keyword -- test_234 pins that every name in this set
 # takes the keyword, so the set and the gestures cannot drift apart.
-_LONG_GESTURES = ('windowed_coupling',)
+_LONG_GESTURES = ('windowed_coupling', 'find_plasma_phases')
 
 
 def _takesProgress(method):

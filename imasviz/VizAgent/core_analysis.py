@@ -442,7 +442,7 @@ class AnalysisOps:
                            error_plateau=0.05, min_plateau=None,
                            dist_plateau=None, along=None, indices=None,
                            signal=None, figure_key=None, name=None,
-                           comment=None):
+                           comment=None, progress=None):
         """Cut a shot into its physical phases, from the plateaus of its signals.
 
         `signals` is the explicit list of IMAS leaves the shot is cut on -- the
@@ -496,10 +496,19 @@ class AnalysisOps:
                 'The signal "%s" limits the marks to one signal, and the '
                 'marks sit on a figure: name the figure with `figure_key`, '
                 'and the signal it is cut on among `signals`.' % signal)
+
+        def say(percent, message, partial_data=None):
+            if progress is not None:
+                progress(int(percent), message, partial_data)
+
+        say(5, 'the shot is cut on %d signal(s)' % len(signals))
         reads = []
-        for path in signals:
+        for position, path in enumerate(signals):
+            say(5 + 40.0 * (position + 1) / len(signals),
+                'reading %s' % path)
             x, y = self._readPhaseSignal(uri, str(path), along, indices)
             reads.append({'name': str(path), 't': x, 'v': y})
+        say(50, 'the phases are cut along the plateaus of the signals')
         block = segment_phases(
             reads,
             disruption_time=disruption_time,
@@ -529,6 +538,7 @@ class AnalysisOps:
             # would not agree with the text -- and each is drawn in the
             # colour of the signal it came from, so the current's plateaus
             # are told apart from the auxiliary's on the same figure
+            say(85, 'the plateau boundaries are marked on %s' % figure_key)
             answer['markers'] = self._addPhaseMarkers(frame, figure_key,
                                                        block['signals'],
                                                        signal=signal)
@@ -543,6 +553,7 @@ class AnalysisOps:
                 except ValueError:
                     image = None
             out = self._namedReport(name, len(block['segments']))
+            say(95, 'the cut is written as a report page')
             self._writePhasesReport(out, uri=uri, block=block,
                                     reads=reads, image=image,
                                     comment=comment)
@@ -550,6 +561,7 @@ class AnalysisOps:
             self._logFor([uri],
                          'find_plasma_phases wrote %s: %d phase(s).'
                          % (out, len(block['segments'])))
+        say(100, 'the phases of the shot are answered')
         return answer
 
     def _writePhasesReport(self, path, uri, block, reads, image,
