@@ -163,6 +163,60 @@ def test_the_page_draws_with_the_served_bundle():
     assert 'notePlotlyRefusal' in text, 'the Plotly refusal is not named'
 
 
+def test_the_page_does_not_draw_a_range_as_a_curve(qapp):
+    """The field report of the first trial: `find_plasma_phases` answers
+    `window: [t_start, t_end]` -- the shot's span, the payload's one
+    numeric array -- and the page drew it as a curve against the indices
+    0 and 1: a line between two meaningless points. The rule the page
+    now holds, read off the functions it ships and evaluated -- the jobs
+    module is ES5, so QJSEngine carries it, the whole inline script does
+    not: an array is a curve when it carries an abscissa or holds at
+    least three values; a pair with no abscissa is a range, and the JSON
+    below the chart carries it."""
+    qml = pytest.importorskip('PySide6.QtQml')
+    # `qapp` is not decoration here: a QJSEngine built with no
+    # QCoreApplication standing qFatal's -- the process aborts, core
+    # dumped, no traceback to read (measured: "QJSEngine: Must construct
+    # a QCoreApplication before a QJSEngine"). The fixture is what puts
+    # one there.
+    text = page()
+    block = text[text.index('function isNumberArray'):
+                 text.index("document.addEventListener('DOMContentLoaded'")]
+    engine = qml.QJSEngine()
+    result = engine.evaluate(
+        '(function () {\n%s\nreturn {\n'
+        '  range: plotTraces({window: [32.1, 48.3], segments: [],'
+        ' signals: [], figure: "Plot1", markers: 8,'
+        ' marker_signals: []}) === null,\n'
+        '  pairWithAbscissa: plotTraces({x: [0, 1], v: [5, 6]}) !== null,'
+        '\n  triple: plotTraces({v: [1, 2, 3]}) !== null,\n'
+        '  nothing: plotTraces({segments: [], signals: []}) === null\n'
+        '};\n})()' % block)
+    assert not result.isUndefined(), 'the jobs block does not evaluate'
+    for name in ('range', 'pairWithAbscissa', 'triple', 'nothing'):
+        assert result.property(name).toBool(), \
+            'the page draws the %s case the way it should not' % name
+
+
+def test_the_result_node_enters_the_card_before_the_chart_is_drawn():
+    """The overflow of the same field report: the chart ran past the card
+    and the column beside it. The mechanism is DOM order -- `drawPlot`
+    ran while the host was still detached from the document, a detached
+    host answers a width of 0, and Plotly then sizes its SVG at its
+    default 700 px. The pin is the order itself, read off the function
+    that ships: the node joins the card before anything is drawn into
+    it, so the host carries its real width."""
+    text = page()
+    body = text[text.index('function showJobResult'):
+                text.index('function applyJobFilter')]
+    assert 'job.node.appendChild(job.resultNode)' in body, \
+        'the result node never joins the card'
+    assert body.index('job.node.appendChild(job.resultNode)') < \
+        body.index('drawPlot(plotHost'), \
+        'the chart is drawn while its host is still detached from the ' \
+        'document: Plotly sizes it at its default width and it overflows'
+
+
 def test_the_page_asks_job_status_for_the_answer():
     """The result is not on the stream -- the registry keeps it, and
     `job_status` is the read that answers it (the loop grounds work on

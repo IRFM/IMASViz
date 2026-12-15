@@ -2336,10 +2336,16 @@ details.tool summary strong { color: var(--accent-strong); }
     // to draw: the `x` key is the abscissa of the others when it holds
     // one, the index otherwise. What the gesture answers is the payload's
     // shape to read -- the contract does not name keys, it says arrays.
+    // An array is a curve when it carries an abscissa or holds at least
+    // three values: a pair with no abscissa is a range -- the shot's
+    // `window` [t_start, t_end], say -- and drawn against the indices 0
+    // and 1 it is a line that says nothing, where the JSON below the
+    // chart says everything.
     if (!data || typeof data !== 'object') return null;
     var abscissa = isNumberArray(data.x) ? data.x : null;
     var keys = Object.keys(data).filter(function (key) {
-      return key !== 'x' && isNumberArray(data[key]);
+      if (key === 'x' || !isNumberArray(data[key])) return false;
+      return abscissa || data[key].length > 2;
     });
     if (!keys.length) return null;
     return keys.map(function (key) {
@@ -2485,6 +2491,12 @@ details.tool summary strong { color: var(--accent-strong); }
   function showJobResult(job, record) {
     if (job.resultNode) { job.resultNode.remove(); job.resultNode = null; }
     job.resultNode = el('div', { 'class': 'jobResult' });
+    // The node goes into the card before anything is drawn into it: a
+    // host detached from the document answers a width of 0, and Plotly
+    // then sizes its SVG at its default 700 px -- a chart wider than the
+    // card, overflowing it and the column beside it. Attached first, the
+    // host carries its real width and the chart is sized to it.
+    job.node.appendChild(job.resultNode);
     if (record.status === 'error' && record.error) {
       job.resultNode.appendChild(
         el('div', { 'class': 'jobErr' }, [String(record.error)]));
@@ -2508,7 +2520,6 @@ details.tool summary strong { color: var(--accent-strong); }
       if (text.length > 1200) text = text.slice(0, 1200) + ' …';
       job.resultNode.appendChild(el('pre', {}, [text]));
     }
-    job.node.appendChild(job.resultNode);
   }
 
   function applyJobFilter() {
