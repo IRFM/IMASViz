@@ -116,12 +116,20 @@ class JobRegistry:
             self._append(record)
 
     def fail(self, job_id, error):
-        """Close a job as `error`, naming the `error` that closed it."""
+        """Close a job as `error`, naming the `error` that closed it.
+
+        The `message` of the record becomes the error text too: the
+        stream carries the six fields of the contract and `message` is
+        the one a card reads, so a job that closed as `error` wearing
+        the message of its last move would show the flag and say
+        nothing of why. `job_status` still answers `error` whole.
+        """
         with self._lock:
             record = self._job(job_id)
             self._open_for(record, 'failed')
             record['status'] = ERROR
             record['error'] = str(error)
+            record['message'] = str(error)
             record['finished_at'] = time.time()
             self._append(record)
 

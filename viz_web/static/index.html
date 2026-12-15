@@ -1977,12 +1977,16 @@ details.tool summary strong { color: var(--accent-strong); }
     }).catch(function (e) {
       appendLine('REFUSAL — ' + e, 'refusal');
       return null;
-    }).then(function () {
+    }).then(function (value) {
       // A capture the page asked for is a picture the request asked
       // for, and the gallery is where the asks of a request stand:
       // asked again, so the one just taken is there when the user
-      // looks.
+      // looks. The value travels on: the Read button of a job card
+      // draws what this ask resolves to, and a trailing step that
+      // answers nothing would hand it the empty ask instead of the
+      // record it just fetched.
       buildGallery().catch(function () {});
+      return value;
     });
   }
 
