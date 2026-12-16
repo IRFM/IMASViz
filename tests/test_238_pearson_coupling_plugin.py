@@ -963,6 +963,13 @@ def test_the_amplitudes_map_draws_amplitude_and_phase(session):
         # phase row share the x axis with their own column, the y axis with
         # their own row.
         assert len(frame.fig.axes) == 2 * len(PHASES)
+        # The phase titles name the phase alone: the amplitude and the
+        # phase are read at every sample of the phase, and no sliding
+        # window here has a duration -- the correlation maps wear
+        # "(0.2 s window)", this reading wears nothing but the phase.
+        for column, name in enumerate(PHASES):
+            if name in result['phases']:
+                assert frame.fig.axes[column].get_title() == name
         amp_axis = frame.fig.axes[0]
         phase_axis = frame.fig.axes[len(PHASES)]
         assert amp_axis.get_ylabel().startswith('Mode amplitude |B_m|')

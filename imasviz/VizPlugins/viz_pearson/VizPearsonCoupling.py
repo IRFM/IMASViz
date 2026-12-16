@@ -676,7 +676,11 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         miss it entirely, and this reading finds it. The phase row draws the
         unwrapped phase, so the rotation rate dphi/dt reads as a slope, and
         the steps between windows stay continuous because the analysis
-        unwrapped along the whole clock before cutting them.
+        unwrapped along the whole clock before cutting them. The phase
+        titles name the phase alone: the amplitude and the phase are read at
+        every sample of the phase, and there is no sliding window here for a
+        duration to belong to -- the "(0.2 s window)" the correlation maps
+        wear is the sliding window's, not this reading's.
         """
         self.fig.set_size_inches(4.2 * len(names), 6.4)
         rows = self.fig.subplots(2, len(names), sharex='col', sharey='row')
@@ -686,8 +690,7 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             phase = result['phases'][name]
             rows[0, column].plot(phase['t'], phase['amplitude'], lw=1.0)
             rows[1, column].plot(phase['t'], phase['phase'], lw=1.0)
-            rows[0, column].set_title('%s (%g s window)'
-                                      % (name, phase['duration_s']))
+            rows[0, column].set_title(name)
             rows[1, column].set_xlabel('Time [s]')
         rows[0, 0].set_ylabel(amp_label)
         rows[1, 0].set_ylabel(r'Phase $\phi_m$ (rad)')
