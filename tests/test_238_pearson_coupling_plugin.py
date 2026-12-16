@@ -38,7 +38,10 @@ phase and drawn as one heatmap per phase. What this file pins, layer by layer:
   pulls one pure mode out of a matrix exactly and masks dead probes;
   `analyze_coupling` called with its defaults answers the map it answered
   before the options existed; and the window's mode combo pre-fills the
-  mode reading (50.0 Hz, envelope) and resets it going back.
+  high-pass at 10.0 Hz going to the modes -- keeping the slow modes and
+  the locking precursors, which a 50.0 Hz cutoff erases -- and resets it
+  going back. The envelope stays unchecked: correlating two strictly
+  positive envelopes leaves a pink floor over the whole plateau.
 * **the window is a figure like the others.** Registered under its own
   `FigureTypes` prefix (`PearsonView:`), in `MENU_ORDER`, parented on the
   shot view and not embedded in the MDI area, stamped for the sessions, put
@@ -783,14 +786,17 @@ def test_the_mode_controls_prefill_the_mode_reading(session):
     assert frame.modeCombo.currentData() == 'raw'
     assert frame.hpSpin.value() == 0.0
     assert not frame.envCheck.isChecked()
-    # Selecting the poloidal modes pre-fills the high-pass at 50.0 Hz and
-    # checks the envelope -- the reading a high-passed reference is read
-    # with.
+    # Selecting the poloidal modes pre-fills the high-pass at 10.0 Hz:
+    # enough to take the global ramp out while keeping the slow modes and
+    # the locking precursors -- a 50.0 Hz cutoff erases the slow events the
+    # decomposition is read for. The envelope stays unchecked: correlating
+    # two strictly positive envelopes leaves a uniform pink floor over the
+    # whole plateau.
     frame.modeCombo.setCurrentIndex(modesIndex(frame))
-    assert frame.hpSpin.value() == 50.0
-    assert frame.envCheck.isChecked()
-    # Back to the raw probes, both reset: the window returns to the map it
-    # opened with.
+    assert frame.hpSpin.value() == 10.0
+    assert not frame.envCheck.isChecked()
+    # Back to the raw probes, the high-pass resets: the window returns to
+    # the map it opened with.
     frame.modeCombo.setCurrentIndex(0)
     assert frame.hpSpin.value() == 0.0
     assert not frame.envCheck.isChecked()
@@ -811,10 +817,25 @@ def test_the_modes_map_draws_one_column_per_mode(session):
             phase = result['phases'][name]
             assert phase['corr'].shape[1] == len(MODE_NUMBERS)
             assert phase['corr'].shape[0] == phase['t'].size
-        # Three pictures plus the colorbar, and the y axis says what the
-        # columns are now.
-        assert len(frame.fig.axes) == 4
-        assert frame.fig.axes[0].get_ylabel() == 'Poloidal mode m'
+        # Three pictures, no colorbar -- the modes are four integers, not a
+        # continuum, so they are drawn as curves, one per mode, on a
+        # correlation axis.
+        assert len(frame.fig.axes) == 3
+        first = frame.fig.axes[0]
+        assert first.get_ylabel() == 'Pearson r'
+        assert first.get_ylim() == (-1.05, 1.05)
+        # The four mode curves plus the dashed zero line the axis carries.
+        lines = first.get_lines()
+        assert len(lines) == len(MODE_NUMBERS) + 1
+        legend = first.get_legend()
+        assert legend is not None
+        assert [text.get_text() for text in legend.texts] == \
+            ['m = %d' % m for m in MODE_NUMBERS]
+        for axis in frame.fig.axes:
+            assert not axis.collections, 'no heatmap in the modes map'
+        suptitle = frame.fig._suptitle.get_text()
+        assert 'poloidal modes' in suptitle
+        assert 'probes' not in suptitle
         assert frame.lastAngles.tolist() == [float(m) for m in MODE_NUMBERS]
     finally:
         # The window comes back as it opened: the raw map of this case, so

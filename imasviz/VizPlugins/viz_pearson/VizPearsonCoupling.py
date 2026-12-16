@@ -49,9 +49,13 @@ What the window answers, and what it deliberately does not:
   (Raw probes / Poloidal modes m=1..4), the high-pass spin box and the Hilbert
   envelope check box open on the study's defaults -- raw, 0.0 Hz, unchecked --
   so the window draws the map it always drew; selecting the poloidal modes
-  pre-fills the high-pass at 50.0 Hz and checks the envelope, going back to
-  the raw probes resets both. The y axis says what the columns are, off the
-  analysis's `y_label`.
+  pre-fills the high-pass at 10.0 Hz -- enough to take the global ramp out
+  while keeping the slow modes and the locking precursors -- and leaves the
+  envelope unchecked: correlating two strictly positive envelopes leaves a
+  pink floor over the whole plateau. Going back to the raw probes resets the
+  high-pass. The modes are drawn as one curve per mode on a correlation axis
+  -- four integers are not a continuum a heatmap was made for -- and the y
+  axis says what the columns are, off the analysis's `y_label`.
 
 Measured on the reference case (WEST 54924 run 0, DD 3.35.0): `magnetics`
 occurrence 0 holds `bpol_probe` 130 elements of 17 344 samples (all finite),
@@ -97,7 +101,8 @@ from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
 from imasviz.VizGUI.VizTreeView.QVizTreeNode import resolveIDSPath
 
 from imasviz.VizPlugins.viz_pearson.pearson_analysis import (
-    DEFAULT_DURATIONS, PHASES, analyze_coupling, phase_markers)
+    DEFAULT_DURATIONS, MODE_NUMBERS, PHASES, analyze_coupling,
+    phase_markers)
 
 
 # The marker the dictionary puts on an error field, spelled as everywhere
@@ -504,20 +509,23 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
     # -- the map ------------------------------------------------------------------
 
     def _onModeChanged(self):
-        """The mode combo pre-fills the options the mode decomposition reads with.
+        """The mode combo pre-fills the option the mode decomposition reads with.
 
-        Selecting the poloidal modes puts the high-pass at 50.0 Hz (when it
-        stood at 0.0) and checks the Hilbert envelope -- the reading a
-        high-passed reference is correlated with; going back to the raw
-        probes resets both, so the window returns to the map it opened with.
+        Selecting the poloidal modes puts the high-pass at 10.0 Hz (when it
+        stood at 0.0): enough to take the global ramp out while keeping the
+        slow modes and the locking precursors -- a 50.0 Hz cutoff erases the
+        slow events the decomposition is read for (the 46.3 s break of the
+        reference case among them). The Hilbert envelope stays unchecked:
+        correlating two strictly positive envelopes leaves a uniform pink
+        floor (r ~ +0.2) over the whole plateau. Going back to the raw
+        probes resets the high-pass, so the window returns to the map it
+        opened with.
         """
         if self.modeCombo.currentData() == 'modes':
             if self.hpSpin.value() == 0.0:
-                self.hpSpin.setValue(50.0)
-            self.envCheck.setChecked(True)
+                self.hpSpin.setValue(10.0)
         else:
             self.hpSpin.setValue(0.0)
-            self.envCheck.setChecked(False)
 
     def redraw(self):
         """Read the case, analyse it, draw it. A refusal is a sentence, not a dialog."""
@@ -578,14 +586,22 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             return
         self.fig.set_size_inches(4.2 * len(names), 3.2)
         axes = self.fig.subplots(1, len(names), sharey=True)
+        # The modes are four integers, not a continuum: pcolormesh paints
+        # them as four striped bands, so they are drawn as curves instead,
+        # one per mode, on a correlation axis. The probes are the continuum
+        # the heatmap was made for, and keep it.
+        is_modes = result.get('y_label') == 'Poloidal mode m'
         mesh = None
         for axis, name in zip(axes, names):
             phase = result['phases'][name]
             y = angles if angles is not None \
                 else np.arange(result['n_probes'])
-            mesh = axis.pcolormesh(phase['t'], y, phase['corr'].T,
-                                   cmap='RdBu_r', vmin=-1.0, vmax=1.0,
-                                   shading='auto')
+            if is_modes:
+                axis.plot(phase['t'], phase['corr'], lw=1.0)
+            else:
+                mesh = axis.pcolormesh(phase['t'], y, phase['corr'].T,
+                                       cmap='RdBu_r', vmin=-1.0, vmax=1.0,
+                                       shading='auto')
             axis.set_title('%s (%g s window)' % (name, phase['duration_s']))
             axis.set_xlabel('Time [s]')
             # What the columns are is the analysis's answer, not the window's:
@@ -595,11 +611,18 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             # 2 pi), the element index when it does not, and the mode number
             # m when the decomposition was asked for.
             axis.set_ylabel(result.get('y_label', 'Probe index'))
-        if mesh is not None:
+        if is_modes:
+            axes[0].set_ylim(-1.05, 1.05)
+            axes[0].axhline(0.0, color='0.6', lw=0.8, ls='--')
+            axes[0].legend(['m = %d' % m for m in MODE_NUMBERS],
+                           loc='upper right', fontsize=8)
+            axes[0].set_ylabel('Pearson r')
+        elif mesh is not None:
             self.fig.colorbar(mesh, ax=list(axes), label='Pearson r')
-        self.fig.suptitle('Pearson coupling — %s occurrence %d, %d probes'
+        self.fig.suptitle('Pearson coupling — %s occurrence %d, %d %s'
                           % (self.idsName, self.occurrence,
-                             result['n_probes']))
+                             result['n_probes'],
+                             'poloidal modes' if is_modes else 'probes'))
         self.canvas.draw_idle()
 
     def sayDescriptors(self, result):
