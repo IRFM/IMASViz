@@ -46,6 +46,17 @@ phase and drawn as one heatmap per phase. What this file pins, layer by layer:
   `FigureTypes` prefix (`PearsonView:`), in `MENU_ORDER`, parented on the
   shot view and not embedded in the MDI area, stamped for the sessions, put
   back on the screen by a reuse call, hidden and keyed by its close box.
+* **the reference spans every IDS the tree holds.** The reference combo
+  walks every loaded IDS and occurrence -- the probes' own keeps its bare
+  path, any other stands behind its origin (`magnetics/1: …`) -- and
+  another IDS keeps its own clock, which `analyze_coupling` interpolates on
+  the probes'. The *Reference IDS* combo and its *Load* button ask the case
+  for an IDS the tree has not built yet. Measured: `magnetics` occurrence 1
+  does not hold the occurrence-0 structure at all -- no `method`, no
+  `bpol_probe` -- but `b_field_pol_probe[i].voltage.data` on a **1 MHz**
+  clock of 1 000 000 samples over 32.07 to 42.07 s; and `equilibrium`
+  (homogeneous_time = 0, loaded in 0.26 s for its first slice) is the named
+  refusal of a reference on no single clock.
 
 Measured on the reference case (WEST 54924 run 0, DD 3.35.0): `magnetics`
 holds occurrences **[0, 1]**; occurrence 0 carries **17 344** samples on a
@@ -768,10 +779,28 @@ def test_the_subpath_after_names_the_quantity_inside_the_array():
 
 
 def test_the_reference_combo_prefers_the_plasma_current():
-    references = [('magnetics.a.b.data', None),
-                  ('magnetics.method[i].ip.data', None)]
-    assert defaultReferenceIndex(references) == 1
-    assert defaultReferenceIndex([references[0]]) == 0
+    def ref(label, ids, occ, path):
+        return (label, ids, occ, path, None)
+
+    references = [ref('magnetics.a.b.data', 'magnetics', 0,
+                      'magnetics.a.b.data'),
+                  ref('magnetics.method[i].ip.data', 'magnetics', 0,
+                      'magnetics.method[i].ip.data')]
+    assert defaultReferenceIndex(references, 'magnetics', 0) == 1
+    assert defaultReferenceIndex([references[0]], 'magnetics', 0) == 0
+    # The current of the probes' own IDS and occurrence is preferred over
+    # another IDS's: the map phases on the current of the case it studies.
+    mixed = [references[1],
+             ref('wall/0: wall.time', 'wall', 0, 'wall.time')]
+    assert defaultReferenceIndex(mixed, 'magnetics', 0) == 0
+    # A case whose current stands on another IDS opens on it rather than on
+    # nothing.
+    elsewhere = [ref('bolometer/0: channel[i].power.data', 'bolometer', 0,
+                     'bolometer.channel[i].power.data'),
+                 references[1]]
+    assert defaultReferenceIndex(elsewhere, 'magnetics', 0) == 1
+    # Nothing holds a current: the first entry.
+    assert defaultReferenceIndex([references[0]], 'bolometer', 0) == 0
 
 
 # --------------------------------------------------------------------------
@@ -1505,3 +1534,92 @@ def test_a_case_that_holds_no_probe_family_is_refused_by_name(session,
     # written once that window exists, so a refused run hands the same number
     # to the next one.
     assert session.api.GetNextKeyForFigure(KIND) == nextKeyBefore
+
+
+# --------------------------------------------------------------------------
+# The reference spans every IDS: another occurrence, another diagnostic
+#
+# These three run last and in this order: the first loads `magnetics/1` into
+# the shared view through the window's own *Load* button, the second loads
+# `equilibrium/0` the same way -- the case's inventory is shared, and each
+# reads what the one before it loaded.
+# --------------------------------------------------------------------------
+
+def test_the_load_combo_offers_what_the_case_holds_but_the_tree_has_not(session):
+    frame = session.frame
+    labels = [frame.loadCombo.itemText(i)
+              for i in range(frame.loadCombo.count())]
+    # The case holds 26 IDSs and 42 (IDS, occurrence) pairs; the window
+    # opened with `magnetics/0` on the tree, so the combo offers the other
+    # 41 -- sorted by IDS name, then by occurrence.
+    assert len(labels) == 41
+    assert labels == sorted(labels)
+    assert 'magnetics/1' in labels
+    assert 'equilibrium/0' in labels
+    # What the tree already holds is not offered twice.
+    assert 'magnetics/0' not in labels
+    # The reference combo at this point holds the probes' own occurrence
+    # only: every entry is a bare path, none wears an origin.
+    texts = [frame.refCombo.itemText(i) for i in range(frame.refCombo.count())]
+    assert texts
+    assert all(': ' not in text for text in texts)
+
+
+def test_the_load_button_loads_an_occurrence_and_offers_its_quantities(session):
+    frame = session.frame
+    labels = [frame.loadCombo.itemText(i)
+              for i in range(frame.loadCombo.count())]
+    frame.loadCombo.setCurrentIndex(labels.index('magnetics/1'))
+    assert frame.loadReferenceIds() is True
+
+    # The reference combo now offers the occurrence's quantities behind
+    # their origin, and opens on the first of them. Measured: occ 1 does
+    # not hold the occ-0 structure -- no `method`, no `bpol_probe` -- but
+    # `b_field_pol_probe[i].voltage.data` and `time`, the 1 MHz pickcoil
+    # acquisition of the same shot.
+    data = frame.refCombo.currentData()
+    assert (data[0], data[1]) == ('magnetics', 1)
+    texts = [frame.refCombo.itemText(i) for i in range(frame.refCombo.count())]
+    VOLTAGE_REF = 'magnetics/1: magnetics.b_field_pol_probe[i].voltage.data'
+    assert VOLTAGE_REF in texts
+    # The standing occ-0 entries keep their bare paths.
+    assert REFERENCE_PATH in texts
+    # The load combo no longer offers what was just loaded.
+    labels = [frame.loadCombo.itemText(i)
+              for i in range(frame.loadCombo.count())]
+    assert 'magnetics/1' not in labels
+    assert 'equilibrium/0' in labels
+
+    # The read goes through the occurrence's own IDS: its clock is the
+    # 1 MHz one -- 1 000 000 samples over 32.07 to 42.07 s --, not the
+    # probes' 17 344 over the whole shot.
+    frame.refCombo.setCurrentIndex(texts.index(VOLTAGE_REF))
+    t, v = frame.readReference()
+    assert t.size == 1_000_000
+    assert v.size == t.size
+    assert t[0] == pytest.approx(32.0693, abs=0.001)
+    assert t[-1] == pytest.approx(42.0692, abs=0.001)
+
+
+def test_a_reference_on_a_dynamic_ids_is_refused_by_name(session):
+    frame = session.frame
+    labels = [frame.loadCombo.itemText(i)
+              for i in range(frame.loadCombo.count())]
+    frame.loadCombo.setCurrentIndex(labels.index('equilibrium/0'))
+    assert frame.loadReferenceIds() is True
+
+    # The equilibrium quantities join the list behind their origin, and the
+    # combo opens on the first of them.
+    data = frame.refCombo.currentData()
+    assert (data[0], data[1]) == ('equilibrium', 0)
+    assert frame.refCombo.currentText().startswith('equilibrium/0: ')
+    texts = [frame.refCombo.itemText(i) for i in range(frame.refCombo.count())]
+    assert any(text.startswith('equilibrium/0: ') for text in texts)
+    # The occ-0 magnetics entries are still offered beside them.
+    assert REFERENCE_PATH in texts
+
+    # The equilibrium keeps its time along a dynamic array of structures
+    # (homogeneous_time = 0): it holds no single clock, and the refusal
+    # names the IDS, the occurrence and the path it read.
+    with pytest.raises(ValueError, match='does not hold a single clock'):
+        frame.readReference()

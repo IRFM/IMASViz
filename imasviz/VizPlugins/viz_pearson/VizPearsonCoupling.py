@@ -33,6 +33,19 @@ What the window answers, and what it deliberately does not:
   default: the plasma current is what `VizAnalysis.phases` labels a flat-top
   on). A case with no `i_passive` -- which is every case this node holds --
   reads its reference from whatever it does hold.
+* **the reference spans every IDS the tree holds.** The reference combo
+  walks every loaded IDS and occurrence, not only the probes' one: the
+  plasma current of another occurrence of `magnetics`, a quantity of a
+  diagnostic loaded beside the probes. The probes' own occurrence keeps its
+  bare path as the label; any other stands behind its origin --
+  `bolometer/0: channel[i].power.data` -- and another IDS keeps its own
+  clock, which `analyze_coupling` interpolates on the probes'. An IDS whose
+  time varies along a dynamic array of structures (`homogeneous_time = 0` —
+  the equilibrium, the bolometer, the antennas on the reference case) holds
+  no single clock to read, and its quantities are refused by name. The
+  *Reference IDS* combo and its *Load* button ask the case for an IDS the
+  tree has not built yet, and its quantities join the reference list behind
+  their origin.
 * **the phases are read, and a hand moves them.** The four markers are
   detected from the reference signal when the window opens (`phase_markers`,
   over `VizAnalysis.phases.segment_phases`) and the four spin boxes stay
@@ -210,46 +223,97 @@ def probeFamilies(view, idsName, occurrence):
 
 
 def referenceQuantities(view, idsName, occurrence):
-    """The reference candidates: one entry per quantity path of one occurrence.
+    """The reference candidates: every quantity the tree holds, any IDS.
 
-    A reference is a single signal on the IDS's clock, so the entries are the
+    A reference is a single signal on one clock, so the entries are the
     one-dimensional, non-error quantity paths the tree holds -- not one per
     element -- and each stands on the first node the tree holds for it. A
     0D leaf (a coordinate, an angle) is not a signal: it holds one number,
     and the map would refuse it at the first read for a reason the combo
     could have kept out of the list.
+
+    The walk spans every loaded IDS and occurrence, not only the probes'
+    one: the reference may be the plasma current of another occurrence of
+    the same IDS -- two occurrences of `magnetics` on this case hold 17 344
+    samples on one and 1 000 000 on the other -- or a quantity of a
+    diagnostic the tree has loaded beside the probes. Each entry is
+    `(label, ids, occurrence, path, node)`: the probes' own IDS and
+    occurrence keep their bare path as the label, and any other stands
+    behind its origin -- `bolometer/0: channel[i].power.data` -- because a
+    label that does not say which IDS and which occurrence answers a
+    question the combo cannot.
     """
-    byPath = {}
+    byKey = {}
     order = []
     for node in view.signalsList:
-        if node.getIDSName() != idsName:
-            continue
-        if node.getOccurrence() != occurrence:
-            continue
+        refIds = node.getIDSName()
+        refOcc = node.getOccurrence()
         path = node.getParametrizedDataPath()
-        if path is None or path in byPath:
+        if path is None:
+            continue
+        key = (refIds, refOcc, path)
+        if key in byKey:
             continue
         if ERROR_FIELD in path:
             continue
         if leafDataDimension(node.getDataType()) != 1:
             continue
-        byPath[path] = node
-        order.append(path)
-    return [(path, byPath[path]) for path in order]
+        byKey[key] = node
+        order.append(key)
+    references = []
+    for key in order:
+        refIds, refOcc, path = key
+        if (refIds, refOcc) == (idsName, occurrence):
+            label = path
+        else:
+            label = '%s/%d: %s' % (refIds, refOcc, path)
+        references.append((label, refIds, refOcc, path, byKey[key]))
+    return references
 
 
-def defaultReferenceIndex(references):
+def defaultReferenceIndex(references, idsName, occurrence):
     """Where the reference combo opens: the plasma current when the case holds one.
 
     `VizAnalysis.phases` labels a flat-top on a signal whose name says it is
     the current, and `method[i].ip.data` is the leaf this stack spells it by
-    -- so a window that opens on the current detects its phases, and a case
-    with no `ip` opens on the first quantity the tree holds.
+    -- so a window that opens on the current detects its phases. The current
+    of the probes' own IDS and occurrence is preferred over any other: the
+    map phases on the current of the case it studies. Then `.ip.data`
+    anywhere in the tree -- a case whose current stands on another IDS opens
+    on it rather than on nothing --, and the first entry when nothing holds a
+    current.
     """
-    for index, (path, _node) in enumerate(references):
+    for index, (_label, refIds, refOcc, path, _node) in enumerate(references):
+        if (refIds, refOcc) == (idsName, occurrence) \
+                and path.endswith('.ip.data'):
+            return index
+    for index, (_label, _refIds, _refOcc, path, _node) in enumerate(references):
         if path.endswith('.ip.data'):
             return index
     return 0
+
+
+def unloadedReferenceIds(view):
+    """[(ids, occurrence), ...] the case holds data for and the tree has not built.
+
+    Asked of the case itself -- `QVizCaseOccurrences.occurrencesOf`, 0.10 s
+    for the whole inventory of a case -- over every IDS root the dictionary
+    declares (the view holds one root per IDS whether or not the case has
+    data for it), and minus the occurrences `ids_roots_occurrence` already
+    holds: the load combo offers what loading would add, never a pair the
+    tree has. An IDS the case does not know at all answers no occurrence and
+    drops out.
+    """
+    pairs = []
+    for name in sorted(view.IDSRoots):
+        try:
+            occurrences = view.occurrences.occurrencesOf(name)
+        except ValueError:
+            continue
+        for occurrence in occurrences:
+            if '%s/%d' % (name, occurrence) not in view.ids_roots_occurrence:
+                pairs.append((name, occurrence))
+    return pairs
 
 
 class PearsonWindow(QVizClosableWindow, QMainWindow):
@@ -303,9 +367,10 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         self.probeCombo.setCurrentIndex(
             max(range(len(families)), key=lambda i: families[i].count))
         self.refCombo = QComboBox(controls)
-        for path, _node in references:
-            self.refCombo.addItem(path)
-        self.refCombo.setCurrentIndex(defaultReferenceIndex(references))
+        for label, refIds, refOcc, path, node in references:
+            self.refCombo.addItem(label, (refIds, refOcc, path, node))
+        self.refCombo.setCurrentIndex(
+            defaultReferenceIndex(references, idsName, occurrence))
 
         grid.addWidget(QLabel('Probes', controls), 0, 0)
         grid.addWidget(self.probeCombo, 0, 1)
@@ -395,6 +460,20 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         grid.addWidget(self.envCheck, 3, 6, 1, 2)
         grid.addWidget(QLabel('Max lag', controls), 4, 2)
         grid.addWidget(self.maxLagSpin, 4, 3)
+
+        # The reference may stand on an IDS the tree has not loaded: the
+        # case answers which occurrences it holds (`QVizCaseOccurrences`,
+        # 0.10 s for the whole inventory), this combo names them, and the
+        # button asks the load command for one -- the synchronous ask the
+        # plugin entry itself uses. The quantities the load adds join the
+        # reference combo behind their origin.
+        self.loadCombo = QComboBox(controls)
+        self.loadButton = QPushButton('Load', controls)
+        self.loadButton.clicked.connect(self.loadReferenceIds)
+        self._refreshLoadCombo()
+        grid.addWidget(QLabel('Reference IDS', controls), 5, 2)
+        grid.addWidget(self.loadCombo, 5, 3)
+        grid.addWidget(self.loadButton, 5, 4, 1, 2)
         outer.addWidget(controls)
 
         # constrained_layout, not `tight_layout` at draw time: the colorbar
@@ -438,16 +517,40 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         return np.asarray(ids.time, dtype=float)
 
     def readReference(self):
-        """The reference signal as (t, v) on the IDS's clock."""
-        path, node = self.references[self.refCombo.currentIndex()]
-        t = self._clock()
+        """The reference signal as (t, v) on the reference's own clock.
+
+        The reference may stand on another IDS or another occurrence than
+        the probes -- the combo walks every loaded IDS --, and another IDS
+        keeps its own clock: two occurrences of `magnetics` on this case
+        hold 17 344 samples on one and 1 000 000 on the other.
+        `analyze_coupling` interpolates the reference on the probes' clock
+        (its ends clamped), so the two clocks never have to agree -- but the
+        reference has to be a signal on **one** clock, and an IDS whose time
+        varies along a dynamic array of structures (`homogeneous_time = 0` —
+        the equilibrium, the bolometer, the antennas on this case) holds no
+        single clock to read. Both refusals name what they read.
+        """
+        refIds, refOcc, path, node = self.refCombo.currentData()
+        if (refIds, refOcc) == (self.idsName, self.occurrence):
+            t = self._clock()
+        else:
+            ids = self.view.dataSource.get(refIds, refOcc)
+            homogeneous = ids.ids_properties.homogeneous_time
+            if int(homogeneous) != 1:
+                raise ValueError(
+                    'the reference %s/%d (%s) lives on an IDS that does not '
+                    'hold a single clock (homogeneous_time = %s): its '
+                    'quantities vary along a dynamic array of structures, '
+                    'and the map reads one signal on one clock.'
+                    % (refIds, refOcc, path, homogeneous))
+            t = np.asarray(ids.time, dtype=float)
         v = np.asarray(node.resolvePath(node.evaluateDataPath()),
                        dtype=float).ravel()
         if v.size != t.size:
             raise ValueError(
-                'the reference %s holds %d samples and the %s clock %d: it is '
-                'not read on one clock.' % (path, v.size, self.idsName,
-                                            t.size))
+                'the reference %s (%s/%d) holds %d samples and its clock %d: '
+                'it is not read on one clock.' % (path, refIds, refOcc,
+                                                 v.size, t.size))
         return t, v
 
     def readMatrix(self):
@@ -550,8 +653,7 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         """Read the four markers off the reference; keep what a hand set on refusal."""
         try:
             t, v = self.readReference()
-            markers = phase_markers(t, v,
-                                    self.references[self.refCombo.currentIndex()][0])
+            markers = phase_markers(t, v, self.refCombo.currentData()[2])
         except ValueError as error:
             logging.getLogger(self.uri).error(
                 'Pearson coupling: the phases were not read: %s' % error)
@@ -559,6 +661,105 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         for name, box in self.markerBoxes.items():
             box.setValue(markers[name])
         return True
+
+    def referenceSuffix(self):
+        """' vs bolometer/0' when the reference stands on another IDS or occurrence.
+
+        The map is titled by what it correlates, and a reference from
+        elsewhere is part of that answer -- '' when it stands where the
+        probes do, because then the title says nothing the combo does not
+        already show.
+        """
+        data = self.refCombo.currentData()
+        if data is None or (data[0], data[1]) == (self.idsName, self.occurrence):
+            return ''
+        return ' vs %s/%d' % (data[0], data[1])
+
+    def loadReferenceIds(self):
+        """Load the IDS the load combo names, then offer its quantities.
+
+        The synchronous ask, the way the plugin entry asks it -- an
+        asynchronous load answers "no tree" and leaves the reference combo
+        offering nothing new. A load that raises, or that leaves the tree
+        without the occurrence it asked for, is named in the log of the case
+        and answered False: the window keeps the references it had. The map
+        is not redrawn -- the window redraws on its *Draw* button, like
+        every other change of the controls.
+        """
+        pair = self.loadCombo.currentData()
+        if pair is None:
+            return False
+        refIds, refOcc = pair
+        log = logging.getLogger(self.uri)
+        try:
+            QVizLoadOccurrence(self.view, refIds, refOcc, asynch=False).execute()
+        except Exception as error:
+            log.error('Pearson coupling: the %s occurrence %d was not '
+                      'loaded: %s' % (refIds, refOcc, error))
+            return False
+        if '%s/%d' % (refIds, refOcc) not in self.view.ids_roots_occurrence:
+            # The walk catches its own failures and logs them: the
+            # occurrence is not in the tree, and the reference combo has
+            # nothing new to offer.
+            log.error('Pearson coupling: the %s occurrence %d was asked for '
+                      'but the tree holds no view of it: it was not loaded.'
+                      % (refIds, refOcc))
+            return False
+        self._refreshReferences(select=pair)
+        log.info('Pearson coupling: %s occurrence %d was loaded; its '
+                 'quantities join the reference list.' % (refIds, refOcc))
+        return True
+
+    def _refreshReferences(self, select=None):
+        """Re-walk the reference list after a load, and refill both combos.
+
+        `select` is the (ids, occurrence) whose first quantity the combo
+        opens on -- the one the hand just asked to load --, taking
+        precedence over the standing selection, which is kept when the
+        loaded occurrence answers no quantity of its own.
+        """
+        keep = self.refCombo.currentData()
+        keepKey = None if keep is None else (keep[0], keep[1], keep[2])
+        references = referenceQuantities(self.view, self.idsName,
+                                         self.occurrence)
+        self.references = references
+        self.refCombo.clear()
+        for label, refIds, refOcc, path, node in references:
+            self.refCombo.addItem(label, (refIds, refOcc, path, node))
+        index = None
+        if select is not None:
+            for position, (_label, refIds, refOcc, _path, _node) in \
+                    enumerate(references):
+                if (refIds, refOcc) == select:
+                    index = position
+                    break
+        if index is None and keepKey is not None:
+            for position, (_label, refIds, refOcc, path, _node) in \
+                    enumerate(references):
+                if (refIds, refOcc, path) == keepKey:
+                    index = position
+                    break
+        if index is None:
+            index = defaultReferenceIndex(references, self.idsName,
+                                          self.occurrence)
+        self.refCombo.setCurrentIndex(index)
+        self._refreshLoadCombo()
+
+    def _refreshLoadCombo(self):
+        """The load combo offers what the case holds and the tree has not built.
+
+        Refilled after every load, so a pair leaves the list the moment the
+        tree holds it; the standing choice is kept when it is still offered.
+        """
+        standing = self.loadCombo.currentData()
+        self.loadCombo.clear()
+        for pair in unloadedReferenceIds(self.view):
+            self.loadCombo.addItem('%s/%d' % pair, pair)
+        if standing is not None:
+            for index in range(self.loadCombo.count()):
+                if self.loadCombo.itemData(index) == standing:
+                    self.loadCombo.setCurrentIndex(index)
+                    break
 
     # -- the map ------------------------------------------------------------------
 
@@ -700,10 +901,11 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                            loc='upper right', fontsize=8)
         elif mesh is not None:
             self.fig.colorbar(mesh, ax=list(axes), label='Pearson r')
-        self.fig.suptitle('Pearson coupling — %s occurrence %d, %d %s'
+        self.fig.suptitle('Pearson coupling — %s occurrence %d, %d %s%s'
                           % (self.idsName, self.occurrence,
                              result['n_probes'],
-                             'poloidal modes' if is_modes else 'probes'))
+                             'poloidal modes' if is_modes else 'probes',
+                             self.referenceSuffix()))
         self.canvas.draw_idle()
 
     def drawAmplitudes(self, result, names):
@@ -797,10 +999,11 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             if mesh_lag is not None:
                 self.fig.colorbar(mesh_lag, ax=list(rows[1, :]),
                                   label='Optimal lag [ms] (<0: probe leads)')
-        self.fig.suptitle('Time-lag causality — %s occurrence %d, %d %s'
+        self.fig.suptitle('Time-lag causality — %s occurrence %d, %d %s%s'
                           % (self.idsName, self.occurrence,
                              result['n_probes'],
-                             'poloidal modes' if is_modes else 'probes'))
+                             'poloidal modes' if is_modes else 'probes',
+                             self.referenceSuffix()))
         self.canvas.draw_idle()
 
     def sayDescriptors(self, result):
