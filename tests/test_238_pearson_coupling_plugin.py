@@ -822,7 +822,11 @@ def test_the_modes_map_draws_one_column_per_mode(session):
         # correlation axis.
         assert len(frame.fig.axes) == 3
         first = frame.fig.axes[0]
-        assert first.get_ylabel() == 'Pearson r'
+        # Every phase wears the correlation as its y axis -- the mode number
+        # the legend names, not the axis; the phases share the y axis, so a
+        # label left on one picture only is a label the others contradict.
+        for axis in frame.fig.axes:
+            assert axis.get_ylabel() == 'Pearson r'
         assert first.get_ylim() == (-1.05, 1.05)
         # The four mode curves plus the dashed zero line the axis carries.
         lines = first.get_lines()

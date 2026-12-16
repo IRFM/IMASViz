@@ -608,15 +608,19 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             # the poloidal angle in radians when the family carries one (the
             # dictionary spells `poloidal_angle` in radians -- measured on the
             # reference case, `bpol_probe` spans 0.023 to 6.283 rad, i.e.
-            # 2 pi), the element index when it does not, and the mode number
-            # m when the decomposition was asked for.
-            axis.set_ylabel(result.get('y_label', 'Probe index'))
+            # 2 pi), the element index when it does not. The modes answer
+            # their own axis -- the correlation, not the mode number, which
+            # the legend names -- and the phases share the y axis, so every
+            # picture wears it.
+            if is_modes:
+                axis.set_ylabel('Pearson r')
+            else:
+                axis.set_ylabel(result.get('y_label', 'Probe index'))
         if is_modes:
             axes[0].set_ylim(-1.05, 1.05)
             axes[0].axhline(0.0, color='0.6', lw=0.8, ls='--')
             axes[0].legend(['m = %d' % m for m in MODE_NUMBERS],
                            loc='upper right', fontsize=8)
-            axes[0].set_ylabel('Pearson r')
         elif mesh is not None:
             self.fig.colorbar(mesh, ax=list(axes), label='Pearson r')
         self.fig.suptitle('Pearson coupling — %s occurrence %d, %d %s'
