@@ -28,9 +28,10 @@ phase and drawn as one heatmap per phase. What this file pins, layer by layer:
   signal; the spin boxes stay editable and *Auto phases* reads them again.
 * **a window the case cannot answer costs a sentence, not a dialog.** A
   duration a hand shortens below `MIN_WINDOW` samples on the case's clock
-  goes into `skipped` with the reason named in numbers, and the map says so
-  over an empty canvas; a case with no probe family is refused by the
-  catalog in the plugin's own words.
+  goes into `skipped` with the reason named in numbers; a redraw the first
+  read refuses says its sentence over the canvas, not as a white window;
+  a case with no probe family is refused by the catalog in the plugin's own
+  words.
 * **the isolation options are off by default, and pinned.** The high-pass
   resamples onto a uniform grid first (the WEST clock is not uniform) and
   refuses a cutoff past Nyquist by name; the poloidal mode decomposition
@@ -823,6 +824,28 @@ def test_the_modes_map_draws_one_column_per_mode(session):
         assert result is not None
         assert result['n_probes'] == N_PROBES
         assert result['y_label'] == 'Poloidal angle (rad)'
+
+
+def test_a_refused_redraw_says_why_on_the_canvas(session):
+    # The white window: a redraw the first read refuses used to leave the
+    # canvas empty and put the sentence in the log of the case, where
+    # nobody watching a map fail to appear is looking. The refusal now
+    # wears the shape the no-phase branch always wore -- on the canvas.
+    frame = session.frame
+    original = frame.readMatrix
+
+    def refuse():
+        raise ValueError('the test refusal: no matrix on this clock')
+
+    frame.readMatrix = refuse
+    try:
+        assert frame.redraw() is None
+        texts = [text.get_text() for axis in frame.fig.axes
+                 for text in axis.texts]
+        assert any('the test refusal' in text for text in texts), texts
+    finally:
+        del frame.readMatrix
+        assert frame.redraw() is not None
 
 
 def test_a_duration_below_the_floor_is_named_not_drawn(session, caplog):

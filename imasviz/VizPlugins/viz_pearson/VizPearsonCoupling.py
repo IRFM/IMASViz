@@ -42,9 +42,9 @@ What the window answers, and what it deliberately does not:
   its defaults, the way the Equilibrium chart does. The choices a hand made
   in the combos are not part of the stamp and are not put back; the window
   comes back as its entry draws it.
-* **a refusal is a sentence in the log of the case**, never a dialog: the
-  catalog logs what `run` raises, and a redraw that cannot read the case says
-  so on the same log.
+* **a refusal is a sentence**, never a dialog: the catalog logs what `run`
+  raises, and a redraw that cannot read the case says so over its canvas --
+  and in the log of the case -- not as a white window.
 * **the isolation options are asked for, and off by default.** The mode combo
   (Raw probes / Poloidal modes m=1..4), the high-pass spin box and the Hilbert
   envelope check box open on the study's defaults -- raw, 0.0 Hz, unchecked --
@@ -370,9 +370,10 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         self.descriptorsLabel.setTextInteractionFlags(Qt.TextSelectableByMouse)
         outer.addWidget(self.descriptorsLabel)
 
-        # The window opens with the map already drawn: the entry asks nothing,
-        # and a refusal of the first read is a sentence in the log of the case
-        # over an empty canvas, not a window that never appears.
+        # The window opens with the map already drawn: the entry asks
+        # nothing, and a refusal of the first read is a sentence over the
+        # canvas -- and in the log of the case -- not a white window and
+        # not a window that never appears.
         self.autoPhases()
         self.redraw()
 
@@ -522,6 +523,7 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                 angles=angles)
         except ValueError as error:
             log.error('Pearson coupling: %s' % error)
+            self.sayRefusal(error)
             return None
         self.lastResult = result
         self.lastAngles = result['y_axis']
@@ -530,6 +532,21 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         for _name, reason in result['skipped']:
             log.warning('Pearson coupling: %s' % reason)
         return result
+
+    def sayRefusal(self, error):
+        """Put the refusal where the map would be, not only in the log.
+
+        A window whose first read was refused opened white: the sentence
+        went to the log of the case, where nobody watching a map fail to
+        appear is looking. The no-phase branch of `drawResult` already
+        wears this shape -- the reason belongs on the canvas.
+        """
+        self.fig.clf()
+        axis = self.fig.add_subplot(111)
+        axis.text(0.5, 0.5, 'The map was not drawn:\n\n%s' % error,
+                  ha='center', va='center', transform=axis.transAxes)
+        axis.set_axis_off()
+        self.canvas.draw_idle()
 
     def drawResult(self, result, angles):
         self.fig.clf()
