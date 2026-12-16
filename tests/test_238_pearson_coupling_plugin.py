@@ -432,6 +432,75 @@ def test_poloidal_modes_refuse_what_they_cannot_fit():
         project_poloidal_modes(signal, theta)
 
 
+def test_project_poloidal_modes_answers_the_phase_too():
+    # A pure m = 2 mode with a positive breathing envelope: every sample's
+    # spatial profile is one column of the design matrix, so the fit is
+    # exact -- the amplitude is the envelope, and the phase is the constant
+    # atan2(sin, cos) = pi/2 of a mode that lives on the sine alone. A mode
+    # rotating at a steady frequency would carry a phase ramping at that
+    # frequency instead; the unwrapping that turns it into a readable slope
+    # is analyze_coupling's, not this projection's.
+    n, k = 200, 8
+    dt = 0.01
+    theta = np.linspace(0.05, 2 * np.pi - 0.05, k)
+    t = np.arange(n) * dt
+    envelope = 1.0 + 0.3 * np.sin(2 * np.pi * 0.5 * t)
+    signal = envelope[:, np.newaxis] * np.sin(2 * theta)[np.newaxis, :]
+    amps, phases = project_poloidal_modes(signal, theta, return_phase=True)
+    assert amps.shape == (n, len(MODE_NUMBERS))
+    assert phases.shape == amps.shape
+    assert amps[:, MODE_NUMBERS.index(2)] == pytest.approx(envelope,
+                                                           abs=1e-8)
+    assert phases[:, MODE_NUMBERS.index(2)] == pytest.approx(np.pi / 2,
+                                                             abs=1e-8)
+    for m in MODE_NUMBERS:
+        if m != 2:
+            assert np.max(amps[:, MODE_NUMBERS.index(m)]) < 1e-6
+    # The default stays the amplitude alone, as before the phase was asked
+    # for -- a bare array, not a pair.
+    alone = project_poloidal_modes(signal, theta)
+    assert isinstance(alone, np.ndarray)
+    assert alone == pytest.approx(amps)
+
+
+def test_analyze_coupling_amplitudes_mode_answers_amplitude_and_phase():
+    # The reading that finds the modes the correlation misses: the phases
+    # answer the amplitude and the unwrapped phase on their windows, and no
+    # correlation -- a mode rotating at a steady frequency carries a
+    # near-zero Pearson r with the current and a strong |B_m|.
+    dt = 0.001
+    t, v_ref = _current_like(dt, span=10.0)
+    theta = np.linspace(0.05, 2 * np.pi - 0.05, 8)
+    envelope = 1.0 + 0.3 * np.sin(2 * np.pi * 0.5 * t)
+    probes = envelope[:, np.newaxis] * np.sin(2 * theta)[np.newaxis, :]
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    result = analyze_coupling(t, v_ref, t, probes, markers=markers,
+                              analysis_mode='amplitudes', angles=theta)
+    assert result['n_probes'] == len(MODE_NUMBERS)
+    assert result['y_label'] == 'Poloidal mode m'
+    assert result['y_axis'].tolist() == [float(m) for m in MODE_NUMBERS]
+    assert set(result['phases']) == set(PHASES)
+    for name in PHASES:
+        phase = result['phases'][name]
+        assert 'corr' not in phase and 'descriptors' not in phase
+        # Time first, the convention `corr` answers: one column per mode.
+        assert phase['amplitude'].shape[1] == len(MODE_NUMBERS)
+        assert phase['amplitude'].shape[0] == phase['t'].size
+        # The m = 2 column is the envelope on the window's own samples.
+        window_t = phase['t']
+        assert phase['amplitude'][:, MODE_NUMBERS.index(2)] == \
+            pytest.approx(envelope[(t >= window_t[0]) & (t <= window_t[-1])],
+                          abs=1e-8)
+        assert phase['phase'][:, MODE_NUMBERS.index(2)] == pytest.approx(
+            np.pi / 2, abs=1e-8)
+    # The decomposition needs the angles: asked for the amplitudes without
+    # them, the refusal names what is missing.
+    with pytest.raises(ValueError, match='requires poloidal_angle'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         analysis_mode='amplitudes', angles=None)
+
+
 def test_analyze_coupling_defaults_are_the_map_before_the_options():
     dt = 0.002
     t, v_ref = _current_like(dt, span=10.0)
@@ -780,6 +849,11 @@ def modesIndex(frame):
             for i in range(frame.modeCombo.count())].index('modes')
 
 
+def amplitudesIndex(frame):
+    return [frame.modeCombo.itemData(i)
+            for i in range(frame.modeCombo.count())].index('amplitudes')
+
+
 def test_the_mode_controls_prefill_the_mode_reading(session):
     frame = session.frame
     # The window opens on the study's defaults: the raw map, no filter.
@@ -793,6 +867,12 @@ def test_the_mode_controls_prefill_the_mode_reading(session):
     # two strictly positive envelopes leaves a uniform pink floor over the
     # whole plateau.
     frame.modeCombo.setCurrentIndex(modesIndex(frame))
+    assert frame.hpSpin.value() == 10.0
+    assert not frame.envCheck.isChecked()
+    # The amplitudes reading takes the same pre-fill: the raw probe signals
+    # carry the equilibrium field on top of the modes, and the
+    # decomposition has no constant column to absorb it.
+    frame.modeCombo.setCurrentIndex(amplitudesIndex(frame))
     assert frame.hpSpin.value() == 10.0
     assert not frame.envCheck.isChecked()
     # Back to the raw probes, the high-pass resets: the window returns to
@@ -849,6 +929,64 @@ def test_the_modes_map_draws_one_column_per_mode(session):
         assert result is not None
         assert result['n_probes'] == N_PROBES
         assert result['y_label'] == 'Poloidal angle (rad)'
+
+
+def test_the_amplitudes_map_draws_amplitude_and_phase(session):
+    # The reading that finds the modes the correlation misses: a mode
+    # rotating at a steady frequency carries a near-zero Pearson r with the
+    # current and a strong |B_m|. The window draws the modes themselves --
+    # one row of amplitude in the units the probes carry, one row of the
+    # unwrapped phase whose slope is the rotation rate.
+    frame = session.frame
+    try:
+        frame.modeCombo.setCurrentIndex(amplitudesIndex(frame))
+        result = frame.redraw()
+        assert result is not None, \
+            'the amplitudes map was refused: see the log of the case'
+        assert result['n_probes'] == len(MODE_NUMBERS)
+        assert result['y_label'] == 'Poloidal mode m'
+        assert result['y_axis'].tolist() == [float(m) for m in MODE_NUMBERS]
+        assert result['skipped'] == []
+        for name in PHASES:
+            phase = result['phases'][name]
+            # The phase answers the two readings of the modes on its
+            # window -- and no correlation, and no descriptors: there is
+            # nothing there to describe. Time first, the convention `corr`
+            # answers, one column per mode.
+            assert 'amplitude' in phase and 'phase' in phase
+            assert 'corr' not in phase and 'descriptors' not in phase
+            assert phase['amplitude'].shape[1] == len(MODE_NUMBERS)
+            assert phase['phase'].shape[1] == len(MODE_NUMBERS)
+            assert phase['amplitude'].shape[0] == phase['t'].size
+            assert phase['phase'].shape[0] == phase['t'].size
+        # Two rows of three phases, no colorbar: the amplitude row and the
+        # phase row share the x axis with their own column, the y axis with
+        # their own row.
+        assert len(frame.fig.axes) == 2 * len(PHASES)
+        amp_axis = frame.fig.axes[0]
+        phase_axis = frame.fig.axes[len(PHASES)]
+        assert amp_axis.get_ylabel().startswith('Mode amplitude |B_m|')
+        # The unit is read off the dictionary: bpol_probe.field is in T.
+        assert amp_axis.get_ylabel().endswith('[T]')
+        assert 'Phase' in phase_axis.get_ylabel()
+        assert amp_axis.get_ylim()[0] == 0.0
+        assert len(amp_axis.get_lines()) == len(MODE_NUMBERS)
+        # The phase row carries the four curves plus the dashed zero line.
+        assert len(phase_axis.get_lines()) == len(MODE_NUMBERS) + 1
+        legend = amp_axis.get_legend()
+        assert legend is not None
+        assert [text.get_text() for text in legend.texts] == \
+            ['m = %d' % m for m in MODE_NUMBERS]
+        suptitle = frame.fig._suptitle.get_text()
+        assert 'Poloidal modes' in suptitle
+        assert 'Pearson' not in suptitle
+        assert frame.lastAmplitudeUnit == 'T'
+    finally:
+        # The window comes back as it opened: the raw map of this case.
+        frame.modeCombo.setCurrentIndex(0)
+        result = frame.redraw()
+        assert result is not None
+        assert result['n_probes'] == N_PROBES
 
 
 def test_a_refused_redraw_says_why_on_the_canvas(session):

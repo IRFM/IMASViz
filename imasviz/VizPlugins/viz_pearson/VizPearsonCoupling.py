@@ -46,16 +46,23 @@ What the window answers, and what it deliberately does not:
   raises, and a redraw that cannot read the case says so over its canvas --
   and in the log of the case -- not as a white window.
 * **the isolation options are asked for, and off by default.** The mode combo
-  (Raw probes / Poloidal modes m=1..4), the high-pass spin box and the Hilbert
-  envelope check box open on the study's defaults -- raw, 0.0 Hz, unchecked --
-  so the window draws the map it always drew; selecting the poloidal modes
-  pre-fills the high-pass at 10.0 Hz -- enough to take the global ramp out
-  while keeping the slow modes and the locking precursors -- and leaves the
-  envelope unchecked: correlating two strictly positive envelopes leaves a
-  pink floor over the whole plateau. Going back to the raw probes resets the
-  high-pass. The modes are drawn as one curve per mode on a correlation axis
-  -- four integers are not a continuum a heatmap was made for -- and the y
-  axis says what the columns are, off the analysis's `y_label`.
+  (Raw probes / Poloidal modes m=1..4 / Mode amplitudes |B_m|), the high-pass
+  spin box and the Hilbert envelope check box open on the study's defaults --
+  raw, 0.0 Hz, unchecked -- so the window draws the map it always drew;
+  selecting the poloidal modes pre-fills the high-pass at 10.0 Hz -- enough to
+  take the global ramp out while keeping the slow modes and the locking
+  precursors -- and leaves the envelope unchecked: correlating two strictly
+  positive envelopes leaves a pink floor over the whole plateau. Going back to
+  the raw probes resets the high-pass. The modes are drawn as one curve per
+  mode on a correlation axis -- four integers are not a continuum a heatmap
+  was made for -- and the y axis says what the columns are, off the analysis's
+  `y_label`.
+* **the amplitudes reading finds the modes the correlation misses.** A mode
+  rotating at a steady frequency carries a near-zero Pearson r with the
+  current and a strong |B_m|; the third combo entry draws the modes
+  themselves instead -- one row of amplitude (in the units the probes carry,
+  read off the dictionary) and one row of the unwrapped phase, whose slope is
+  the rotation rate dphi/dt.
 
 Measured on the reference case (WEST 54924 run 0, DD 3.35.0): `magnetics`
 occurrence 0 holds `bpol_probe` 130 elements of 17 344 samples (all finite),
@@ -271,6 +278,10 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         # read back off it.
         self.lastResult = None
         self.lastAngles = None
+        # The units the drawn amplitudes carry, read at draw time -- the
+        # axis must describe what was drawn, not what the family combo
+        # shows after the draw.
+        self.lastAmplitudeUnit = None
 
         self.setWindowTitle(titleWithCases(title, [self.uri],
                                            fromIds=idsName))
@@ -342,6 +353,7 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         self.modeCombo = QComboBox(controls)
         self.modeCombo.addItem('Raw probes', 'raw')
         self.modeCombo.addItem('Poloidal modes (m=1..4)', 'modes')
+        self.modeCombo.addItem('Mode amplitudes |B_m|', 'amplitudes')
 
         self.hpSpin = QDoubleSpinBox(controls)
         self.hpSpin.setDecimals(1)
@@ -483,6 +495,25 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             return None
         return np.asarray(angles, dtype=float)
 
+    def amplitudeUnit(self):
+        """The unit the drawn amplitudes carry, read off the dictionary.
+
+        `bpol_probe.field` is in tesla, but the family combo can name
+        another probe family and the dictionary is the only honest source
+        of its unit: the first element's node answers it, or none -- a
+        node that answers no unit, or the `as_parent` shape the tree
+        renders as an empty bracket elsewhere, leaves the axis without a
+        suffix rather than guessing one.
+        """
+        family = self.probeCombo.currentData()
+        if family is None:
+            return None
+        _index, node = family.members[0]
+        units = node.getUnits()
+        if units is None or 'as_parent' in units:
+            return None
+        return units
+
     # -- the controls -----------------------------------------------------------
 
     def markersFromBoxes(self):
@@ -511,17 +542,21 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
     def _onModeChanged(self):
         """The mode combo pre-fills the option the mode decomposition reads with.
 
-        Selecting the poloidal modes puts the high-pass at 10.0 Hz (when it
-        stood at 0.0): enough to take the global ramp out while keeping the
-        slow modes and the locking precursors -- a 50.0 Hz cutoff erases the
-        slow events the decomposition is read for (the 46.3 s break of the
-        reference case among them). The Hilbert envelope stays unchecked:
-        correlating two strictly positive envelopes leaves a uniform pink
-        floor (r ~ +0.2) over the whole plateau. Going back to the raw
-        probes resets the high-pass, so the window returns to the map it
-        opened with.
+        Selecting the poloidal modes -- or their amplitudes -- puts the
+        high-pass at 10.0 Hz (when it stood at 0.0): enough to take the
+        global ramp out while keeping the slow modes and the locking
+        precursors -- a 50.0 Hz cutoff erases the slow events the
+        decomposition is read for (the 46.3 s break of the reference case
+        among them), and the raw probe signals carry the equilibrium field
+        on top of it, which the decomposition has no constant column to
+        absorb. The Hilbert envelope stays unchecked: correlating two
+        strictly positive envelopes leaves a uniform pink floor (r ~ +0.2)
+        over the whole plateau, and in the amplitudes reading there is no
+        correlation at all for the envelope to act on. Going back to the
+        raw probes resets the high-pass, so the window returns to the map
+        it opened with.
         """
-        if self.modeCombo.currentData() == 'modes':
+        if self.modeCombo.currentData() in ('modes', 'amplitudes'):
             if self.hpSpin.value() == 0.0:
                 self.hpSpin.setValue(10.0)
         else:
@@ -547,6 +582,7 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             return None
         self.lastResult = result
         self.lastAngles = result['y_axis']
+        self.lastAmplitudeUnit = self.amplitudeUnit()
         self.drawResult(result, result['y_axis'])
         self.sayDescriptors(result)
         for _name, reason in result['skipped']:
@@ -583,6 +619,9 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                       ha='center', va='center', transform=axis.transAxes)
             axis.set_axis_off()
             self.canvas.draw_idle()
+            return
+        if self.modeCombo.currentData() == 'amplitudes':
+            self.drawAmplitudes(result, names)
             return
         self.fig.set_size_inches(4.2 * len(names), 3.2)
         axes = self.fig.subplots(1, len(names), sharey=True)
@@ -629,12 +668,47 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                              'poloidal modes' if is_modes else 'probes'))
         self.canvas.draw_idle()
 
+    def drawAmplitudes(self, result, names):
+        """The modes read directly: one row of |B_m|, one row of the phase.
+
+        A mode rotating at a steady frequency carries a near-zero Pearson r
+        with the current and a strong amplitude -- the correlation map can
+        miss it entirely, and this reading finds it. The phase row draws the
+        unwrapped phase, so the rotation rate dphi/dt reads as a slope, and
+        the steps between windows stay continuous because the analysis
+        unwrapped along the whole clock before cutting them.
+        """
+        self.fig.set_size_inches(4.2 * len(names), 6.4)
+        rows = self.fig.subplots(2, len(names), sharex='col', sharey='row')
+        unit = self.lastAmplitudeUnit
+        amp_label = 'Mode amplitude |B_m|' + (' [%s]' % unit if unit else '')
+        for column, name in enumerate(names):
+            phase = result['phases'][name]
+            rows[0, column].plot(phase['t'], phase['amplitude'], lw=1.0)
+            rows[1, column].plot(phase['t'], phase['phase'], lw=1.0)
+            rows[0, column].set_title('%s (%g s window)'
+                                      % (name, phase['duration_s']))
+            rows[1, column].set_xlabel('Time [s]')
+        rows[0, 0].set_ylabel(amp_label)
+        rows[1, 0].set_ylabel(r'Phase $\phi_m$ (rad)')
+        rows[0, 0].set_ylim(bottom=0.0)
+        rows[1, 0].axhline(0.0, color='0.6', lw=0.8, ls='--')
+        rows[0, 0].legend(['m = %d' % m for m in MODE_NUMBERS],
+                          loc='upper right', fontsize=8)
+        self.fig.suptitle('Poloidal modes — %s occurrence %d, |B_m| and '
+                          'phase φ_m' % (self.idsName, self.occurrence))
+        self.canvas.draw_idle()
+
     def sayDescriptors(self, result):
         lines = []
         for name in PHASES:
             if name not in result['phases']:
                 continue
-            values = result['phases'][name]['descriptors']
+            # The amplitudes reading carries no correlation and no
+            # descriptors -- there is nothing there to describe.
+            values = result['phases'][name].get('descriptors')
+            if values is None:
+                continue
             lines.append('%s: |r| mean %.3f, spatial spread %.3f, '
                          'max rate %.3g /s'
                          % (name, values['mean_abs_corr'],

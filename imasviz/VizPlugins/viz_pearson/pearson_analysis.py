@@ -46,7 +46,11 @@ the reference, and the poloidal mode decomposition m = 1..4
 (`project_poloidal_modes`) -- are all **off by default**: `analyze_coupling`
 answers the map as it was drawn before they existed, and the y axis of that
 map comes back as `y_axis` / `y_label` so a window can say what its columns
-are.
+are. The decomposition has a third reading -- `analysis_mode='amplitudes'`
+-- which answers the mode amplitude and the unwrapped phase themselves
+instead of their correlation with the reference: a mode rotating at a steady
+frequency carries a near-zero Pearson r with the current and a strong
+|B_m|, and this is the reading that finds it.
 
 Conventions:
     The correlation is the Pearson r of each probe column against the
@@ -295,7 +299,8 @@ def highpass_filter_uniform(t, signals, f_low, order=4):
     return filtered.ravel() if is_1d else filtered
 
 
-def project_poloidal_modes(probe_matrix, angles_rad, m_list=MODE_NUMBERS):
+def project_poloidal_modes(probe_matrix, angles_rad, m_list=MODE_NUMBERS,
+                           return_phase=False):
     """Project an (N, K) probe matrix onto cos(m·theta) and sin(m·theta).
 
     The poloidal mode decomposition: for every sample the K probes are
@@ -313,8 +318,16 @@ def project_poloidal_modes(probe_matrix, angles_rad, m_list=MODE_NUMBERS):
         probe_matrix : the probe signals, (N, K).
         angles_rad : the poloidal angle of every probe, (K,), in radians.
         m_list : the mode numbers to fit.
+        return_phase : answer the phase of every mode too, as a second
+            array of the same shape -- `atan2(c_sin, c_cos)`, wrapped to
+            (-pi, pi]. A mode rotating at a steady frequency carries a
+            phase that ramps at that frequency (wrapped); `analyze_coupling`
+            unwraps it along the clock when it draws it, which is what makes
+            the rotation rate dphi/dt readable as a slope.
 
-    Answers `(N, len(m_list))`, one column per mode of `m_list`, in order.
+    Answers `(N, len(m_list))`, one column per mode of `m_list`, in order --
+    and `(amplitudes, phases)` when `return_phase` is set. The default is
+    the amplitude alone, as before the phase was asked for.
     """
     if angles_rad is None:
         raise ValueError(
@@ -339,10 +352,14 @@ def project_poloidal_modes(probe_matrix, angles_rad, m_list=MODE_NUMBERS):
     coeffs = probe_matrix[:, valid] @ pinv.T
 
     amplitudes = []
+    phases = []
     for idx in range(len(m_list)):
         c_cos = coeffs[:, 2 * idx]
         c_sin = coeffs[:, 2 * idx + 1]
         amplitudes.append(np.sqrt(c_cos ** 2 + c_sin ** 2))
+        phases.append(np.arctan2(c_sin, c_cos))
+    if return_phase:
+        return np.column_stack(amplitudes), np.column_stack(phases)
     return np.column_stack(amplitudes)
 
 
@@ -364,9 +381,15 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
         ref_name : the name the reference is read under for the phase cut
             (`segment_phases` labels a current from its name).
         analysis_mode : `'raw'` (the default -- the K probe signals as
-            columns of the map) or `'modes'` (the poloidal mode
-            decomposition of `project_poloidal_modes`, one column per m of
-            `MODE_NUMBERS`).
+            columns of the map), `'modes'` (the poloidal mode decomposition
+            of `project_poloidal_modes`, one column per m of `MODE_NUMBERS`,
+            correlated against the reference) or `'amplitudes'` (the same
+            decomposition, but what each phase answers is the mode amplitude
+            and phase themselves -- `|B_m|` in the units of the probes and
+            the unwrapped `phi_m` -- not their correlation with the
+            reference: a mode rotating at a steady frequency carries a
+            near-zero Pearson r with the current and a strong amplitude, and
+            this is the reading that finds it).
         highpass_hz : a high-pass cutoff in Hz applied to the reference on
             the probes' clock and to the probe signals before the
             correlation, through `highpass_filter_uniform`; 0.0 (the
@@ -389,6 +412,19 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
 
     with K' the number of columns the map draws -- K in `'raw'` mode,
     `len(MODE_NUMBERS)` in `'modes'` mode.
+
+    In `'amplitudes'` mode there is no correlation to slide, and a phase
+    answers the two readings of the modes on its window instead:
+
+        {name: {'t': (W,), 'amplitude': (W, M), 'phase': (W, M),
+                'window_pts': int, 'duration_s': float}}
+
+    -- `t` the clock of the window's samples, `amplitude` the |B_m| in the
+    units the probes carry, `phase` the mode phase **unwrapped along the
+    whole clock before the window is cut** (so a rotating mode reads as a
+    slope whose steepness is its rotation rate, and the steps between
+    windows stay continuous), and no `corr` and no `descriptors`: there is
+    nothing there to describe.
     """
     t_ref = np.asarray(t_ref, dtype=float).ravel()
     v_ref = np.asarray(v_ref, dtype=float).ravel()
@@ -453,11 +489,24 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
         v_ref_on_probes = np.abs(hilbert(v_ref_on_probes))
 
     # 3. The poloidal mode decomposition m = 1..4, when it is asked for.
+    #    In 'amplitudes' mode the phases answer the amplitude and the phase
+    #    themselves -- the phase unwrapped along the whole clock here, so
+    #    the windows cut from it stay continuous and a rotating mode reads
+    #    as a slope of its rotation rate.
     y_axis = angles
     y_label = 'Poloidal angle (rad)' if angles is not None else 'Probe index'
+    mode_amplitudes = None
+    mode_phases = None
     if analysis_mode == 'modes':
         target_matrix = project_poloidal_modes(
             target_matrix, angles, m_list=MODE_NUMBERS)
+        y_axis = np.asarray(MODE_NUMBERS, dtype=float)
+        y_label = 'Poloidal mode m'
+    elif analysis_mode == 'amplitudes':
+        mode_amplitudes, mode_phases = project_poloidal_modes(
+            target_matrix, angles, m_list=MODE_NUMBERS, return_phase=True)
+        mode_phases = np.unwrap(mode_phases, axis=0)
+        target_matrix = mode_amplitudes
         y_axis = np.asarray(MODE_NUMBERS, dtype=float)
         y_label = 'Poloidal mode m'
 
@@ -482,6 +531,16 @@ def analyze_coupling(t_ref, v_ref, t_probes, probe_matrix,
                 'the %s phase holds %d samples and its %g s window is %d: '
                 'widen the phase or shorten the window.'
                 % (name, held, duration, window_pts)))
+            continue
+        if analysis_mode == 'amplitudes':
+            # There is no correlation to slide: the phase answers the mode
+            # amplitude and the unwrapped phase on the window's own samples,
+            # one column per mode, in the order of MODE_NUMBERS -- the time
+            # first, the same convention `corr` answers.
+            phases[name] = {'t': t_probes[mask],
+                            'amplitude': mode_amplitudes[mask],
+                            'phase': mode_phases[mask],
+                            'window_pts': held, 'duration_s': duration}
             continue
         corr, window_positions = sliding_pearson(v_ref_on_probes[mask],
                                                  target_matrix[mask],
