@@ -69,6 +69,7 @@ is a study of a probe matrix, and the widest array is the one it means.
 """
 
 import logging
+import textwrap
 import weakref
 
 import numpy as np
@@ -434,10 +435,21 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                                       len(lengths)))
         held = lengths.pop()
         if held != t.size:
+            # The refusal names what it read and where: the occurrence and
+            # the case the window was opened on, and the first element's
+            # evaluated path. A field report of this refusal named neither
+            # the case nor the occurrence, and the state it described was
+            # then unfindable -- no occurrence of the reference case, on
+            # any of its runs, answers this.
+            _index, first = family.members[0]
             raise ValueError(
-                'the elements of %s hold %d samples and the %s clock %d: the '
-                'matrix does not read on the clock it is drawn against.'
-                % (family.name, held, self.idsName, t.size))
+                'the %d elements of %s (%s) hold %d samples and the %s '
+                'clock %d: the matrix does not read on the clock it is '
+                'drawn against (occurrence %d of the case %s; first element '
+                'read: %s).'
+                % (len(columns), family.name, family.subpath, held,
+                   self.idsName, t.size, self.occurrence, self.uri,
+                   first.evaluateDataPath()))
         angles = self.readAngles(family)
         matrix = np.column_stack(columns)
         if angles is not None:
@@ -539,11 +551,14 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         A window whose first read was refused opened white: the sentence
         went to the log of the case, where nobody watching a map fail to
         appear is looking. The no-phase branch of `drawResult` already
-        wears this shape -- the reason belongs on the canvas.
+        wears this shape -- the reason belongs on the canvas. The sentence
+        is wrapped: matplotlib does not wrap a `text`, and a long one runs
+        off the figure and is cut where the canvas ends.
         """
         self.fig.clf()
         axis = self.fig.add_subplot(111)
-        axis.text(0.5, 0.5, 'The map was not drawn:\n\n%s' % error,
+        body = textwrap.fill(str(error), 72)
+        axis.text(0.5, 0.5, 'The map was not drawn:\n\n%s' % body,
                   ha='center', va='center', transform=axis.transAxes)
         axis.set_axis_off()
         self.canvas.draw_idle()

@@ -848,6 +848,48 @@ def test_a_refused_redraw_says_why_on_the_canvas(session):
         assert frame.redraw() is not None
 
 
+def test_the_clock_refusal_names_the_case_and_the_occurrence(session):
+    # A field report of "the elements of bpol_probe hold 0 samples and the
+    # magnetics clock 17344" named neither the case nor the occurrence, and
+    # the state it described was unfindable: no occurrence of the reference
+    # case, on any of its runs, answers that. The refusal now names what it
+    # read and where -- pinned here with a family whose columns answer empty
+    # against the case's real clock.
+    frame = session.frame
+
+    class _StubNode:
+        def evaluateDataPath(self):
+            return 'magnetics.bpol_probe[0].field.data'
+
+        def resolvePath(self, path):
+            return np.zeros(0)
+
+    class _StubFamily:
+        name = 'bpol_probe'
+        subpath = 'field.data'
+        members = [(0, _StubNode())]
+
+        def label(self):
+            return 'bpol_probe / field.data -- 1 elements'
+
+    stub = _StubFamily()
+    index = frame.probeCombo.count()
+    frame.probeCombo.addItem(stub.label(), stub)
+    frame.probeCombo.setCurrentIndex(index)
+    try:
+        with pytest.raises(ValueError) as caught:
+            frame.readMatrix()
+        message = str(caught.value)
+        assert 'hold 0 samples' in message
+        assert 'occurrence 0' in message
+        assert frame.uri in message
+        assert 'field.data' in message
+        assert 'magnetics.bpol_probe[0].field.data' in message
+    finally:
+        frame.probeCombo.removeItem(index)
+        frame.probeCombo.setCurrentIndex(0)
+
+
 def test_a_duration_below_the_floor_is_named_not_drawn(session, caplog):
     frame = session.frame
     # 0.001 s is under half a sample on this clock (median step 2.05 ms):
