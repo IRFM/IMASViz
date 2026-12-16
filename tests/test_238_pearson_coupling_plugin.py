@@ -89,7 +89,7 @@ from imasviz.VizPlugins.viz_pearson import VizPearsonCoupling \
 from imasviz.VizPlugins.viz_pearson.pearson_analysis import (
     DEFAULT_DURATIONS, MIN_WINDOW, MODE_NUMBERS, PHASES, analyze_coupling,
     highpass_filter_uniform, ml_descriptors, phase_markers,
-    project_poloidal_modes, sliding_pearson)
+    project_poloidal_modes, sliding_cross_correlation, sliding_pearson)
 from imasviz.VizPlugins.viz_pearson.VizPearsonCoupling import (
     VizPearsonCoupling, _subpathAfter, defaultReferenceIndex)
 
@@ -178,6 +178,55 @@ def test_a_flat_column_answers_zero_not_a_warning():
     assert np.all(corr == 0.0)
 
 
+def test_sliding_cross_correlation_finds_a_known_lead():
+    # The sign convention the map draws and the log reads: tau < 0 the
+    # column leads the reference (the precursor), tau > 0 the reference
+    # leads. The column is a cyclic shift of the reference itself, so the
+    # peak is exact -- r = 1 at the shift and, on random noise, nowhere
+    # near it -- and every window reads it.
+    dt = 0.002
+    n, window, max_lag, L = 100, 10, 5, 3
+    f = np.random.default_rng(7).standard_normal(n)
+    # The column leads the reference by L samples: probe[n] = f[n + L].
+    lead, lag_ms, centers = sliding_cross_correlation(
+        f, np.roll(f, -L)[:, np.newaxis], window, dt, max_lag)
+    n_win = (n - 2 * max_lag) - window + 1
+    assert lead.shape == (n_win, 1)
+    assert lag_ms.shape == lead.shape
+    assert lead == pytest.approx(1.0, abs=1e-9)
+    assert lag_ms == pytest.approx(-L * dt * 1000.0)
+    # The centres are the middle-sample indices on the input clock, the
+    # same convention `sliding_pearson` answers -- but the windows every
+    # lag shares start at max_lag, not at 0: the lags that would run off
+    # the segment are not windows.
+    assert centers.tolist() == \
+        list(range(max_lag + window // 2, max_lag + n_win + window // 2))
+    # The reference leading: the same shift the other way, positive lag.
+    _peak, lag_ms, _centers = sliding_cross_correlation(
+        f, np.roll(f, L)[:, np.newaxis], window, dt, max_lag)
+    assert lag_ms == pytest.approx(L * dt * 1000.0)
+
+
+def test_sliding_cross_correlation_refuses_what_it_cannot_read():
+    x = np.arange(40, dtype=float)
+    with pytest.raises(ValueError, match='rank 1'):
+        sliding_cross_correlation(x, x, 5, 0.001, 2)
+    with pytest.raises(ValueError, match='one clock'):
+        sliding_cross_correlation(x, np.zeros((39, 2)), 5, 0.001, 2)
+    with pytest.raises(ValueError, match='too short'):
+        sliding_cross_correlation(x, np.zeros((40, 2)), MIN_WINDOW - 1,
+                                  0.001, 2)
+    with pytest.raises(ValueError, match='not a lag'):
+        sliding_cross_correlation(x, np.zeros((40, 2)), 5, 0.001, 0)
+    with pytest.raises(ValueError, match='not a step'):
+        sliding_cross_correlation(x, np.zeros((40, 2)), 5, 0.0, 2)
+    # The segment must hold the window plus the lag on both sides: the
+    # lags that would run off it are not windows.
+    with pytest.raises(ValueError, match='need 15'):
+        sliding_cross_correlation(np.arange(14, dtype=float),
+                                  np.zeros((14, 2)), 5, 0.001, 5)
+
+
 def test_phase_markers_read_a_current_shaped_signal():
     t = np.arange(0.0, 100.0, 0.1)
     v = np.piecewise(t, [t < 20, (t >= 20) & (t <= 80), t > 80],
@@ -225,6 +274,29 @@ def test_ml_descriptors_are_the_studys_three():
     empty = ml_descriptors(np.zeros((0, 3)), [])
     assert empty == {'mean_abs_corr': 0.0, 'std_spatial': 0.0,
                      'max_rate_change': 0.0}
+    # Without the lag matrix the dict keeps its three numbers and no more.
+    assert set(out) == {'mean_abs_corr', 'std_spatial', 'max_rate_change'}
+
+
+def test_ml_descriptors_grows_the_two_lag_numbers():
+    # The time-lag reading hands the optimal lags along: the two extra
+    # numbers are read over the windows whose |r| is strong enough to carry
+    # a lag -- below the threshold the argmax of noise is noise with a sign.
+    corr = np.array([[0.9, 0.1], [-0.8, 0.2]])
+    lag = np.array([[-3.0, 7.0], [5.0, -1.0]])
+    out = ml_descriptors(corr, [0.0, 1.0], lag_ms=lag)
+    assert set(out) == {'mean_abs_corr', 'std_spatial', 'max_rate_change',
+                        'mean_abs_lag_ms', 'dominant_lag_ms'}
+    # |r| > 0.5: the 0.9 (lag -3) and the -0.8 (lag +5) -- the 0.1 and the
+    # 0.2 do not reach the threshold and their lags are not read.
+    assert out['mean_abs_lag_ms'] == pytest.approx((3.0 + 5.0) / 2.0)
+    assert out['dominant_lag_ms'] == pytest.approx(np.median([-3.0, 5.0]))
+    # A phase over noise has no lag to read: NaN, not zero -- a zero would
+    # say the columns sit exactly on the reference.
+    weak = ml_descriptors(np.full((2, 2), 0.1), [0.0, 1.0],
+                          lag_ms=np.ones((2, 2)))
+    assert np.isnan(weak['mean_abs_lag_ms'])
+    assert np.isnan(weak['dominant_lag_ms'])
 
 
 def _current_like(dt=0.001, span=100.0):
@@ -560,6 +632,109 @@ def test_analyze_coupling_highpass_and_envelope_run_together():
                          highpass_hz=600.0, use_envelope=True)
 
 
+def test_time_lag_reads_a_known_lead_and_a_known_lag():
+    # The sign convention end to end: tau < 0 the column leads the
+    # reference (the precursor), tau > 0 the reference leads. The column
+    # is a cyclic shift of the reference itself, so the peak is exact.
+    dt = 0.002
+    t = np.arange(0.0, 10.0, dt)
+    f = np.random.default_rng(5).standard_normal(t.size)
+    L = 5
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    lead = analyze_coupling(t, f, t, np.roll(f, -L)[:, np.newaxis],
+                            markers=markers, analysis_mode='time_lag',
+                            max_lag_s=0.02)
+    # The lag range the answer carries: 20 ms asked, 10 samples of dt.
+    assert lead['max_lag_ms'] == pytest.approx(10 * dt * 1000.0)
+    assert set(lead['phases']) == set(PHASES)
+    flat = lead['phases']['flat_top']
+    assert flat['peak_corr'].shape[1] == 1
+    assert flat['peak_corr'].shape[0] == flat['t'].size
+    assert flat['lag_ms'].shape == flat['peak_corr'].shape
+    assert flat['peak_corr'][:, 0] == pytest.approx(1.0, abs=1e-9)
+    assert flat['lag_ms'][:, 0] == pytest.approx(-L * dt * 1000.0)
+    desc = flat['descriptors']
+    assert {'mean_abs_lag_ms', 'dominant_lag_ms'} <= set(desc)
+    assert desc['dominant_lag_ms'] == pytest.approx(-L * dt * 1000.0)
+    # The reference leading: the same shift the other way, positive lag.
+    follow = analyze_coupling(t, f, t, np.roll(f, L)[:, np.newaxis],
+                              markers=markers, analysis_mode='time_lag',
+                              max_lag_s=0.02)
+    assert follow['phases']['flat_top']['lag_ms'][:, 0] == \
+        pytest.approx(L * dt * 1000.0)
+
+
+def test_time_lag_resamples_a_clock_that_is_not_uniform():
+    # The WEST `magnetics` clock is not uniform (median 2.05 ms, mean
+    # 4.2 ms) and a lag in samples is not one in time on it: the reading
+    # resamples onto the median-step grid first. The steps below alternate
+    # 0.4 dt and 1.6 dt in equal counts -- the median answers dt, the mean
+    # dt too, and the grid is jagged either way.
+    dt = 0.002
+    steps = dt * np.where(np.arange(5000) % 2 == 0, 0.4, 1.6)
+    t = np.concatenate([[0.0], np.cumsum(steps)])
+    assert t.size == 5001
+    assert float(np.median(np.diff(t))) == pytest.approx(dt)
+    L = 5  # the column leads the reference by 10 ms in time
+    v_ref = np.sin(2 * np.pi * 5.0 * t)
+    probes = np.sin(2 * np.pi * 5.0 * (t + L * dt))[:, np.newaxis]
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    result = analyze_coupling(t, v_ref, t, probes, markers=markers,
+                              analysis_mode='time_lag', max_lag_s=0.02)
+    assert result['dt'] == pytest.approx(dt)
+    for name in PHASES:
+        phase = result['phases'][name]
+        # The centres lie on the uniform grid, not on the jagged clock --
+        # the resampling is what makes a lag in samples one in time.
+        assert np.ptp(np.diff(phase['t'])) < 1e-9
+    # The lag reads as it was built: the column leads by L samples, and
+    # the lags are whole multiples of the median step.
+    strong = np.abs(result['phases']['flat_top']['peak_corr'])[:, 0] > 0.5
+    assert strong.any()
+    lags = result['phases']['flat_top']['lag_ms'][strong, 0]
+    assert np.all(lags == pytest.approx(-L * dt * 1000.0))
+    assert result['phases']['flat_top']['descriptors']['dominant_lag_ms'] \
+        == pytest.approx(-L * dt * 1000.0, abs=0.5)
+
+
+def test_the_time_lag_reading_refuses_what_it_cannot_read():
+    dt = 0.001
+    t, v_ref = _current_like(dt, span=10.0)
+    probes = np.random.default_rng(13).standard_normal((t.size, 4))
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    # The lag range is required by the time-lag readings: asked without
+    # it, the refusal names the argument.
+    with pytest.raises(ValueError, match='max_lag_s'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         analysis_mode='time_lag')
+    # A maximum lag under one sample of the clock is not a lag.
+    with pytest.raises(ValueError, match='under one sample'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         analysis_mode='time_lag', max_lag_s=dt / 4.0)
+    # An unknown reading is refused by name.
+    with pytest.raises(ValueError, match='unknown analysis mode'):
+        analyze_coupling(t, v_ref, t, probes, markers=markers,
+                         analysis_mode='correlation')
+
+
+def test_the_default_map_carries_no_lag():
+    # Backward compatibility: the map as it was before the time-lag
+    # reading -- no lag range, no peak correlation, no lag matrix.
+    dt = 0.002
+    t, v_ref = _current_like(dt, span=10.0)
+    probes = np.random.default_rng(13).standard_normal((t.size, 4))
+    markers = {'t_start': 0.0, 't_flat_start': 2.0, 't_flat_end': 8.0,
+               't_end': 10.0}
+    result = analyze_coupling(t, v_ref, t, probes, markers=markers)
+    assert 'max_lag_ms' not in result
+    for name in PHASES:
+        phase = result['phases'][name]
+        assert 'peak_corr' not in phase and 'lag_ms' not in phase
+
+
 # --------------------------------------------------------------------------
 # The plugin's declared surface: no case needed
 # --------------------------------------------------------------------------
@@ -854,6 +1029,16 @@ def amplitudesIndex(frame):
             for i in range(frame.modeCombo.count())].index('amplitudes')
 
 
+def timeLagIndex(frame):
+    return [frame.modeCombo.itemData(i)
+            for i in range(frame.modeCombo.count())].index('time_lag')
+
+
+def timeLagModesIndex(frame):
+    return [frame.modeCombo.itemData(i)
+            for i in range(frame.modeCombo.count())].index('time_lag_modes')
+
+
 def test_the_mode_controls_prefill_the_mode_reading(session):
     frame = session.frame
     # The window opens on the study's defaults: the raw map, no filter.
@@ -988,6 +1173,171 @@ def test_the_amplitudes_map_draws_amplitude_and_phase(session):
         assert 'Poloidal modes' in suptitle
         assert 'Pearson' not in suptitle
         assert frame.lastAmplitudeUnit == 'T'
+    finally:
+        # The window comes back as it opened: the raw map of this case.
+        frame.modeCombo.setCurrentIndex(0)
+        result = frame.redraw()
+        assert result is not None
+        assert result['n_probes'] == N_PROBES
+
+
+def test_the_time_lag_controls_enable_only_for_the_causality_reading(session):
+    frame = session.frame
+    # The window opens on the study's defaults: the raw map, the lag box
+    # standing disabled -- it means nothing outside the time-lag readings.
+    assert not frame.maxLagSpin.isEnabled()
+    assert frame.maxLagSpin.value() == pytest.approx(20.0)
+    frame.modeCombo.setCurrentIndex(timeLagIndex(frame))
+    assert frame.maxLagSpin.isEnabled()
+    # The precursor question is asked of the fluctuations: the raw probe
+    # signals carry the equilibrium field on top of them, the same reason
+    # the mode readings get the 10.0 Hz pre-fill.
+    assert frame.hpSpin.value() == pytest.approx(10.0)
+    frame.modeCombo.setCurrentIndex(timeLagModesIndex(frame))
+    assert frame.maxLagSpin.isEnabled()
+    # Back to the raw probes: the lag box goes back to standing disabled
+    # and the high-pass resets with it.
+    frame.modeCombo.setCurrentIndex(0)
+    assert not frame.maxLagSpin.isEnabled()
+    assert frame.hpSpin.value() == pytest.approx(0.0)
+
+
+def test_the_time_lag_map_draws_peak_and_lag(session):
+    # The causality reading of the probes: one row of the signed peak
+    # correlation, one row of the lag it was read at, each with its colour
+    # bar. The lag bar says which way a negative lag reads.
+    frame = session.frame
+    try:
+        frame.modeCombo.setCurrentIndex(timeLagIndex(frame))
+        result = frame.redraw()
+        assert result is not None, \
+            'the time-lag map was refused: see the log of the case'
+        # The lag range the colour bars span: 20 ms asked of the spin box,
+        # 10 samples of this case's clock (dt = 2.05 ms) -- the range is
+        # what the samples carry, not what the box says.
+        assert result['max_lag_ms'] == pytest.approx(10 * DT_MEDIAN * 1000.0)
+        assert result['skipped'] == []
+        for name in PHASES:
+            phase = result['phases'][name]
+            assert phase['peak_corr'].shape[0] == phase['t'].size
+            assert phase['peak_corr'].shape[1] == N_PROBES
+            assert phase['lag_ms'].shape == phase['peak_corr'].shape
+            assert np.all(np.abs(phase['lag_ms'])
+                          <= result['max_lag_ms'] + 1e-9)
+            desc = phase['descriptors']
+            assert {'mean_abs_lag_ms', 'dominant_lag_ms'} <= set(desc)
+        # Two rows of three phases, each with its colour bar. The bar
+        # labels wear on the bar axes (a vertical colour bar carries its
+        # label as its y label, not as a text of its own).
+        assert len(frame.fig.axes) == 2 * len(PHASES) + 2
+        assert frame.fig.axes[0].get_ylabel() == 'Poloidal angle (rad)'
+        assert frame.fig.axes[len(PHASES)].get_ylabel() == 'Optimal lag [ms]'
+        bars = [axis for axis in frame.fig.axes
+                if axis.get_label() == '<colorbar>']
+        assert len(bars) == 2
+        assert any(axis.get_ylabel() == 'Pearson r' for axis in bars)
+        assert any('(<0: probe leads)' in axis.get_ylabel()
+                   for axis in bars)
+        suptitle = frame.fig._suptitle.get_text()
+        assert 'Time-lag causality' in suptitle
+        assert 'probes' in suptitle
+        # The descriptors label grew the two lag numbers.
+        assert 'dominant lag' in frame.descriptorsLabel.text()
+    finally:
+        # The window comes back as it opened: the raw map of this case.
+        frame.modeCombo.setCurrentIndex(0)
+        result = frame.redraw()
+        assert result is not None
+        assert result['n_probes'] == N_PROBES
+
+
+def test_the_time_lag_modes_map_draws_curves(session):
+    # The modes answer the causality question as four integers and four
+    # curves -- no colour bar -- as in the correlation and amplitudes
+    # readings.
+    frame = session.frame
+    try:
+        frame.modeCombo.setCurrentIndex(timeLagModesIndex(frame))
+        result = frame.redraw()
+        assert result is not None, \
+            'the time-lag modes map was refused: see the log of the case'
+        assert result['y_label'] == 'Poloidal mode m'
+        assert result['n_probes'] == len(MODE_NUMBERS)
+        assert len(frame.fig.axes) == 2 * len(PHASES)
+        top = frame.fig.axes[0]
+        bottom = frame.fig.axes[len(PHASES)]
+        assert top.get_ylabel() == 'Pearson r'
+        assert bottom.get_ylabel() == 'Optimal lag [ms]'
+        assert top.get_ylim() == (-1.05, 1.05)
+        assert bottom.get_ylim() == pytest.approx(
+            (-result['max_lag_ms'], result['max_lag_ms']))
+        # The four mode curves plus the dashed zero line, each row.
+        for axis in (top, bottom):
+            assert len(axis.get_lines()) == len(MODE_NUMBERS) + 1
+        legend = top.get_legend()
+        assert legend is not None
+        assert [text.get_text() for text in legend.texts] == \
+            ['m = %d' % m for m in MODE_NUMBERS]
+        # The mask rule, read off the drawn curves whatever this case's
+        # correlations answer: the lag is NaN wherever the peak is below
+        # |r| = 0.3 -- the argmax of noise is noise with a sign.
+        mode_lines_top = [line for line in top.get_lines()
+                          if line.get_linestyle() != '--']
+        mode_lines_bottom = [line for line in bottom.get_lines()
+                             if line.get_linestyle() != '--']
+        assert len(mode_lines_top) == len(MODE_NUMBERS)
+        for top_line, bottom_line in zip(mode_lines_top, mode_lines_bottom):
+            peak = np.asarray(top_line.get_ydata(), dtype=float)
+            lag = np.asarray(bottom_line.get_ydata(), dtype=float)
+            weak = np.abs(peak) < 0.3
+            assert np.all(np.isnan(lag[weak]))
+            assert np.all(~np.isnan(lag[~weak]))
+    finally:
+        frame.modeCombo.setCurrentIndex(0)
+        result = frame.redraw()
+        assert result is not None
+        assert result['n_probes'] == N_PROBES
+
+
+def test_the_drawn_lag_is_masked_where_the_peak_is_weak(session):
+    # The mask rule with data that answers both halves at once: a drawing
+    # built so that half its windows correlate strongly and half are noise,
+    # read off the curves the window draws.
+    frame = session.frame
+    try:
+        t = np.linspace(0.0, 1.0, 60)
+        peak = np.full((t.size, len(MODE_NUMBERS)), 0.9)
+        peak[::2] = 0.1  # every other window: noise with a sign
+        lag = np.tile(np.linspace(-15.0, 15.0, t.size)[:, np.newaxis],
+                      (1, len(MODE_NUMBERS)))
+        phases = {}
+        for name in PHASES:
+            phases[name] = {'t': t, 'peak_corr': peak, 'lag_ms': lag,
+                            'window_pts': 10, 'duration_s': 0.2,
+                            'descriptors': ml_descriptors(peak, t,
+                                                          lag_ms=lag)}
+        fake = {'y_label': 'Poloidal mode m',
+                'y_axis': np.asarray(MODE_NUMBERS, dtype=float),
+                'n_probes': len(MODE_NUMBERS), 'max_lag_ms': 20.0,
+                'phases': phases, 'skipped': []}
+        # The clearing `drawResult` does before it dispatches: called
+        # directly, the drawing starts from an empty figure.
+        frame.fig.clf()
+        frame.drawTimeLag(fake, list(PHASES), fake['y_axis'])
+        top = frame.fig.axes[0]
+        bottom = frame.fig.axes[len(PHASES)]
+        mode_lines_top = [line for line in top.get_lines()
+                          if line.get_linestyle() != '--']
+        mode_lines_bottom = [line for line in bottom.get_lines()
+                             if line.get_linestyle() != '--']
+        assert len(mode_lines_top) == len(MODE_NUMBERS)
+        for top_line, bottom_line in zip(mode_lines_top, mode_lines_bottom):
+            drawn_peak = np.asarray(top_line.get_ydata(), dtype=float)
+            drawn_lag = np.asarray(bottom_line.get_ydata(), dtype=float)
+            weak = np.abs(drawn_peak) < 0.3
+            assert weak.any() and (~weak).any()
+            assert np.all(np.isnan(drawn_lag[weak]))
+            assert np.all(~np.isnan(drawn_lag[~weak]))
     finally:
         # The window comes back as it opened: the raw map of this case.
         frame.modeCombo.setCurrentIndex(0)

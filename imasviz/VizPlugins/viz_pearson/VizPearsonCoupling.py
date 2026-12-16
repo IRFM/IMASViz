@@ -354,6 +354,16 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         self.modeCombo.addItem('Raw probes', 'raw')
         self.modeCombo.addItem('Poloidal modes (m=1..4)', 'modes')
         self.modeCombo.addItem('Mode amplitudes |B_m|', 'amplitudes')
+        # The time-lag readings answer which signal moves first -- the
+        # precursor question. The probe count in the label is the family the
+        # combo opened on: the families are fixed at construction, one per
+        # array the tree holds.
+        opened_family = self.probeCombo.currentData()
+        self.modeCombo.addItem(
+            'Time-lag causality (%d probes)' % opened_family.count,
+            'time_lag')
+        self.modeCombo.addItem('Time-lag causality (modes m=1..4)',
+                               'time_lag_modes')
 
         self.hpSpin = QDoubleSpinBox(controls)
         self.hpSpin.setDecimals(1)
@@ -365,6 +375,17 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         self.envCheck = QCheckBox('Hilbert envelope', controls)
         self.envCheck.setChecked(False)
 
+        # The largest lag the time-lag readings search, in milliseconds. It
+        # means nothing for the other readings, so it stands disabled until
+        # a time-lag mode is selected.
+        self.maxLagSpin = QDoubleSpinBox(controls)
+        self.maxLagSpin.setDecimals(1)
+        self.maxLagSpin.setRange(1.0, 500.0)
+        self.maxLagSpin.setSingleStep(5.0)
+        self.maxLagSpin.setValue(20.0)
+        self.maxLagSpin.setSuffix(' ms')
+        self.maxLagSpin.setEnabled(False)
+
         self.modeCombo.currentIndexChanged.connect(self._onModeChanged)
 
         grid.addWidget(QLabel('Mode', controls), 3, 2)
@@ -372,6 +393,8 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         grid.addWidget(QLabel('High-pass', controls), 3, 4)
         grid.addWidget(self.hpSpin, 3, 5)
         grid.addWidget(self.envCheck, 3, 6, 1, 2)
+        grid.addWidget(QLabel('Max lag', controls), 4, 2)
+        grid.addWidget(self.maxLagSpin, 4, 3)
         outer.addWidget(controls)
 
         # constrained_layout, not `tight_layout` at draw time: the colorbar
@@ -555,8 +578,16 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         correlation at all for the envelope to act on. Going back to the
         raw probes resets the high-pass, so the window returns to the map
         it opened with.
+
+        The time-lag readings take the same pre-fill: the precursor
+        question is asked of the fluctuations, and the raw probe signals
+        carry the equilibrium field on top of them -- the same reason the
+        decomposition gets it. The Max lag spin box means nothing outside
+        the time-lag readings, so it stands enabled for them alone.
         """
-        if self.modeCombo.currentData() in ('modes', 'amplitudes'):
+        mode = self.modeCombo.currentData()
+        self.maxLagSpin.setEnabled(mode in ('time_lag', 'time_lag_modes'))
+        if mode in ('modes', 'amplitudes', 'time_lag', 'time_lag_modes'):
             if self.hpSpin.value() == 0.0:
                 self.hpSpin.setValue(10.0)
         else:
@@ -568,14 +599,18 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
         try:
             t_probes, matrix, angles = self.readMatrix()
             t_ref, v_ref = self.readReference()
+            mode = self.modeCombo.currentData()
             result = analyze_coupling(
                 t_ref, v_ref, t_probes, matrix,
                 markers=self.markersFromBoxes(),
                 durations=self.durationsFromBoxes(),
-                analysis_mode=self.modeCombo.currentData(),
+                analysis_mode=mode,
                 highpass_hz=float(self.hpSpin.value()),
                 use_envelope=self.envCheck.isChecked(),
-                angles=angles)
+                angles=angles,
+                max_lag_s=(self.maxLagSpin.value() / 1000.0
+                           if mode in ('time_lag', 'time_lag_modes')
+                           else 0.0))
         except ValueError as error:
             log.error('Pearson coupling: %s' % error)
             self.sayRefusal(error)
@@ -622,6 +657,9 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
             return
         if self.modeCombo.currentData() == 'amplitudes':
             self.drawAmplitudes(result, names)
+            return
+        if self.modeCombo.currentData() in ('time_lag', 'time_lag_modes'):
+            self.drawTimeLag(result, names, angles)
             return
         self.fig.set_size_inches(4.2 * len(names), 3.2)
         axes = self.fig.subplots(1, len(names), sharey=True)
@@ -702,6 +740,69 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                           'phase φ_m' % (self.idsName, self.occurrence))
         self.canvas.draw_idle()
 
+    def drawTimeLag(self, result, names, angles):
+        """The causality reading: one row of peak correlation, one of lag.
+
+        Which signal moves first is the question -- whether the magnetic
+        fluctuation precedes the current variation (a precursor, tau < 0)
+        or follows it (tau > 0) -- so the top row draws the signed peak
+        correlation and the bottom row the lag it was read at. The lag is
+        only readable where the peak is strong: below |r| = 0.3 the argmax
+        of noise is noise with a sign, and those windows answer NaN, which
+        the heatmap leaves empty and the curves break over -- a lag painted
+        over uncorrelated noise would be the map's own invention.
+
+        The probes are the continuum the heatmaps were made for and keep
+        them; the modes are four integers and are drawn as curves, one per
+        mode, as in the correlation and amplitudes readings.
+        """
+        is_modes = result.get('y_label') == 'Poloidal mode m'
+        max_lag = result.get('max_lag_ms', 20.0)
+        y = angles if angles is not None else np.arange(result['n_probes'])
+        self.fig.set_size_inches(4.2 * len(names), 6.4)
+        rows = self.fig.subplots(2, len(names), sharex='col', sharey='row')
+        mesh_corr = None
+        mesh_lag = None
+        for column, name in enumerate(names):
+            phase = result['phases'][name]
+            peak = phase['peak_corr']
+            lag = np.where(np.abs(peak) < 0.3, np.nan, phase['lag_ms'])
+            if is_modes:
+                rows[0, column].plot(phase['t'], peak, lw=1.0)
+                rows[1, column].plot(phase['t'], lag, lw=1.0)
+            else:
+                mesh_corr = rows[0, column].pcolormesh(
+                    phase['t'], y, peak.T, cmap='RdBu_r', vmin=-1.0,
+                    vmax=1.0, shading='auto')
+                mesh_lag = rows[1, column].pcolormesh(
+                    phase['t'], y, lag.T, cmap='PuOr', vmin=-max_lag,
+                    vmax=max_lag, shading='auto')
+            rows[0, column].set_title('%s (%g s window)'
+                                      % (name, phase['duration_s']))
+            rows[1, column].set_xlabel('Time [s]')
+        rows[0, 0].set_ylabel(result.get('y_label', 'Probe index')
+                              if not is_modes else 'Pearson r')
+        rows[1, 0].set_ylabel('Optimal lag [ms]')
+        if is_modes:
+            rows[0, 0].set_ylim(-1.05, 1.05)
+            rows[0, 0].axhline(0.0, color='0.6', lw=0.8, ls='--')
+            rows[1, 0].set_ylim(-max_lag, max_lag)
+            rows[1, 0].axhline(0.0, color='0.6', lw=0.8, ls='--')
+            rows[0, 0].legend(['m = %d' % m for m in MODE_NUMBERS],
+                              loc='upper right', fontsize=8)
+        else:
+            if mesh_corr is not None:
+                self.fig.colorbar(mesh_corr, ax=list(rows[0, :]),
+                                  label='Pearson r')
+            if mesh_lag is not None:
+                self.fig.colorbar(mesh_lag, ax=list(rows[1, :]),
+                                  label='Optimal lag [ms] (<0: probe leads)')
+        self.fig.suptitle('Time-lag causality — %s occurrence %d, %d %s'
+                          % (self.idsName, self.occurrence,
+                             result['n_probes'],
+                             'poloidal modes' if is_modes else 'probes'))
+        self.canvas.draw_idle()
+
     def sayDescriptors(self, result):
         lines = []
         for name in PHASES:
@@ -717,6 +818,15 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
                          % (name, values['mean_abs_corr'],
                             values['std_spatial'],
                             values['max_rate_change']))
+            if 'mean_abs_lag_ms' in values:
+                # The time-lag reading adds the two lag numbers: where the
+                # probes sit from the reference in time, over the windows
+                # whose |r| is strong enough to read a lag off (NaN answers
+                # when none does -- a phase over noise has no lag to read).
+                lines.append('%s: mean |lag| %.2f ms, dominant lag '
+                             '%.2f ms (<0: probe leads)'
+                             % (name, values['mean_abs_lag_ms'],
+                                values['dominant_lag_ms']))
         for name, reason in result['skipped']:
             lines.append('%s: skipped — %s' % (name, reason))
         self.descriptorsLabel.setText('\n'.join(lines))
