@@ -172,9 +172,8 @@ imasviz/
 │                              #   the agent: grid(), surfaceAt(i), profilesAt(i), resolve(t), wall()
 ├── VizEntities/               # data-array handles
 ├── VizAnalysis/               # the physics, with no Qt and no case in it: detect.py
-│                              #   (events), spectra.py (spectrum, cross-correlation),
-│                              #   trend.py (a leaf across the shots of a campaign) — asked
-│                              #   both by the four brick plugins and by the tool set
+│                              #   (events), spectra.py (spectrum, cross-correlation) —
+│                              #   asked both by the brick plugins and by the tool set
 ├── VizGUI/
 │   ├── QtVIZ_GUI.py           # entry point: QVizMainWindow, MDI area, start window
 │   ├── VizGUICommands/        # command objects (loading/selection/menus/opening/plotting,
@@ -545,7 +544,7 @@ callers import as `from imasviz.VizUtils import QVizLogger`.
    that is what the catalog takes out of the module). **Eight** are active:
    `equilibriumcharts`, `equilibriumsurfaces` and `equilibriumprofile` (the three
    in `viz_equi/`), `VizProfiles_plugin`, `VizEventDetection`, `VizSpectral`,
-   `VizDerivedQuantities` (`CASE` scope) and `VizCampaignTrend` (`APP` scope).
+   `VizDerivedQuantities` (`CASE` scope) and `VizPearsonCoupling`.
    Several entries are commented out —
    an unregistered plugin never loads, and a registered path that no longer resolves is
    refused in the log of the case without costing the other plugins. No submodule-provided
@@ -699,8 +698,8 @@ run end to end on the reference case by `tests/test_51_*` and `tests/test_85_*` 
 (the Equilibrium chart), `tests/test_54_equilibrium_surfaces_*` (the flux-surface
 window — read, figure, menu and session) and `tests/test_equilibrium_profile_heatmap_*`
 (the quantity overlaid on the geometry — read, figure, menu). The two bricks of the figure's right click
-(`VizEventDetection`, `VizSpectral`) and the two of the campaign (`VizDerivedQuantities`,
-`VizCampaignTrend`) are pinned layer by layer by `tests/test_152_*`–`test_160_*` (pure,
+(`VizEventDetection`, `VizSpectral`) and the case brick (`VizDerivedQuantities`)
+are pinned layer by layer by `tests/test_152_*`–`test_160_*` (pure,
 surface, GUI), their scope and registration by `tests/test_162_bricks_as_plugins.py`, and
 the user's switch over them by `tests/test_161_plugin_active_state.py` — not against a
 pulse.

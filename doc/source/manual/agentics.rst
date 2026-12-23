@@ -312,21 +312,10 @@ the same descriptions. The tools, in the order the faces group them:
        computed" or "what alignment does the correlation take" is the read
        itself, and the documentation cannot drift from it. ``name`` is one
        of ``events``, ``spectrum``, ``correlate``, ``align``,
-       ``coupling``, ``derivative``, ``greenwald``, ``trend``,
+       ``coupling``, ``derivative``, ``greenwald``,
        ``phases`` -- the vocabulary the rows above already speak -- and
        left out, the list of the methods comes back with one line each. No
        case, no window and no signal is needed to ask it.
-   * - a campaign of shots
-     - ``trend_campaign``
-     - one tool for a series of shots, and ``action`` says which ask:
-       ``values`` answers the trend of one leaf in the order named -- one
-       value per shot (``at`` an index of its curve, or ``which`` of
-       ``mean``, ``max``, ``min``), then the per-shot values, the
-       least-squares slope over the shot index, the first-to-last change,
-       the min and max with the shots they came from, and the direction;
-       ``report`` writes that same answer as a page under
-       :file:`~/.imasviz/reports`. A campaign of one shot or of all-equal
-       values refuses in words.
    * - the windows
      - ``manage_window``
      - one tool, and ``action`` says which of the five is meant: ``list``
@@ -531,7 +520,7 @@ the same descriptions. The tools, in the order the faces group them:
        by name rather than read; ``stats`` answers the state of the store,
        the absence of one named among them. The gestures that **compute**
        -- ``correlate``, ``spectrum``, ``events``, ``align``, ``coupling``,
-       ``greenwald``, the campaign trend -- keep their results in an LMDB
+       ``greenwald`` -- keep their results in an LMDB
        store under :file:`~/.imasviz/cache` (:code:`IMASVIZ_CACHE_HOME`
        when named) under a deterministic key, ``<operation>_<signals>_
        <shot>`` plus a hash of the parameters, so a second ask of the same

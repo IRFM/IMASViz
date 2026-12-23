@@ -117,6 +117,36 @@ def test_the_slice_gesture_is_out_of_the_core():
     assert not hasattr(McpGuiCore, 'plot_slice_all')
 
 
+def test_the_campaign_trend_plugin_is_out_of_the_package():
+    # `VizCampaignTrend` (the *Campagne* line of the application's Plugins
+    # menu, with its *Export the report* action) was deleted together with
+    # its socle -- the `trend` arithmetic, the `campaign` /
+    # `campaign_report` gestures and the `trend_campaign` tool -- rather
+    # than left as a registration pointing at a folder that is gone. An
+    # active registration would now answer ModuleNotFoundError, and the
+    # other reports (plot/case, spectrum, events...) are untouched.
+    assert importlib.util.find_spec('imasviz.VizPlugins.viz_campaign_trend') is None
+    assert 'VizCampaignTrend' not in RegisteredPlugins
+    assert not any('campaigntrend' in str(name + where).lower()
+                   or 'campaign_trend' in str(name + where).lower()
+                   for name, where in RegisteredPlugins.items())
+    with pytest.raises(ModuleNotFoundError) as missing:
+        importlib.import_module('imasviz.VizPlugins.viz_campaign_trend.VizCampaignTrend')
+    assert 'viz_campaign_trend' in str(missing.value)
+
+
+def test_the_campaign_trend_gestures_are_out_of_the_core():
+    from imasviz.VizAgent.core import McpGuiCore
+    from imasviz.VizAgent.tools import TOOLS
+    from imasviz.VizAnalysis import methods
+    assert not hasattr(McpGuiCore, 'campaign')
+    assert not hasattr(McpGuiCore, 'campaign_report')
+    assert not hasattr(McpGuiCore, '_writeCampaignReport')
+    assert importlib.util.find_spec('imasviz.VizAnalysis.trend') is None
+    assert 'trend_campaign' not in {tool['function']['name'] for tool in TOOLS}
+    assert 'trend' not in methods.names()
+
+
 @pytest.mark.parametrize('name', KILLED)
 def test_a_plugin_is_no_longer_looked_up_by_name_somewhere_else(name):
     # Every one of these named the registered plugins a second time, by hand,

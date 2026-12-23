@@ -22,11 +22,10 @@ from .coupling import (rolling_correlation, wavelet_coherence,
 from .phases import find_plateaus, segment_phases
 from .spectra import (band_power, cross_correlation, greenwald_fraction,
                       spectrum)
-from .trend import trend
 
 __all__ = ['detect', 'peaks', 'transitions', 'period_stats',
            'spectrum', 'band_power', 'cross_correlation',
-           'greenwald_fraction', 'trend',
+           'greenwald_fraction',
            'find_plateaus', 'segment_phases',
            'rolling_correlation', 'windowed_lag', 'wavelet_coherence',
            'align_signals']

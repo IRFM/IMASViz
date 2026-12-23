@@ -10,7 +10,7 @@
 
 What is pinned here is the wiring of the store into the computing gestures --
 `spectrum`, `cross_correlation`, `align_signals`, `detect_events`,
-`windowed_coupling`, `greenwald`, the campaign trend -- on a stand-in whose
+`windowed_coupling`, `greenwald` -- on a stand-in whose
 reads answer synthetic curves and are counted:
 
 * a computation reads the case once; the ask of it again reads nothing and
@@ -74,9 +74,8 @@ class FakeCore(CacheOps, AnalysisOps):
     window or session is needed to ask the gestures anything.
 
     `AnalysisOps._readCurveSignal` delegates to `_readSignalForEvents`, so
-    the one override counts every curve read of every gesture; the campaign
-    reads through `get_signal`, counted separately, and the event marks are
-    replayed through the two stubs -- what is pinned is that the replay
+    the one override counts every curve read of every gesture; the event
+    marks are replayed through the two stubs -- what is pinned is that the replay
     happens on a hit, not the marks themselves.
     """
 
@@ -219,28 +218,6 @@ def test_greenwald_keeps_the_three_reads(core):
     assert len(core.reads) == 3, 'a hit reads nothing'
     assert second == first
     assert core.cache_list(operation='greenwald')['count'] == 1
-
-
-def test_the_campaign_is_one_entry_across_its_shots(core):
-    core.shot_curves[URI_A] = [1.0, 2.0, 3.0]
-    core.shot_curves[URI_B] = [4.0, 5.0, 6.0]
-
-    first = core.campaign([URI_A, URI_B], PATH_A)
-    assert len(core.shot_reads) == 2
-    second = core.campaign([URI_A, URI_B], PATH_A)
-    assert len(core.shot_reads) == 2, 'a hit reads no shot'
-    assert second == first
-    assert any('served from the cache' in line for line in core.lines)
-
-    listing = core.cache_list(shot='54924')
-    assert listing['count'] == 1
-    assert listing['entries'][0]['operation'] == 'trend'
-
-    # the campaign in the other order is another computation: the trend
-    # runs in campaign order, and one entry would answer the wrong slope
-    core.campaign([URI_B, URI_A], PATH_A)
-    assert len(core.shot_reads) == 4
-    assert core.cache_list(operation='trend')['count'] == 2
 
 
 def test_a_refusal_is_made_before_the_cache_is_asked(core):

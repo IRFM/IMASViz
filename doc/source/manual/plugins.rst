@@ -40,8 +40,7 @@ knows:
 What each place is asked is different, and so is the answer. An IDS root knows
 which IDS it is; a quantity knows which node the mouse is on; a case knows its
 URI and no node; the application knows every case the session holds and no case
-in particular -- which is why a trend over a campaign of shots sits on the
-application's bar and not on one shot's; and a figure knows the window it drew,
+in particular; and a figure knows the window it drew,
 which is the only place a question about *the curve on screen* can be answered.
 
 The lines are read again every time a menu opens, so a plugin just edited is on
@@ -146,9 +145,6 @@ What IMASViz ships, and what each one is offered on:
      - a case
      - *Quantités dérivées*: the Greenwald fraction, beta normalised and the
        total pressure of that case
-   * - ``VizCampaignTrend``
-     - the application
-     - *Campagne*: the trend of one leaf across the shots this session holds
 
 A plugin of your own is offered on any of the four first places; the figure's
 menu box is built from what IMASViz ships and does not scan your folder. See
@@ -647,27 +643,23 @@ IDS with no time base.
 Four questions about the plasma
 -------------------------------
 
-Four of the shipped plugins answer the questions a physicist asks **about the
+Three of the shipped plugins answer the questions a physicist asks **about the
 signal itself**, rather than about the tree it came from: what events does this
-curve carry, what does it oscillate at, what does this case say about the
-Greenwald fraction or the beta, and how has this quantity moved across the shots
-of a campaign. Each is offered where its question lives:
+curve carry, what does it oscillate at, and what does this case say about the
+Greenwald fraction or the beta. Each is offered where its question lives:
 
 - the two questions about **the curve on screen** sit on that curve's window --
   the right-click menu box of a window of curves;
-- the question about **one case** sits on that shot view's own menu bar;
-- the question about **a campaign** sits on the application window's menu bar,
-  because a campaign is by definition more than one case, and the session is the
-  place where they are all open at once.
+- the question about **one case** sits on that shot view's own menu bar.
 
-All four read the numbers the figures already read. The physics is one layer of
+All three read the numbers the figures already read. The physics is one layer of
 this package with no Qt and no case in it -- it takes a time axis, a value axis
 and the parameters of the question -- and both a menu line and a tool of
 :ref:`agentics` ask that layer the same question on the same read. So a mark
 drawn from the right-click menu and a count answered to the agent are the same
-events, found in the same samples. And none of the four invents a number a case
-does not hold: a flat signal, a signal too short, a leaf the case does not carry,
-or a session holding one shot is a refusal in words, naming what was tried.
+events, found in the same samples. And none of the three invents a number a case
+does not hold: a flat signal, a signal too short, or a leaf the case does not
+carry is a refusal in words, naming what was tried.
 
 Events on a window of curves
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -785,32 +777,3 @@ the three leaves read, and names the three paths so a different ``n_e`` or a
 different area can be asked for through
 ``derived_quantity(quantity="greenwald")``, which takes the three leaves as
 arguments and answers the whole series.
-
-The trend across the shots of a session
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The :guilabel:`Plugins` line of the **application window's** menu bar carries
-:guilabel:`Campagne`, with :guilabel:`Tendance (ip)` and
-:guilabel:`Exporter le rapport`.
-
-The campaign is the session: the shot views that are open, in the order they were
-opened. Nothing is named and nothing is typed; the shots a physicist has opened
-*are* the campaign, and the answer says so, one row per shot URI. It reads the
-same leaf from every one -- ``equilibrium.time_slice[0].global_quantities.ip`` by
-default -- takes one value per shot (the mean of the curve the shot answers), and
-answers the **direction**, the **first-to-last variation** and the
-**least-squares slope over the shot index**.
-
-A trend needs two shots: a session holding one is refused with that count in the
-words, as is a campaign whose values are all equal -- a flat campaign says
-neither rising nor falling. ``Exporter le rapport`` writes the same answer, with
-the per-shot table, to a self-contained HTML page under :file:`~/.imasviz/reports`.
-
-The tools go further than the menu on one point: ``trend_campaign`` takes the
-**leaf** and how the per-shot value is taken -- ``at`` an index of the curve,
-or ``which`` of ``mean`` / ``max`` / ``min`` -- and the shots themselves, in
-campaign order, which is what lets the agent run a trend over a list the user
-dictated rather than over the windows that happen to be open. Its ``action``
-says which of the two answers is asked for: ``values`` is the trend above,
-``report`` the same answer written as a page.
-

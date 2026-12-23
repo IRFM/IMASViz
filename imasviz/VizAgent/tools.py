@@ -175,11 +175,11 @@ SHARED_NOTES = {
 
 # The one wording for the words a report page carries, referenced by the
 # four offers that take it (the three scopes of `generate_report`, the two
-# report actions of `analyze_signal`, its `coupling` action,
-# `trend_campaign(action="report")` and `find_plasma_phases`).
+# report actions of `analyze_signal`, its `coupling` action and
+# `find_plasma_phases`).
 #
-# It is not in ``SHARED_NOTES``, and not because one tool takes it -- eight
-# of the merged actions do, through four offers. The table is exactly the
+# It is not in ``SHARED_NOTES``, and not because one tool takes it -- seven
+# of the merged actions do, through three offers. The table is exactly the
 # ADDRESSING block's vocabulary, and test_176 asks that every word of it is
 # answered up there; ``comment`` cannot be answered there, because the same
 # word names a field of an IDS header (``ids_properties.comment``) that
@@ -1247,11 +1247,11 @@ TOOLS = [
     # itself, never a second account that can drift from it. What the
     # card carries, field by field: the summary, the `Conventions:` and
     # `References:` sections the docstring holds, the signature, and the
-    # module, function and line it stands at. The nine names the schema
+    # module, function and line it stands at. The eight names the schema
     # offers are the vocabulary the groups above already speak -- the
-    # actions of `analyze_signal`, the quantity of `derived_quantity`,
-    # the asks of `trend_campaign` and `find_plasma_phases` -- so the
-    # card is addressable by the word the user used.
+    # actions of `analyze_signal`, the quantity of `derived_quantity`
+    # and the asks of `find_plasma_phases` -- so the card is
+    # addressable by the word the user used.
     _tool(
         'describe_method',
         'How a number is made: the method card of one analysis read -- '
@@ -1262,61 +1262,10 @@ TOOLS = [
             'name': {'type': ['string', 'null'],
                      'enum': ['events', 'spectrum', 'correlate', 'align',
                               'coupling', 'derivative', 'greenwald',
-                              'trend', 'phases'],
+                              'phases'],
                      'description': 'the method to describe; left out, the '
                                     'list of the methods comes back'},
         }, 'required': [], 'additionalProperties': False},
-    ),
-
-    # One name for the two asks about a series of shots: what one leaf does
-    # across them, and that same answer as a page. The page runs the trend
-    # and dresses its answer, so the two asks are one read and one word
-    # apart. The group is NOT named `campaign`: it holds a tool of that
-    # name, and one name answering two things is the confusion this table
-    # exists to end.
-    #
-    # What the sentence no longer has room for: the read of each shot is
-    # the one a figure of that leaf would draw, "values" answers the
-    # per-shot values, the least-squares slope over the shot index, the
-    # first-to-last change, the direction, and the min and max with the
-    # shots they came from, and "report" dresses exactly that -- the
-    # per-shot table, the trend, the line the values make -- as a
-    # self-contained page, nothing taken from memory. Three answers come in
-    # words rather than numbers: a campaign of one shot (the schema already
-    # asks for two), a shot the case does not hold the leaf in, and a
-    # series whose values are all equal.
-    _tool(
-        'trend_campaign',
-        'What one leaf does across a series of shots, and `action` picks '
-        'the ask. "values": one value per shot -- `at` an index of its '
-        'curve or `which` over it -- then the slope over the shot index, '
-        'the first-to-last change, min and max. "report": that answer as '
-        'an HTML page under ~/.imasviz/reports.',
-        {'type': 'object', 'properties': {
-            'action': {'type': 'string', 'enum': ['values', 'report']},
-            'cases': {'type': 'array',
-                      'items': {'type': 'string'},
-                      'minItems': 2,
-                      'description': 'the shot URIs, in campaign order.'},
-            'path': {'type': 'string',
-                     'description': 'the leaf to read from each shot.'},
-            'at': {'type': ['integer', 'string', 'null'],
-                   'description': 'a 0-based index into the curve each shot '
-                                  'answers; name either this or `which`.'},
-            'which': {'type': ['string', 'null'],
-                      'enum': ['mean', 'max', 'min'],
-                      'description': 'mean / max / min over the curve each '
-                                     'shot answers; name either this or '
-                                     '`at`.'},
-            'along': {'type': ['string', 'null']},
-            'indices': {'type': ['object', 'null']},
-            'name': {'type': ['string', 'null'],
-                     'description': '"report": the report name, without the '
-                                    '.html; refused when it names a place'},
-            'comment': {'type': ['string', 'null'],
-                        'description': REPORT_COMMENT_NOTE},
-        }, 'required': ['action', 'cases', 'path'],
-           'additionalProperties': False},
     ),
 
     # One name for everything a window of the session answers, because the
@@ -1748,7 +1697,7 @@ TOOLS = [
     # The inspection of the intermediate-data store (`VizAgent/data_cache.py`,
     # LMDB under ~/.imasviz/cache, $IMASVIZ_CACHE_HOME when named). The
     # analysis gestures that COMPUTE -- correlate, spectrum, events, align,
-    # coupling, greenwald, the campaign trend -- keep their results there
+    # coupling, greenwald -- keep their results there
     # under a deterministic key, <operation>_<signals>_<shot> plus a hash of
     # the parameters, so a second ask of the same computation is a read and
     # not a recomputation; the case's own numbers (beta, pressure) are reads,

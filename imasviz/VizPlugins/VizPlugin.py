@@ -240,7 +240,6 @@ RegisteredPlugins = {'equilibriumcharts': 'viz_equi.equilibriumcharts',
                      'VizEventDetection': 'viz_event_detection.VizEventDetection',
                      'VizSpectral': 'viz_spectral.VizSpectral',
                      'VizDerivedQuantities': 'viz_derived_quantities.VizDerivedQuantities',
-                     'VizCampaignTrend': 'viz_campaign_trend.VizCampaignTrend',
                      'VizPearsonCoupling': 'viz_pearson.VizPearsonCoupling',
                      # 'ETSpluginIMASViz': 'viz_ETS.ETSpluginIMASViz',
                      # A plugin drawn in Qt Designer registers the window it is

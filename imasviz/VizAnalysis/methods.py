@@ -14,8 +14,8 @@
 """How a number is made: the method cards of the analysis reads.
 
 The registry is the vocabulary the physics tools already speak -- the
-actions of `analyze_signal`, the quantity of `derived_quantity`, the asks
-of `trend_campaign` and `find_plasma_phases` -- and each of its names
+actions of `analyze_signal`, the quantity of `derived_quantity` and the
+asks of `find_plasma_phases` -- and each of its names
 points at the pure function that computes it (or, for `coupling`, at the
 module that holds its three reads). A name is offered because a tool
 answers it, so the card a user asks for is the read they can call.
@@ -52,7 +52,6 @@ REGISTRY = (
     ('coupling', 'imasviz.VizAnalysis.coupling', None),
     ('derivative', 'imasviz.VizAnalysis.derivatives', 'derivative'),
     ('greenwald', 'imasviz.VizAnalysis.spectra', 'greenwald_fraction'),
-    ('trend', 'imasviz.VizAnalysis.trend', 'trend'),
     ('phases', 'imasviz.VizAnalysis.phases', 'segment_phases'),
 )
 

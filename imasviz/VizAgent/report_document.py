@@ -10,10 +10,10 @@
 
 A report is a self-contained HTML file under ``~/.imasviz/reports``: its own
 style inline, its picture of a window as a base64 PNG, nothing to fetch, and
-it opens the same offline as it does on the node. Eight gestures write one
+it opens the same offline as it does on the node. Seven gestures write one
 (``generate_report`` with its three scopes, ``find_plasma_phases``,
-``events_report``, ``coupling_report``, the spectrum page and the campaign
-trend), and each of them had been writing the whole page itself: the same
+``events_report``, ``coupling_report`` and the spectrum page), and each of
+them had been writing the whole page itself: the same
 ``<!doctype html>``, the same four head lines, the same title and timestamped
 subtitle, the same ``<table>``/``<tr>`` arithmetic, the same ``OSError``
 refusal, seven times over. A page that wanted a new column found the column;
@@ -182,12 +182,11 @@ def rich(markup):
 
 
 def escape(text):
-    """The standard escaping, for the one page that writes markup by hand.
+    """The standard escaping, for a word a page places by hand.
 
-    That is the campaign page and its inline ``<svg>``, which needs a leaf's
-    path inside an attribute. Every other word of a page goes through a cell
-    or a line above, which escapes it; naming the call here keeps the escaping
-    of a page in one module.
+    Every other word of a page goes through a cell or a line above, which
+    escapes it; naming the call here keeps the escaping of a page in one
+    module.
     """
     return html.escape(str(text))
 
@@ -347,7 +346,7 @@ class ReportDocument:
         self._parts.append('<p class="ref">%s</p>' % html.escape(str(text)))
 
     def raw(self, markup):
-        """Markup only the page itself writes -- the trend's inline ``<svg>``.
+        """Markup only the page itself writes, by hand.
 
         Nothing on this path is read off a case; that is what makes it raw.
         """

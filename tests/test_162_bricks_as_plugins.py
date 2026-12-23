@@ -223,21 +223,12 @@ def test_case_plugin_absent_when_disabled(qtbot):
 
 # ----------------------------------------------------------------- APP scope --
 
-def test_campaign_trend_declares_app_scope():
-    """APP-scope: offered on the application's own menu bar via `catalog.appEntries()`."""
-    from imasviz.VizPlugins.viz_campaign_trend.VizCampaignTrend \
-        import VizCampaignTrend
+def test_no_app_scope_plugin_remains(qtbot):
+    """`VizCampaignTrend` was the only APP-scope plugin; it is gone.
 
-    assert VizCampaignTrend.SCOPE.kind == 'app'
-    assert VizCampaignTrend.SCOPE.appliesToApp()
-    assert VizCampaignTrend.LABEL == 'Campaign'
-    assert len(VizCampaignTrend.ACTIONS) == 2
-    labels = {a.label for a in VizCampaignTrend.ACTIONS}
-    assert 'Export the report' in labels
-
-
-def test_app_plugin_in_app_entries(qtbot):
-    """`catalog.appEntries()` includes `VizCampaignTrend` when it is enabled."""
+    The application's *Plugins* menu therefore offers nothing: `appEntries()`
+    answers no entry, not an empty sub-menu the catalog has to explain.
+    """
     from PySide6.QtWidgets import QTreeWidget
     from imasviz.VizPlugins.QVizPluginCatalog import QVizPluginCatalog
 
@@ -248,29 +239,6 @@ def test_app_plugin_in_app_entries(qtbot):
         view.uri = 'stub?case'
         view.imas_viz_api = 'the-api'
         qtbot.addWidget(view)
-        catalog = QVizPluginCatalog(view)
-        entries = catalog.appEntries()
-        names = {e.pluginName for e in entries}
-        assert 'VizCampaignTrend' in names
-    finally:
-        QVizPreferences.Disabled_bricks = saved
-
-
-def test_app_plugin_absent_when_disabled(qtbot):
-    """A disabled APP plugin is not in `catalog.appEntries()`."""
-    from PySide6.QtWidgets import QTreeWidget
-    from imasviz.VizPlugins.QVizPluginCatalog import QVizPluginCatalog
-
-    saved = QVizPreferences.Disabled_bricks
-    try:
-        QVizPreferences.Disabled_bricks = frozenset({'VizCampaignTrend'})
-        view = QTreeWidget()
-        view.uri = 'stub?case'
-        view.imas_viz_api = 'the-api'
-        qtbot.addWidget(view)
-        catalog = QVizPluginCatalog(view)
-        entries = catalog.appEntries()
-        names = {e.pluginName for e in entries}
-        assert 'VizCampaignTrend' not in names
+        assert QVizPluginCatalog(view).appEntries() == []
     finally:
         QVizPreferences.Disabled_bricks = saved

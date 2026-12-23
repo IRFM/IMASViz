@@ -33,9 +33,9 @@ What this file pins, because each half can break on its own:
 * the refusal: a comment that is not one text is named by its type, not
   stringified -- the block is the one place a page shows words nobody read
   off a case;
-* the plumbing: the eight gestures that write a page take it, the seven
+* the plumbing: the seven gestures that write a page take it, the six
   writers pass it on, and the merged groups carry it through the one seam
-  ``resolveCall`` is. Two of the seven pages are reachable under a group
+  ``resolveCall`` is. Several of the pages are reachable under a group
   name only, so a row that declares the word and a seam that drops it look
   identical from the tool listing.
 """
@@ -53,16 +53,15 @@ from imasviz.VizAgent.tools import (ACTION_PARAMETERS, REPORT_COMMENT_NOTE,
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_SHEET = os.path.join(REPO, 'doc', 'source', '_static', 'imasviz.css')
 
-# The eight gestures that put a page on disk, and the seven writers those
+# The seven gestures that put a page on disk, and the six writers those
 # gestures hand their tables to. Spelled here because the pair is what has
 # to stay whole: a gesture that takes the word and a writer that forgets to
 # pass it on answers a page with no block and no complaint.
 GESTURES = ('plot_report', 'case_report', 'case_ids_report',
             'find_plasma_phases', 'events_report', 'windowed_coupling',
-            'spectrum_report', 'campaign_report')
+            'spectrum_report')
 WRITERS = ('_writeReport', '_writeIdsReport', '_writePhasesReport',
-           '_writeEventReport', '_writeCouplingReport', '_writeSpectrumReport',
-           '_writeCampaignReport')
+           '_writeEventReport', '_writeCouplingReport', '_writeSpectrumReport')
 
 
 def _page(tmp_path, name, document):
@@ -279,15 +278,14 @@ def test_words_that_are_not_one_text_are_refused_by_naming_them():
 # -- the plumbing ----------------------------------------------------------
 
 def test_every_page_of_the_application_can_carry_the_words(tmp_path):
-    """The seven writers, each given its own words.
+    """The six writers, each given its own words.
 
     Written from stub answers, like the pages themselves are tested
     elsewhere: what is pinned here is that the words reach the page, for each
-    of the seven shapes -- and two of those seven had the plumbing broken in
-    opposite directions while this was written. The spectrum writer took the
-    word in its body and not in its signature, which answers ``NameError``
-    only when the page is actually asked for; the campaign writer took it,
-    passed it nowhere, and answered a page with no block and no complaint.
+    of the six shapes. One of them had the plumbing broken while this was
+    written: the spectrum writer took the word in its body and not in its
+    signature, which answers ``NameError`` only when the page is actually
+    asked for.
     """
     core = McpGuiCore()
 
@@ -353,16 +351,9 @@ def test_every_page_of_the_application_can_carry_the_words(tmp_path):
             'total_power': 6.0,
         }, {'band': (10.0, 30.0), 'fraction': 0.75}, None, None,
         comment=words))
-    write('campaign', lambda path, words: core._writeCampaignReport(
-        path, 'core_profiles/n_e', [
-            {'value': 1.0, 'uri': 'imas:hdf5?path=/case/1'},
-            {'value': 2.0, 'uri': 'imas:hdf5?path=/case/2'},
-        ], {'min': 1.0, 'max': 2.0, 'change': 1.0, 'slope': 1.0,
-            'direction': 'rising', 'argmin': 0, 'argmax': 1},
-        comment=words))
 
 
-def test_the_eight_gestures_that_write_a_page_take_the_word():
+def test_the_seven_gestures_that_write_a_page_take_the_word():
     """The signature, not the wish.
 
     A gesture that never got the argument is a page with no block and no
@@ -381,11 +372,11 @@ def test_the_eight_gestures_that_write_a_page_take_the_word():
     assert offenders == [], ', '.join(offenders)
 
 
-def test_the_four_offers_that_write_a_page_offer_the_word_once():
-    """One wording on all four offers, and none of the others.
+def test_the_three_offers_that_write_a_page_offer_the_word_once():
+    """One wording on all three offers, and none of the others.
 
-    The wording is one constant: four schemas spelling the same promise in
-    their own words is four promises that drift. And a ``comment`` beside an
+    The wording is one constant: three schemas spelling the same promise in
+    their own words is three promises that drift. And a ``comment`` beside an
     ask that writes no page is refused, not ignored -- the same word names a
     field of an IDS header (``ids_properties.comment``), so a stray has to be
     told where the comment it means is the caller's own.
@@ -393,8 +384,7 @@ def test_the_four_offers_that_write_a_page_offer_the_word_once():
     offers = {tool['function']['name']
               for tool in TOOLS if 'comment' in
               tool['function']['parameters'].get('properties', {})}
-    assert offers == {'generate_report', 'analyze_signal', 'find_plasma_phases',
-                      'trend_campaign'}, \
+    assert offers == {'generate_report', 'analyze_signal', 'find_plasma_phases'}, \
         'the offers that take a comment are %s' % ', '.join(sorted(offers))
     for tool in TOOLS:
         block = tool['function']['parameters'].get('properties', {}).get(
@@ -407,13 +397,13 @@ def test_the_four_offers_that_write_a_page_offer_the_word_once():
             'required', ()), 'a comment is now obligatory'
 
     without = [name for name in ('plot_one', 'detect_events', 'spectrogram',
-                                 'trend_values', 'inspect_tree')
+                                 'inspect_tree')
                if 'comment' in ACTION_PARAMETERS.get(name, ({}, ())[0])]
     assert without == [], 'an action that writes no page took the word: %s' \
                           % ', '.join(without)
 
 
-def test_the_rows_of_the_seven_actions_declare_the_word():
+def test_the_rows_of_the_six_actions_declare_the_word():
     """The row is what says a call is incomplete or a parameter went to the
     wrong action.
 
@@ -423,8 +413,7 @@ def test_the_rows_of_the_seven_actions_declare_the_word():
     perfectly aimed.
     """
     for action in ('plot_report', 'case_report', 'case_ids_report',
-                   'events_report', 'windowed_coupling', 'spectrum_report',
-                   'campaign_report'):
+                   'events_report', 'windowed_coupling', 'spectrum_report'):
         row, required = ACTION_PARAMETERS[action]
         assert 'comment' in row, '%s has no row entry' % action
         assert row['comment']['type'] == ['string', 'null'], \
@@ -455,11 +444,7 @@ def test_a_group_call_carries_the_word_across_the_seam():
               'spectrum_report'),
              ('find_plasma_phases', {'uri': 'imas:hdf5?path=/case',
                                      'signals': ['ip'], 'comment': 'the cut'},
-              'find_plasma_phases'),
-             ('trend_campaign', {'action': 'report', 'cases': ['a', 'b'],
-                                 'path': 'core_profiles/n_e',
-                                 'comment': 'the campaign'},
-              'campaign_report')]
+              'find_plasma_phases')]
     for group, args, member in calls:
         name, spelled = resolveCall(group, dict(args))
         assert name == member, '%s answers %s, not %s' % (group, name, member)

@@ -147,11 +147,11 @@ def _store(tmp_path, **kwargs):
 def test_what_one_open_wrote_the_next_open_finds(tmp_path):
     store = _store(tmp_path)
     array = np.arange(12, dtype=np.float64).reshape(4, 3)
-    record, evicted = store.put('trend_54924_0', {'slope': 0.5},
-                                operation='trend', signals=['equilibrium.f'],
+    record, evicted = store.put('coupling_54924_0', {'lag': 2.0},
+                                operation='coupling', signals=['equilibrium.f'],
                                 shot='54924_0')
     assert evicted == []
-    assert record['operation'] == 'trend'
+    assert record['operation'] == 'coupling'
     store.put('wave_54924_0', array, operation='spectrum',
               shot='54924_0')
     store.close()
@@ -159,7 +159,7 @@ def test_what_one_open_wrote_the_next_open_finds(tmp_path):
     again = _store(tmp_path)
     back = again.get('wave_54924_0')
     assert np.array_equal(back, array)
-    assert again.get('trend_54924_0') == {'slope': 0.5}
+    assert again.get('coupling_54924_0') == {'lag': 2.0}
     again.close()
 
 

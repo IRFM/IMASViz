@@ -28,10 +28,9 @@ What this file pins:
   when the page belongs to a session rather than to one read;
 * what a cell promises: the words it prints are escaped, and a read that
   answered nothing prints the dash, which is not the same word as zero;
-* that the seven pages still say what they said: each is written from a stub
+* that the six pages still say what they said: each is written from a stub
   answer and keeps its own heading, its own columns and its own distinguishing
-  mark -- the campaign's inline picture, the inventory's documentation column,
-  the statistical page's units.
+  mark -- the inventory's documentation column, the statistical page's units.
 """
 
 import os
@@ -223,10 +222,10 @@ def test_a_page_that_cannot_be_written_refuses_by_naming_the_file(tmp_path):
         raise AssertionError('writing into no folder did not refuse')
 
 
-# -- and what each of the seven pages still says ---------------------------
+# -- and what each of the six pages still says ----------------------------
 
 def _pages(tmp_path):
-    """The seven pages, each written from a stub answer of its own.
+    """The six pages, each written from a stub answer of its own.
 
     Stubbed rather than read off a case on purpose: what is pinned here is the
     page, and a page must keep its shape whatever the case under it. The
@@ -299,21 +298,15 @@ def _pages(tmp_path):
                        'fraction': None}],
             'total_power': 6.0,
         }, {'band': (10.0, 30.0), 'fraction': 0.75}, None, None))
-    write('campaign', lambda path: core._writeCampaignReport(
-        path, 'core_profiles/n_e', [
-            {'value': 1.0, 'uri': 'imas:hdf5?path=/case/1'},
-            {'value': 2.0, 'uri': 'imas:hdf5?path=/case/2'},
-        ], {'min': 1.0, 'max': 2.0, 'change': 1.0, 'slope': 1.0,
-            'direction': 'rising', 'argmin': 0, 'argmax': 1}))
     return written
 
 
 def test_every_page_wears_the_same_head(tmp_path):
-    """The seven pages, one head.
+    """The six pages, one head.
 
     The head is compared as the four lines before the title, so a page whose
     head drifted is a page that stopped being the same artifact. The drift is
-    not hypothetical: before the page was shared, three of the seven writers
+    not hypothetical: before the page was shared, three of the six writers
     spelled the refusal of a failed write differently from the other four --
     two in lowercase, one naming its own report inside the sentence -- and
     that is exactly the kind of drift nobody notices until a reader quotes it.
@@ -332,7 +325,7 @@ def test_each_page_keeps_what_it_is_there_to_say(tmp_path):
     dictionary note, the inventory's documentation column and its red
     no-data state, the phases' plateau sections, the events' spacing line with
     its dash for a period the series has none of, the coupling's one label per
-    row, the spectrum's three-decimal share, the campaign's inline picture.
+    row, the spectrum's three-decimal share.
     """
     pages = _pages(tmp_path)
 
@@ -387,7 +380,3 @@ def test_each_page_keeps_what_it_is_there_to_say(tmp_path):
     assert '<td class="s">—</td>' in spectrum, \
         'a peak with no share printed a number'
     assert 'holds 75.0% of it' in spectrum
-
-    campaign = pages['campaign']
-    assert '<svg ' in campaign and '<polyline ' in campaign
-    assert ('<td class="q">imas:hdf5?path=/case/1</td>' in campaign)

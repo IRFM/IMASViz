@@ -175,13 +175,6 @@ FAMILIES = (
     ('how a number is made', ('describe_method',), (
         ('describe_method', None, ()),
     )),
-    ('a campaign of shots', ('campaign', 'campaign_report'), (
-        # Not `campaign`: the group holds a tool of that name, and one name
-        # answering two things is the confusion this table exists to end.
-        ('trend_campaign', 'action', (
-            ('values', 'campaign'),
-            ('report', 'campaign_report'))),
-    )),
     # `focus_window` stands with the windows it moves, not with the capture
     # it used to share a group with: one name for everything a window answers.
     ('the windows', ('list_windows', 'show_window', 'hide_window',
@@ -850,32 +843,6 @@ ACTION_PARAMETERS = {
         'along': {'type': ['string', 'null']},
         'indices': {'type': ['object', 'null']},
     }, ('uri',)),
-    # A series of shots, one leaf at a time. Both asks take the shots and
-    # the leaf -- the page runs the trend and dresses its answer -- so the
-    # two rows differ by `name`, which only the page takes, and by nothing
-    # they are asked to give.
-    'campaign': ({
-        'cases': {'type': 'array', 'items': {'type': 'string'},
-                  'minItems': 2},
-        'path': {'type': 'string'},
-        'at': {'type': ['integer', 'string', 'null']},
-        'which': {'type': ['string', 'null'],
-                  'enum': ['mean', 'max', 'min']},
-        'along': {'type': ['string', 'null']},
-        'indices': {'type': ['object', 'null']},
-    }, ('cases', 'path')),
-    'campaign_report': ({
-        'cases': {'type': 'array', 'items': {'type': 'string'},
-                  'minItems': 2},
-        'path': {'type': 'string'},
-        'at': {'type': ['integer', 'string', 'null']},
-        'which': {'type': ['string', 'null'],
-                  'enum': ['mean', 'max', 'min']},
-        'along': {'type': ['string', 'null']},
-        'indices': {'type': ['object', 'null']},
-        'name': {'type': ['string', 'null']},
-        'comment': {'type': ['string', 'null']},
-    }, ('cases', 'path')),
     # The catalogue of prompts. `list` is the one ask that takes no `name`:
     # it is the ask that goes looking for one, so its row is the only one
     # with no required parameter, and `query` -- which no other action takes
