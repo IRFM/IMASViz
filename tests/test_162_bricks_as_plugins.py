@@ -197,6 +197,9 @@ def test_case_plugin_in_case_entries(qtbot):
         entries = catalog.caseEntries()
         names = {e.pluginName for e in entries}
         assert 'VizDerivedQuantities' in names
+        # `VizPearsonCoupling` declares two scopes -- the `magnetics` root
+        # and the case -- so the case menu carries it too.
+        assert 'VizPearsonCoupling' in names
     finally:
         QVizPreferences.Disabled_bricks = saved
 

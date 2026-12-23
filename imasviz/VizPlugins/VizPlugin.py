@@ -13,8 +13,10 @@ The contract is **declarative**. A plugin class states, at the top of its body,
 two things and none other are asked of it:
 
 * **where it is offered** -- ``SCOPE``, one of the four scopes ``IDS``,
-  ``NODE``, ``CASE`` or ``APP``; for ``IDS`` it may name which IDS, for ``NODE``
-  a predicate over the node; and
+  ``NODE``, ``CASE`` or ``APP`` -- or a tuple of them, when one plugin is
+  offered in two places (the Pearson coupling map is one line on the
+  ``magnetics`` root and one on the case's own menu bar); for ``IDS`` it may
+  name which IDS, for ``NODE`` a predicate over the node; and
 * **what it can do** -- ``ACTIONS``, a tuple of :class:`QVizPluginAction`, each
   with a stable key, the words the menu says, and the call that does the work.
 
@@ -50,10 +52,28 @@ IDS, NODE, CASE, APP, FIGURE = 'ids', 'node', 'case', 'app', 'figure'
 SCOPES = (IDS, NODE, CASE, APP, FIGURE)
 
 
+def declaredScopes(scope):
+    """The scopes a plugin declared, as a tuple -- one or several.
+
+    ``SCOPE`` is one :class:`QVizPluginScope` for most plugins and a tuple
+    of them for one offered in two places. ``None`` -- no scope declared --
+    answers the empty tuple, which is the same "offered nowhere" the
+    single-scope reading gave.
+    """
+    if scope is None:
+        return ()
+    if isinstance(scope, (tuple, list)):
+        return tuple(scope)
+    return (scope,)
+
+
 class QVizPluginScope:
     """Where one plugin is offered -- and which of them.
 
-    ``kind`` is one of the four scopes. For ``IDS``, ``ids`` names the IDS roots
+    One plugin may declare several of them, as a tuple of scopes; the
+    catalog asks each one for the place it is being filled for, and the
+    plugin is offered wherever one of them applies. ``kind`` is one of the
+    four scopes. For ``IDS``, ``ids`` names the IDS roots
     it applies to; an empty set means **any** IDS root. For ``NODE``, ``where``,
     when given, is a ``callable(node)`` saying whether that quantity node is one
     the plugin handles; ``None`` means any. ``CASE`` and ``APP`` take no filter
@@ -278,7 +298,8 @@ def getRegisteredPlugins():
 class VizPlugin:
     """What a plugin is, declared.
 
-    Name a ``SCOPE`` and list your ``ACTIONS``. The default -- neither present
+    Name a ``SCOPE`` -- one scope, or a tuple of them for a plugin offered
+    in two places -- and list your ``ACTIONS``. The default -- neither present
     -- is **no line**: a plugin that declares neither is not offered, and it is
     named in the log of the case it would have sat in, like a plugin that used
     not to honour the contract was. A plugin that names a scope offers, by

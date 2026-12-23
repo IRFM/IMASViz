@@ -44,6 +44,7 @@ from PySide6.QtCore import QObject
 
 from imasviz.VizPlugins.VizPlugin import (APP, CASE, FIGURE, IDS, NODE,
                                           QVizPluginAction, QVizPluginContext,
+                                          declaredScopes,
                                           getRegisteredPlugins)
 from imasviz.VizPlugins.QVizPluginSource import (BUILTIN, USER,
                                                  attachUserPackage,
@@ -438,21 +439,10 @@ class QVizPluginCatalog:
                                               node=node, action=action))
                 continue
 
-            scope = getattr(plugin, 'SCOPE', None)
-            if scope is None:
-                continue
-            if kind in (IDS, NODE):
-                if scope.kind != kind:
-                    continue
-                if not scope.appliesToNode(node):
-                    continue
-            elif kind == CASE:
-                if not scope.appliesToCase():
-                    continue
-            elif kind == APP:
-                if not scope.appliesToApp():
-                    continue
-            else:
+            # A plugin may declare several scopes; it is offered here
+            # when one of them takes this place.
+            if not any(_scopeTakes(scope, kind, node)
+                       for scope in declaredScopes(getattr(plugin, 'SCOPE', None))):
                 continue
 
             try:
@@ -711,6 +701,22 @@ def _readFile(path):
         return None
 
 
+def _scopeTakes(scope, kind, node=None):
+    """Whether one declared scope takes the place being filled.
+
+    ``IDS`` and ``NODE`` take a node; ``CASE`` and ``APP`` take no node at
+    all. A place of any other kind -- the figure's menu box, filled
+    separately -- takes none of them here.
+    """
+    if kind in (IDS, NODE):
+        return scope.kind == kind and scope.appliesToNode(node)
+    if kind == CASE:
+        return scope.appliesToCase()
+    if kind == APP:
+        return scope.appliesToApp()
+    return False
+
+
 def _word(word, context):
     """The words of an action's label/tooltip, resolved for the place they are shown.
 
@@ -774,8 +780,8 @@ def figureMenuFor(frame, menu):
             # this menu; the frame's log does not exist in this context, so
             # the silence is the answer (a place with a log would name it).
             continue
-        scope = getattr(plugin, 'SCOPE', None)
-        if scope is None or scope.kind != FIGURE:
+        if not any(scope.kind == FIGURE
+                   for scope in declaredScopes(getattr(plugin, 'SCOPE', None))):
             continue
         # Ask what the plugin offers -- a short-lived context for the
         # `offered` call only (not stored in the lambda).

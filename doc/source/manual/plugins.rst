@@ -128,7 +128,7 @@ What IMASViz ships, and what each one is offered on:
      - one quantity (J, T_e or n_e) over the equilibrium's flux surfaces, and
        over the normalised flux and the case's clock
    * - ``VizPearsonCoupling``
-     - an IDS root (``magnetics``)
+     - an IDS root (``magnetics``) and a case
      - the sliding Pearson correlation of every probe of an array of structures
        against one reference signal, cut into the phases of the shot and drawn
        one picture per phase
@@ -448,7 +448,8 @@ one heatmap per phase: time across, the probes down (their poloidal angle when
 the array holds one, their element index when it does not, and the columns are
 drawn in angle order), one colour per Pearson r.
 
-It is offered on the **magnetics** IDS only, as one line:
+It is offered on the **magnetics** IDS and on the case's own
+:guilabel:`Plugins` menu, as one line:
 
 - :guilabel:`Pearson coupling map...`
 
@@ -483,7 +484,9 @@ Executing the Pearson coupling plugin
 1. In the opened IMAS database navigate to the **magnetics** IDS.
 
 2. **Right-click** the **magnetics** node and choose, in the
-   :guilabel:`Plugins` sub-menu, :guilabel:`Pearson coupling map...`.
+   :guilabel:`Plugins` sub-menu, :guilabel:`Pearson coupling map...` --
+   or choose the same line from the :guilabel:`Plugins` menu of the
+   shot view's own bar, which draws the ``magnetics`` of that case.
 
 The window opens with the map already drawn: the occurrence is loaded, the
 phases read, and the three heatmaps laid down. Nothing is asked.

@@ -463,7 +463,9 @@ callers import as `from imasviz.VizUtils import QVizLogger`.
    declare **two attributes**. The contract is declarative: no method is asked of a
    plugin any more.
 
-   * `SCOPE = QVizPluginScope(kind, ids=(), where=None)` — one of **five** places:
+   * `SCOPE = QVizPluginScope(kind, ids=(), where=None)` — one of **five** places,
+     or a tuple of scopes when a plugin is offered in two places (`VizPearsonCoupling`
+     is one line on the `magnetics` root and one on the case's own menu bar):
      `IDS` (an IDS root; `ids=` names which, empty meaning any root), `NODE` (a
      quantity; `where=` a predicate over the node), `CASE` (the case's own menu bar),
      `APP` (the application's), `FIGURE` (the right-click box of a window of curves).

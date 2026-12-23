@@ -114,6 +114,7 @@ ENTRY_LABEL = 'Pearson coupling map...'
 KIND = FigureTypes.PEARSONPLOTTYPE
 FIRST_KEY = KIND + '1'
 SECOND_KEY = KIND + '2'
+THIRD_KEY = KIND + '3'
 REFERENCE_PATH = 'magnetics.method[i].ip.data'
 
 # What the reference case answers, which is what the numbers below are read
@@ -755,10 +756,15 @@ def test_the_plugin_is_registered_under_its_class_name():
         'viz_pearson.VizPearsonCoupling'
 
 
-def test_the_plugin_declares_one_line_on_the_magnetics_root():
+def test_the_plugin_declares_one_line_on_the_magnetics_root_and_the_case():
+    from imasviz.VizPlugins.VizPlugin import CASE, declaredScopes
     plugin = VizPearsonCoupling()
-    assert plugin.SCOPE.kind == IDS
-    assert plugin.SCOPE.ids == frozenset({'magnetics'})
+    scopes = declaredScopes(plugin.SCOPE)
+    assert len(scopes) == 2
+    assert scopes[0].kind == IDS
+    assert scopes[0].ids == frozenset({'magnetics'})
+    assert scopes[1].kind == CASE
+    assert scopes[1].appliesToCase()
     assert len(plugin.ACTIONS) == 1
     action = plugin.ACTIONS[0]
     assert (action.key, action.label) == (0, ENTRY_LABEL)
@@ -929,6 +935,22 @@ def test_the_entry_is_offered_on_the_magnetics_root_only(session):
     assert (entry.number, entry.label) == (0, ENTRY_LABEL)
     assert PLUGIN not in [e.pluginName
                           for e in session.entriesOn('equilibrium')]
+
+
+def test_the_case_menu_offers_the_same_line(session):
+    """The case's own *Plugins* bar carries the line too, with no node.
+
+    `caseEntries()` is what `refillCasePluginMenu` hangs on the shot
+    view's bar; the line means the same `magnetics` of this case as the
+    root line, so its context carries the view and no node.
+    """
+    chosen = [entry for entry in session.catalog.caseEntries()
+              if entry.pluginName == PLUGIN]
+    assert len(chosen) == 1
+    assert (chosen[0].number, chosen[0].label) == (0, ENTRY_LABEL)
+    assert chosen[0].node is None
+    assert chosen[0].context.scope == 'case'
+    assert chosen[0].context.view is session.view
 
 
 def test_the_window_is_registered_under_its_own_kind(session):
@@ -1497,6 +1519,25 @@ def test_a_tool_call_for_the_map_that_stands_gets_it_back(session):
     assert frame.isVisible(), 'the map was left off the screen'
 
 
+def test_the_case_menu_line_draws_the_map(session):
+    """Running the case-bar line draws the same map, from no node.
+
+    The case line resolves `magnetics` and its first occurrence itself,
+    so a click on the shot view's *Plugins* bar opens the window the
+    root line opens, under its own key.
+    """
+    chosen = [entry for entry in session.catalog.caseEntries()
+              if entry.pluginName == PLUGIN][0]
+    before = set(session.api.figureframes)
+    new, refusal = session.run(chosen)
+    assert refusal is None, refusal
+    assert new == [THIRD_KEY]
+    assert set(session.api.figureframes) == before | {THIRD_KEY}
+    assert session.frame.parent() is session.view
+    assert session.frame.pluginWindow.ids == IDS_NAME
+    assert session.frame.pluginWindow.occurrence == OCCURRENCES[0]
+
+
 def test_the_close_box_hides_the_window_and_keeps_its_key(session,
                                                           monkeypatch):
     # The window is not in the MDI area, so nothing routes its close box but
@@ -1509,7 +1550,8 @@ def test_the_close_box_hides_the_window_and_keeps_its_key(session,
     session.qapp.processEvents()
     assert not frame.isVisible()
     assert session.api.GetFiguresKeys(figureType=KIND) == [FIRST_KEY,
-                                                           SECOND_KEY]
+                                                           SECOND_KEY,
+                                                           THIRD_KEY]
 
 
 def test_a_case_that_holds_no_probe_family_is_refused_by_name(session,

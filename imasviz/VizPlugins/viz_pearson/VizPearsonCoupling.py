@@ -11,7 +11,7 @@
 #     Authors L. Fleury, X. Li, D. Penko
 # ****************************************************
 
-"""The Pearson coupling plugin: one line on the `magnetics` root, one matplotlib map.
+"""The Pearson coupling plugin: one line on the `magnetics` root, one on the case's own *Plugins* menu, one matplotlib map.
 
 The study this plugin adapts (`pearson.md`) read a 130-probe poloidal matrix
 and a passive-coil current out of a script and drew its heatmaps with bare
@@ -108,7 +108,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QGridLayout,
                                QGroupBox, QComboBox, QDoubleSpinBox,
                                QPushButton, QLabel, QCheckBox)
 
-from imasviz.VizPlugins.VizPlugin import (IDS, QVizPluginAction,
+from imasviz.VizPlugins.VizPlugin import (CASE, IDS, QVizPluginAction,
                                           QVizPluginScope, QVizPluginWindow,
                                           VizPlugin)
 from imasviz.VizUtils import FigureTypes
@@ -1036,14 +1036,17 @@ class PearsonWindow(QVizClosableWindow, QMainWindow):
 
 
 class VizPearsonCoupling(VizPlugin):
-    """The Pearson coupling plugin, offered on the `magnetics` IDS root."""
+    """The Pearson coupling plugin, offered on the `magnetics` root and on the case's own menu bar."""
 
     def __init__(self):
         self.frame = None
-        # Offered on the `magnetics` root and nowhere else: the map reads the
-        # probes of that IDS and the current that phases it, and the line is
-        # declared once, not tested under every node the gesture reaches.
-        self.SCOPE = QVizPluginScope(IDS, ids=('magnetics',))
+        # Offered on the `magnetics` root and on the case's own *Plugins*
+        # menu: the map reads the probes of that IDS and the current that
+        # phases it, so the case line means the same `magnetics` as the
+        # root line. Both lines are declared once, not tested under every
+        # node the gesture reaches.
+        self.SCOPE = (QVizPluginScope(IDS, ids=('magnetics',)),
+                      QVizPluginScope(CASE))
         self.ACTIONS = (
             QVizPluginAction(
                 0,
@@ -1061,15 +1064,27 @@ class VizPearsonCoupling(VizPlugin):
     def draw(self, context):
         """Draw the map, from the IDS it was offered on.
 
-        `context` carries the api, the case it was offered from, and the node
-        it was offered on. `answers` is in `context.answers`, and from the
-        menu it is None -- nothing has been asked, and an entry that asks
-        nothing re-asks nothing, whatever the user was about to do.
+        `context` carries the api and the case it was offered from, and --
+        from the `magnetics` root -- the node it was offered on. From the
+        case's own menu there is no node: the line means the same
+        `magnetics` of this case, and the occurrence is the first the case
+        holds of it, the same default the root line takes. `answers` is in
+        `context.answers`, and from the menu it is None -- nothing has been
+        asked, and an entry that asks nothing re-asks nothing, whatever the
+        user was about to do.
         """
         api = context.api
         view = context.view
-        idsName = context.node.getIDSName()
-        occurrence = context.occurrence
+        if context.node is not None:
+            idsName = context.node.getIDSName()
+            occurrence = context.occurrence
+        else:
+            idsName = 'magnetics'
+            occurrence = context.occurrence
+            if context.answers is None:
+                occurrences = view.occurrences.occurrencesOf(idsName)
+                if occurrences:
+                    occurrence = occurrences[0]
 
         # A second call of this entry on a window that already stands gets
         # that window back on the screen, not a second map of the same case:
