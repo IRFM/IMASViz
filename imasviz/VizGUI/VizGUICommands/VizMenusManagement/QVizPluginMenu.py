@@ -20,7 +20,9 @@ offer:
   into a fresh pop-up the caller builds; an empty set leaves no sub-menu at all;
 * on the case -- its own bar's *Plugins* line, kept filled on ``aboutToShow``
   (the same way the application's *File* and *Windows* menus keep themselves);
-* on the application -- its own bar's *Plugins* line, kept the same way.
+* on the application -- its own bar's *Plugins* line, kept the same way, and
+  hidden while it holds no line at all: with no ``APP`` plugin shipped, the
+  title alone on the bar is a menu that promises something it does not hold.
 
 The lines are read off the catalog's offers for the place -- a plugin, the
 action it offers, and the words it gives. A plugin of the user's own earns a
@@ -99,11 +101,43 @@ class QVizPluginMenu:
         """Take the application's *Plugins* menu back and refill its ``APP`` lines.
 
         The catalog is built for the application, not a case, and kept on the api
-        so the whole run shares one of them and a reload reaches it.
+        so the whole run shares one of them and a reload reaches it. The menu
+        itself is hidden while it holds no line: an invisible ``menuAction``
+        never opens, so a later refill has nothing to hang on -- which is why
+        :meth:`refreshAppPluginMenuVisibility` re-asks the question on every
+        reload, not only when the menu is opened.
         """
         refill(menu)
         catalog = self.appCatalogOf(api)
-        return self._hang(catalog.appEntries(), menu, catalog, window)
+        count = self._hang(catalog.appEntries(), menu, catalog, window)
+        self._setMenuVisible(menu, count > 0)
+        return count
+
+    def refreshAppPluginMenuVisibility(self, api, menu, window=None):
+        """Show or hide the application's *Plugins* menu, without refilling it.
+
+        Asked on every plugin reload, because a hidden menu never emits
+        ``aboutToShow`` and so never gets the refill that would bring it back:
+        the one way a plugin the user just wrote can earn its line on a bar
+        that had nothing to show. The actions are left as they stand -- the
+        next opening refills them -- and only the question "is there anything
+        to open?" is answered, from the catalog the reload just put back.
+        """
+        count = len(self.appCatalogOf(api).appEntries())
+        self._setMenuVisible(menu, count > 0)
+        return count
+
+    @staticmethod
+    def _setMenuVisible(menu, visible):
+        """Take the menu's bar entry in or out of the screen.
+
+        The ``QMenu`` itself stays -- its ``aboutToShow`` slot and its place
+        on the bar belong to it -- only its action on the bar is taken out,
+        the way the shot view hides a child menu it rebuilds.
+        """
+        action = menu.menuAction()
+        if action is not None:
+            action.setVisible(visible)
 
     # -- the common shape: draw the offers, one plugin at a time ------------
 

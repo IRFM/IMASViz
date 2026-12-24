@@ -516,6 +516,9 @@ class QVizMainWindow(QMainWindow):
         # asks again after every reload, so a folder that appears later is not
         # missed: nothing here has to call `watch`.
         self.pluginWatcher = QVizPluginWatcher(self.sessionApi, parent=self)
+        self.pluginWatcher.pluginsReloaded.connect(
+            lambda: self.appPluginMenuFiller.refreshAppPluginMenuVisibility(
+                self.sessionApi(), self.appPluginMenu, window=self))
         # Resize to full screen
         self.showMaximized()
 
@@ -568,6 +571,14 @@ class QVizMainWindow(QMainWindow):
         self.appPluginMenu.aboutToShow.connect(
             lambda: self.appPluginMenuFiller.refillAppPluginMenu(
                 self.sessionApi(), self.appPluginMenu, window=self))
+        # Filled once here, not left to the first opening: the menu is
+        # hidden while it holds no line, and a hidden menu never emits
+        # `aboutToShow` -- so without this first fill an empty bar would
+        # stay on screen, and a later plugin would never earn its line.
+        # The watcher, created after this menu, re-asks the visibility
+        # on every reload for the same reason.
+        self.appPluginMenuFiller.refillAppPluginMenu(
+            self.sessionApi(), self.appPluginMenu, window=self)
 
     def sessionMenuEntries(self):
         """The controller's session entries, or None while it holds none.

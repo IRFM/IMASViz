@@ -45,7 +45,7 @@ worker may not do -- a worker computes and logs, it does not touch a window.
 import logging
 import os
 
-from PySide6.QtCore import QFileSystemWatcher, QTimer
+from PySide6.QtCore import QObject, QFileSystemWatcher, QTimer, Signal
 
 from imasviz.VizPlugins.QVizPluginCatalog import reloadEverywhere
 from imasviz.VizPlugins.QVizPluginSource import (compileCheck,
@@ -58,8 +58,15 @@ from imasviz.VizPlugins.QVizPluginSource import (compileCheck,
 DEBOUNCE = 300
 
 
-class QVizPluginWatcher:
+class QVizPluginWatcher(QObject):
     """The user's plugin folder, kept in step with the running session."""
+
+    # Emitted after a reload has put the catalogs back, so a menu that
+    # `aboutToShow` can no longer reach -- the application's *Plugins*
+    # menu, hidden while it holds no line -- can re-ask whether it has
+    # anything to show. The reload itself touches no menu; this is the
+    # one place a reload and a menu meet.
+    pluginsReloaded = Signal()
 
     def __init__(self, apiOf, parent=None):
         """
@@ -73,6 +80,7 @@ class QVizPluginWatcher:
             parent (QObject) : the window that owns this watcher, so the timer and
                 the file watcher die with it.
         """
+        super().__init__(parent)
         self._apiOf = apiOf
         self.changed = []
         self.refusals = []
@@ -175,13 +183,16 @@ class QVizPluginWatcher:
                        % (', '.join(os.path.basename(path)
                                     for path in self.changed) or 'Plugins',
                           self.views))
+            self.pluginsReloaded.emit()
         self.watch()
         return len(self.changed)
 
     def reload(self):
         """Ask for a reload now, whatever the timer is doing -- *Reload* does."""
         self.watch()
-        return self._reload()
+        views = self._reload()
+        self.pluginsReloaded.emit()
+        return views
 
     def _reload(self):
         api = self._apiOf() if callable(self._apiOf) else self._apiOf
