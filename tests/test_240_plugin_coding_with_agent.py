@@ -9,11 +9,13 @@
 
 """A plugin written from a prompt: orchestrator, coder, and the guards.
 
-The LLM is scripted, so no server is needed: each answer is the tool
+The LLMs are scripted, so no server is needed: each answer is the tool
 call or the text the next phase of the job should hear. What is pinned
 is the shape of the job -- a specification before any write, a write
-that only lands when its guards pass, a check before `finish`, and a
-refusal that names the question when the prompt cannot be decided.
+that only lands when its guards pass, a check before `finish`, a
+clarification and a specification review answered by the human before
+the coder starts, and a refusal that names the question when the
+prompt cannot be decided.
 """
 
 import json
@@ -54,7 +56,7 @@ def say(text):
 
 
 class ScriptedLLM:
-    """Answers in order, whatever the phase: spec, then the coder's tools."""
+    """Answers in order, whatever the phase of the job."""
 
     def __init__(self, responses):
         self.responses = list(responses)
@@ -90,7 +92,20 @@ def writeCall(source=None):
         'source': source if source is not None else pluginSource()})
 
 
+def orchestratorLLM():
+    return ScriptedLLM([specResponse()])
+
+
+def coderLLM():
+    return ScriptedLLM([
+        writeCall(),
+        call('check_plugin', {}),
+        call('finish', {'summary': 'Wrote FluxLoopSummaryPlugin.'}),
+    ])
+
+
 def happyLLM():
+    """One client serving both roles, in the order the job asks."""
     return ScriptedLLM([
         specResponse(),
         writeCall(),
@@ -99,63 +114,125 @@ def happyLLM():
     ])
 
 
+def autoApprove(job, answer='magnetics'):
+    """Answer every pause the way the tracking window would."""
+    job.clarify.connect(lambda _question: job.submitAnswer(answer))
+    job.specReview.connect(lambda spec: job.submitSpec(spec))
+
+
 def test_a_prompt_becomes_a_loaded_plugin(qtbot):
-    job = PluginCodingJob(happyLLM())
-    result = job.run('Draw the flux loops of magnetics.')
+    orchestrator = orchestratorLLM()
+    coder = coderLLM()
+    job = PluginCodingJob(coder, orchestrator_llm=orchestrator)
+    autoApprove(job)
+    result = job.run('Write a plugin for magnetics.')
     assert result['ok'] is True
     assert result['source'].name == 'FluxLoopSummaryPlugin'
     assert os.path.isfile(result['source'].fileName)
     assert os.path.isfile(os.path.join(result['source'].folder,
                                        '__init__.py'))
     assert result['spec']['ids'] == 'magnetics'
+    # The roles were served by their own clients, and the coder saw
+    # only the specification -- never the prompt itself.
+    assert len(orchestrator.calls) == 1
+    assert not any('Write a plugin for magnetics.' in json.dumps(messages)
+                   for messages, _tools in coder.calls)
+    # The first user message the coder ever saw is the specification.
+    # (The recorded lists are the job's own, still growing: index 1
+    # is the one message that never changes.)
+    assert coder.calls[0][0][1]['content'].startswith('Specification:')
+
+
+def test_one_client_can_serve_both_roles(qtbot):
+    job = PluginCodingJob(happyLLM())
+    autoApprove(job)
+    assert job.run('Draw the flux loops of magnetics.')['ok'] is True
 
 
 def test_the_coder_asks_the_orchestrator_and_gets_an_answer(qtbot):
-    llm = ScriptedLLM([
+    orchestrator = ScriptedLLM([
         specResponse(),
-        call('ask_orchestrator', {'question': 'Which leaf first?'}),
         say('The first 1D signal the IDS holds.'),
+    ])
+    coder = ScriptedLLM([
+        call('ask_orchestrator', {'question': 'Which leaf first?'}),
         writeCall(),
         call('check_plugin', {}),
         call('finish', {'summary': 'Wrote it, first leaf first.'}),
     ])
-    result = PluginCodingJob(llm).run('Draw the flux loops of magnetics.')
+    job = PluginCodingJob(coder, orchestrator_llm=orchestrator)
+    autoApprove(job)
+    result = job.run('Draw the flux loops of magnetics.')
     assert result['ok'] is True
-    # The orchestrator's answer reached the coder as a tool result.
+    # The question went to the orchestrator's client, and its answer
+    # reached the coder as a tool result.
+    assert len(orchestrator.calls) == 2
     assert any('first 1D signal' in json.dumps(messages)
-               for messages, _tools in llm.calls)
+               for messages, _tools in coder.calls)
 
 
-def test_an_undecidable_prompt_refuses_with_the_question(qtbot):
-    llm = ScriptedLLM([call('refuse', {'question': 'Which IDS?'})])
-    with pytest.raises(OrchestratorRefusal, match='Which IDS'):
-        PluginCodingJob(llm).run('Draw something.')
+def test_a_clarification_round_trip(qtbot):
+    orchestrator = ScriptedLLM([
+        call('refuse', {'question': 'Which IDS?'}),
+        specResponse(),
+    ])
+    job = PluginCodingJob(coderLLM(), orchestrator_llm=orchestrator)
+    autoApprove(job, answer='magnetics')
+    result = job.run('Draw something.')
+    assert result['ok'] is True
+    # The human's answer was handed back to the orchestrator.
+    assert any('The human answers: magnetics' in json.dumps(messages)
+               for messages, _tools in orchestrator.calls)
+
+
+def test_clarifications_are_bounded(qtbot):
+    orchestrator = ScriptedLLM([
+        call('refuse', {'question': 'Which IDS?'}) for _ in range(4)
+    ])
+    job = PluginCodingJob(coderLLM(), orchestrator_llm=orchestrator)
+    autoApprove(job)
+    with pytest.raises(OrchestratorRefusal, match='still undecided'):
+        job.run('Draw something.')
     assert not os.path.exists(userPluginsFolder())
 
 
+def test_an_edited_specification_reaches_the_coder(qtbot):
+    job = PluginCodingJob(coderLLM(), orchestrator_llm=orchestratorLLM())
+    job.clarify.connect(lambda _question: job.submitAnswer('magnetics'))
+    job.specReview.connect(lambda spec: job.submitSpec({
+        **spec, 'menuTitle': 'Draw loops (edited)...',
+        'description': 'Edited by the human.'}))
+    result = job.run('Draw the flux loops of magnetics.')
+    assert result['ok'] is True
+    assert result['spec']['menuTitle'] == 'Draw loops (edited)...'
+    assert result['spec']['description'] == 'Edited by the human.'
+
+
 def test_finish_before_check_is_refused(qtbot):
-    llm = ScriptedLLM([
-        specResponse(),
+    coder = ScriptedLLM([
         writeCall(),
         call('finish', {'summary': 'Done, unchecked.'}),
         call('check_plugin', {}),
         call('finish', {'summary': 'Checked now.'}),
     ])
-    result = PluginCodingJob(llm).run('Draw the flux loops of magnetics.')
+    job = PluginCodingJob(coder, orchestrator_llm=orchestratorLLM())
+    autoApprove(job)
+    result = job.run('Draw the flux loops of magnetics.')
     assert result['ok'] is True
     assert result['summary'] == 'Checked now.'
 
 
 def test_a_refused_write_is_fixed_and_checked(qtbot):
     bad = pluginSource().replace("IDS = \"magnetics\"", "IDS = \"equilibrium\"")
-    llm = ScriptedLLM([
-        specResponse(),
+    coder = ScriptedLLM([
         writeCall(source=bad),
         writeCall(),
         call('check_plugin', {}),
         call('finish', {'summary': 'Fixed the IDS.'}),
     ])
-    result = PluginCodingJob(llm).run('Draw the flux loops of magnetics.')
+    job = PluginCodingJob(coder, orchestrator_llm=orchestratorLLM())
+    autoApprove(job)
+    result = job.run('Draw the flux loops of magnetics.')
     assert result['ok'] is True
 
 
@@ -209,25 +286,59 @@ def test_an_ids_the_specification_did_not_name_is_refused():
 # ---------------------------------------------------------------------------
 
 def test_the_tracking_window_reports_the_plugin_loaded(qtbot):
-    window = QVizPluginCodingWindow(llm=happyLLM())
+    window = QVizPluginCodingWindow(llm=coderLLM(),
+                                    orchestrator_llm=orchestratorLLM())
     qtbot.addWidget(window)
     window.show()
     assert window.start('Draw the flux loops of magnetics.') is True
+    qtbot.waitUntil(lambda: window.specSection.isVisible(), timeout=10000)
+    window.approveButton.click()
     qtbot.waitUntil(lambda: window._result is not None, timeout=10000)
     assert 'loaded' in window.stateLabel.text()
     assert window.editorButton.isEnabled() is True
     assert window.managerButton.isEnabled() is True
 
 
-def test_the_tracking_window_reports_a_refusal(qtbot):
-    llm = ScriptedLLM([call('refuse', {'question': 'Which IDS?'})])
-    window = QVizPluginCodingWindow(llm=llm)
+def test_the_tracking_window_asks_a_question_and_takes_the_answer(qtbot):
+    window = QVizPluginCodingWindow(
+        llm=coderLLM(),
+        orchestrator_llm=ScriptedLLM([
+            call('refuse', {'question': 'Which IDS?'}),
+            specResponse(),
+        ]))
     qtbot.addWidget(window)
     window.show()
     assert window.start('Draw something.') is True
+    qtbot.waitUntil(lambda: window.answerSection.isVisible(), timeout=10000)
+    assert window.answerLabel.text() == 'Which IDS?'
+    window.answerEdit.setPlainText('magnetics')
+    window.answerButton.click()
+    qtbot.waitUntil(lambda: window.specSection.isVisible(), timeout=10000)
+    window.approveButton.click()
+    qtbot.waitUntil(lambda: window._result is not None, timeout=10000)
+    assert window._result['ok'] is True
+
+
+def test_the_tracking_window_reports_a_refusal(qtbot):
+    window = QVizPluginCodingWindow(
+        llm=coderLLM(),
+        orchestrator_llm=ScriptedLLM([
+            call('refuse', {'question': 'Which IDS?'}) for _ in range(4)
+        ]))
+    qtbot.addWidget(window)
+    window.show()
+    assert window.start('Draw something.') is True
+    for _ in range(4):
+        qtbot.waitUntil(
+            lambda: window.answerSection.isVisible()
+            or window._thread is None, timeout=10000)
+        if window._thread is None:
+            break
+        window.answerEdit.setPlainText('magnetics')
+        window.answerButton.click()
     qtbot.waitUntil(lambda: window._thread is None, timeout=10000)
     assert 'Not written' in window.stateLabel.text()
-    assert 'Which IDS?' in window.stateLabel.text()
+    assert 'still undecided' in window.stateLabel.text()
 
 
 def test_the_file_menu_offers_the_agent_entry(qtbot):

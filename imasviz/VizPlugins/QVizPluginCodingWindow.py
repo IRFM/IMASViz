@@ -13,19 +13,24 @@ Two boxes, one task. The prompt box is modal -- it is the whole ask,
 and what it writes is validated before anything starts. The tracking
 window is not: the orchestrator and the coder work in a background
 thread, and the human keeps the session while they do. It shows what
-each of them said, and at the end it says one of two things: the
-plugin is loaded, with the editor and the manager one click away, or
-the refusal that stopped it, with the reason in words.
+each of them said, and it pauses for the human twice -- once when the
+orchestrator asks a question the prompt does not decide, once to
+approve or edit the specification before the coder starts. At the end
+it says one of two things: the plugin is loaded, with the editor and
+the manager one click away, or the refusal that stopped it, with the
+reason in words.
 
-The job itself lives in `plugin_coding` and emits its lines as Qt
-signals, so the worker thread never touches a widget: the window
-updates on the GUI thread, the way the agent panel's transcript does.
+The job itself lives in `plugin_coding` and emits its lines and its
+pauses as Qt signals, so the worker thread never touches a widget:
+the window updates on the GUI thread, the way the agent panel's
+transcript does.
 """
 
 import threading
 
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton,
-                               QTextEdit, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QDialog, QFormLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QPushButton, QTextEdit,
+                               QVBoxLayout, QWidget)
 
 from imasviz.Viz_API import QVizClosableWindow
 from imasviz.VizPlugins.plugin_coding import PluginCodingJob
@@ -67,13 +72,14 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
     """The background task, on screen: running, loaded, or refused."""
 
     def __init__(self, parent=None, apiOf=None, watcher=None,
-                 dispatcher=None, llm=None):
+                 dispatcher=None, llm=None, orchestrator_llm=None):
         QVizClosableWindow.__init__(self)
         super(QVizClosableWindow, self).__init__(parent)
         self._apiOf = apiOf
         self._watcher = watcher
         self._dispatcher = dispatcher
         self._llm = llm
+        self._orchestrator_llm = orchestrator_llm
         self._job = None
         self._thread = None
         self._result = None
@@ -88,6 +94,46 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
         self.transcript = QTextEdit()
         self.transcript.setReadOnly(True)
         layout.addWidget(self.transcript, 1)
+
+        # The two pauses for the human, hidden until the job asks.
+        self.answerSection = QWidget()
+        answerLayout = QVBoxLayout(self.answerSection)
+        self.answerLabel = QLabel()
+        self.answerLabel.setWordWrap(True)
+        answerLayout.addWidget(self.answerLabel)
+        self.answerEdit = QTextEdit()
+        self.answerEdit.setMaximumHeight(90)
+        answerLayout.addWidget(self.answerEdit)
+        self.answerButton = QPushButton('Answer the orchestrator')
+        self.answerButton.clicked.connect(self._submitAnswer)
+        answerLayout.addWidget(self.answerButton)
+        layout.addWidget(self.answerSection)
+        self.answerSection.hide()
+
+        self.specSection = QWidget()
+        specLayout = QVBoxLayout(self.specSection)
+        specLayout.addWidget(QLabel(
+            'The specification the coder will follow. Edit it if '
+            'needed, then approve it.'))
+        form = QFormLayout()
+        self.specName = QLineEdit()
+        form.addRow('Plugin (class):', self.specName)
+        self.specIds = QLineEdit()
+        form.addRow('IDS:', self.specIds)
+        self.specMenuTitle = QLineEdit()
+        form.addRow('Menu title:', self.specMenuTitle)
+        self.specDescription = QTextEdit()
+        self.specDescription.setMaximumHeight(60)
+        form.addRow('Description:', self.specDescription)
+        self.specBehaviour = QTextEdit()
+        self.specBehaviour.setMaximumHeight(60)
+        form.addRow('Behaviour:', self.specBehaviour)
+        specLayout.addLayout(form)
+        self.approveButton = QPushButton('Approve the specification')
+        self.approveButton.clicked.connect(self._submitSpec)
+        specLayout.addWidget(self.approveButton)
+        layout.addWidget(self.specSection)
+        self.specSection.hide()
 
         buttons = QHBoxLayout()
         self.stopButton = QPushButton('Stop')
@@ -118,18 +164,29 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
             return False
         self._result = None
         self.transcript.clear()
+        self._hideSections()
         self.stateLabel.setText('Writing in the background...')
         self.stopButton.setEnabled(True)
         self.editorButton.setEnabled(False)
         self.managerButton.setEnabled(False)
         self._append('Prompt: %s' % prompt)
-        job = PluginCodingJob(self._llm or _defaultLLM(),
+        coder = self._llm or _defaultLLM()
+        orchestrator = self._orchestrator_llm
+        if orchestrator is None:
+            # One injected client serves both roles (tests); only a
+            # window built with none takes the orchestrator's own
+            # model line from the preferences.
+            orchestrator = (self._llm if self._llm is not None
+                            else _defaultOrchestratorLLM())
+        job = PluginCodingJob(coder, orchestrator_llm=orchestrator,
                               dispatcher=self._dispatcher,
                               watcherOf=lambda: self._watcher,
                               apiOf=self._apiOf)
         self._job = job
         job.line.connect(self._append)
         job.finished.connect(self._onFinished)
+        job.clarify.connect(self._onClarify)
+        job.specReview.connect(self._onSpecReview)
         self._thread = threading.Thread(target=self._runJob,
                                         args=(job, prompt), daemon=True)
         self._thread.start()
@@ -149,6 +206,55 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
         if self._job is not None:
             self._job.stop()
 
+    # -- the two pauses for the human ------------------------------------------
+
+    def _hideSections(self):
+        self.answerSection.hide()
+        self.specSection.hide()
+
+    def _onClarify(self, question):
+        self._hideSections()
+        self.answerLabel.setText(question)
+        self.answerEdit.clear()
+        self.answerSection.show()
+        self.stateLabel.setText('Waiting for your answer...')
+        self.answerEdit.setFocus()
+
+    def _submitAnswer(self):
+        if self._job is None:
+            return
+        text = self.answerEdit.toPlainText().strip()
+        if not text:
+            return
+        self._hideSections()
+        self.stateLabel.setText('Writing in the background...')
+        self._job.submitAnswer(text)
+
+    def _onSpecReview(self, spec):
+        self._hideSections()
+        self.specName.setText(spec.get('className', ''))
+        self.specIds.setText(spec.get('ids', ''))
+        self.specMenuTitle.setText(spec.get('menuTitle', ''))
+        self.specDescription.setPlainText(spec.get('description', ''))
+        self.specBehaviour.setPlainText(spec.get('behaviour', ''))
+        self.specSection.show()
+        self.stateLabel.setText(
+            '<b>Review the specification</b> before the coder starts.')
+        self.specName.setFocus()
+
+    def _submitSpec(self):
+        if self._job is None:
+            return
+        self._hideSections()
+        self.stateLabel.setText('Writing in the background...')
+        self._job.submitSpec({
+            'className': self.specName.text(),
+            'ids': self.specIds.text(),
+            'menuTitle': self.specMenuTitle.text(),
+            'description': self.specDescription.toPlainText(),
+            'behaviour': self.specBehaviour.toPlainText(),
+        })
+
     # -- what the job says ------------------------------------------------------
 
     def _append(self, text):
@@ -157,6 +263,7 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
     def _onFinished(self, result):
         self._thread = None
         self._job = None
+        self._hideSections()
         self.stopButton.setEnabled(False)
         if result and result.get('ok'):
             self._result = result
@@ -194,3 +301,16 @@ def _defaultLLM():
     """The session's LLM: the preferences, like the in-app agent."""
     from imasviz.VizAgent.llm_client import LLMClient
     return LLMClient()
+
+
+def _defaultOrchestratorLLM():
+    """The orchestrator's LLM: the shared endpoint, its own model line.
+
+    An empty ``AgentOrchestratorLLMModel`` falls back through
+    ``LLMClient`` to the coder's model, so the line only costs
+    something when a different model is wanted.
+    """
+    from imasviz.VizAgent.llm_client import LLMClient
+    from imasviz.VizUtils import QVizPreferences
+    return LLMClient(
+        model=QVizPreferences.AgentOrchestratorLLMModel or None)

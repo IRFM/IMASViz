@@ -9,16 +9,19 @@
 
 """A plugin written from a prompt, by two agents in the background.
 
-One prompt, two roles, and no human in the middle until the plugin is
-loaded. The **orchestrator** turns the prompt into a specification -- a
-name, an IDS, a menu title, a description, a behaviour -- and answers
-the coder's questions from that specification and from the contract of
-a plugin. The **coder** writes one module in the user's own plugins
-folder and checks it. Both run in a worker thread, on the same
-``LLMClient`` the in-app agent uses (the endpoint and model of
-``QVizPreferences.AgentLLM*``); only the one thing a worker may not do
--- rebuilding the catalogs that import the new module -- goes through
-the ``GuiDispatcher``, on the GUI thread that owns them.
+One prompt, two roles, and a human in the middle twice. The
+**orchestrator** turns the prompt into a specification -- a name, an
+IDS, a menu title, a description, a behaviour -- pauses when the prompt
+does not decide a question and resumes with the human's answer, and
+pauses again so the human approves or edits the specification. Only
+then does the **coder** start, seeing the specification alone, writing
+one module in the user's own plugins folder and checking it. Both run
+in a worker thread, on their own ``LLMClient``: the coder on the
+endpoint and model of ``QVizPreferences.AgentLLM*``, the orchestrator
+on the same endpoint and key with ``AgentOrchestratorLLMModel`` (the
+coder's model when that line is empty); only the one thing a worker may
+not do -- rebuilding the catalogs that import the new module -- goes
+through the ``GuiDispatcher``, on the GUI thread that owns them.
 
 What the coder may write is the whole point of the shape, and it is
 asked at the disk boundary, not in the prompt: a name that
@@ -39,6 +42,7 @@ import ast
 import importlib
 import json
 import os
+import threading
 
 from PySide6.QtCore import QObject, Signal
 
@@ -51,6 +55,8 @@ from imasviz.VizPlugins.QVizPluginSource import (builtinSources,
 from imasviz.VizPlugins.create_plugin import INIT_TEMPLATE, PLUGIN_TEMPLATE
 
 MAX_SPEC_TURNS = 3
+MAX_CLARIFY_ROUNDS = 3
+MAX_SPEC_REVIEW = 3
 MAX_CODER_TURNS = 12
 MAX_FIX_TURNS = MAX_CODER_TURNS
 
@@ -71,7 +77,12 @@ Rules:
   the IDS is one name, for example `equilibrium` or `magnetics`.
 - Never invent an IDS, a path, or a behaviour the prompt does not
   support. If the prompt cannot be turned into a specification, answer
-  with `refuse` and name the question the human must answer.
+  with `refuse` and name the question the human must answer. The job
+  pauses and resumes with the human's answer; do not guess while
+  waiting.
+- The human approves or edits the specification before the coder
+  starts, so propose the best specification the prompt supports
+  rather than holding back fields you are unsure about.
 - When the coder asks a question, answer only from the specification
   and this contract. If the specification does not decide it, say
   "I cannot decide: ..." and name what is missing.
@@ -134,8 +145,10 @@ ORCHESTRATOR_TOOLS = [
            'required': ['name', 'ids', 'menu_title', 'description',
                         'behaviour']}),
     _tool('refuse',
-          'Stop the job and ask the human the question that cannot be '
-          'decided from the prompt.',
+          'Ask the human the question that cannot be decided from the '
+          'prompt, and wait for the answer; the job resumes with it. '
+          'Use it when the prompt cannot be turned into a '
+          'specification.',
           {'type': 'object',
            'properties': {'question': _string('question',
                                               'The question for the human.')},
@@ -203,20 +216,32 @@ class OrchestratorRefusal(ValueError):
 class PluginCodingJob(QObject):
     """One prompt, from specification to a loaded plugin.
 
-    ``llm`` is an ``LLMClient`` (or a stand-in in tests). ``dispatcher``,
-    ``watcherOf`` and ``apiOf`` are the GUI-thread bridge: when they are
-    given, the import check goes through the watcher and the catalogs
-    of the session; without them, the check imports the module directly,
+    ``llm`` is the coder's ``LLMClient`` (or a stand-in in tests) and
+    ``orchestrator_llm`` the orchestrator's; when the second is not
+    given, the coder's client serves both roles, which is what a test
+    with one scripted client asks for. ``dispatcher``, ``watcherOf``
+    and ``apiOf`` are the GUI-thread bridge: when they are given, the
+    import check goes through the watcher and the catalogs of the
+    session; without them, the check imports the module directly,
     which is what a test with a private ``HOME`` asks for.
+
+    Two pauses are the human's: ``clarify`` (a question, answered with
+    ``submitAnswer``) and ``specReview`` (a specification, answered
+    with ``submitSpec``). A listener -- the tracking window in the
+    application, a slot in a test -- answers from its own thread; the
+    worker thread waits on an event, never on a widget.
     """
 
     line = Signal(str)
     finished = Signal(object)
+    clarify = Signal(str)
+    specReview = Signal(object)
 
-    def __init__(self, llm, dispatcher=None, watcherOf=None, apiOf=None,
-                 max_turns=MAX_CODER_TURNS):
+    def __init__(self, llm, orchestrator_llm=None, dispatcher=None,
+                 watcherOf=None, apiOf=None, max_turns=MAX_CODER_TURNS):
         super().__init__()
         self.llm = llm
+        self.orchestrator_llm = orchestrator_llm or llm
         self.dispatcher = dispatcher
         self._watcherOf = watcherOf
         self._apiOf = apiOf
@@ -225,10 +250,36 @@ class PluginCodingJob(QObject):
         self._spec = None
         self._written = None
         self._checked_ok = False
+        self._answerEvent = threading.Event()
+        self._specEvent = threading.Event()
+        self._humanValue = None
 
     def stop(self):
-        """Request the job to stop at the next turn boundary."""
+        """Request the job to stop at the next turn boundary.
+
+        A pause for the human is a turn boundary too: the wait polls
+        the flag, so stopping while a question or a review is on
+        screen ends the job without an answer.
+        """
         self._stop_requested = True
+
+    def submitAnswer(self, text):
+        """Answer the question ``clarify`` just asked."""
+        self._humanValue = text
+        self._answerEvent.set()
+
+    def submitSpec(self, spec):
+        """Approve (or edit) the specification ``specReview`` just showed."""
+        self._humanValue = spec
+        self._specEvent.set()
+
+    def _waitForHuman(self, event):
+        """Wait for the human's answer, or stop first."""
+        while not event.wait(0.1):
+            if self._stop_requested:
+                raise ValueError('stopped by the user')
+        event.clear()
+        return self._humanValue
 
     # -- the job -----------------------------------------------------------
 
@@ -241,7 +292,7 @@ class PluginCodingJob(QObject):
         """
         try:
             spec = self._orchestrate(prompt)
-            result = self._code(spec, prompt)
+            result = self._code(spec)
         except Exception as error:
             self._say('REFUSAL: %s' % error)
             self.finished.emit({'ok': False, 'error': str(error)})
@@ -252,8 +303,9 @@ class PluginCodingJob(QObject):
     def _say(self, text):
         self.line.emit(text)
 
-    def _chat(self, messages, tools=None):
-        return self.llm.chat(messages, tools=tools)
+    def _chat(self, messages, tools=None, orchestrator=False):
+        client = self.orchestrator_llm if orchestrator else self.llm
+        return client.chat(messages, tools=tools)
 
     # -- the orchestrator ----------------------------------------------------
 
@@ -263,13 +315,18 @@ class PluginCodingJob(QObject):
             {'role': 'user', 'content': prompt},
         ]
         last_error = 'the orchestrator did not answer with a tool'
-        for turn in range(MAX_SPEC_TURNS):
+        corrections = 0
+        clarify_rounds = 0
+        while corrections <= MAX_SPEC_TURNS and \
+                clarify_rounds <= MAX_CLARIFY_ROUNDS:
             if self._stop_requested:
                 raise ValueError('stopped by the user')
-            response = self._chat(messages, tools=ORCHESTRATOR_TOOLS)
+            response = self._chat(messages, tools=ORCHESTRATOR_TOOLS,
+                                  orchestrator=True)
             if response.content:
                 self._say('Orchestrator: %s' % response.content)
             if not response.tool_calls:
+                corrections += 1
                 messages.append({'role': 'assistant',
                                  'content': response.content or None})
                 messages.append({'role': 'user', 'content':
@@ -284,41 +341,84 @@ class PluginCodingJob(QObject):
                                       'name': call['name'],
                                       'arguments': json.dumps(
                                           call.get('args') or {})}}]})
-            spec, error = self._orchestratorTool(call)
-            if spec is not None:
-                self._spec = spec
-                return spec
-            last_error = error
+            kind, payload = self._orchestratorTool(call)
+            if kind == 'spec':
+                self._spec = self._reviewSpec(payload)
+                return self._spec
+            if kind == 'clarify':
+                clarify_rounds += 1
+                if clarify_rounds > MAX_CLARIFY_ROUNDS:
+                    raise OrchestratorRefusal(
+                        'the orchestrator asked %d questions and the '
+                        'prompt is still undecided: %s'
+                        % (MAX_CLARIFY_ROUNDS, payload))
+                answer = self._askHuman(payload)
+                messages.append({'role': 'tool', 'tool_call_id': 'call_0',
+                                 'content': 'The human answers: %s' % answer})
+                continue
+            corrections += 1
+            last_error = payload
             messages.append({'role': 'tool', 'tool_call_id': 'call_0',
-                             'content': 'REFUSAL: %s' % error})
+                             'content': 'REFUSAL: %s' % payload})
         raise OrchestratorRefusal(
-            'the orchestrator did not produce a specification after %d '
-            'turn%s: %s' % (MAX_SPEC_TURNS,
-                            's' if MAX_SPEC_TURNS != 1 else '', last_error))
+            'the orchestrator did not produce a specification: %s'
+            % last_error)
 
     def _orchestratorTool(self, call):
-        """One orchestrator call: a specification, or a refusal for the human.
+        """One orchestrator call, by kind.
 
-        Answers ``(spec, None)`` for a valid ``propose_spec``, ``(None,
-        reason)`` for a malformed one -- answered as a tool result, not
-        raised: the orchestrator is the one who can fix it -- and raises
-        ``OrchestratorRefusal`` for ``refuse``, which ends the job.
+        ``('spec', spec)`` for a valid ``propose_spec``; ``('clarify',
+        question)`` for ``refuse`` -- a pause for the human, not an
+        end; ``(None, reason)`` for a malformed call, answered as a
+        tool result: the orchestrator is the one who can fix it.
         """
         name, args = call['name'], call.get('args') or {}
         if name == 'refuse':
-            raise OrchestratorRefusal(args.get('question') or
-                                      'the prompt cannot be turned into a '
-                                      'plugin specification')
+            return 'clarify', (args.get('question') or
+                               'the prompt cannot be turned into a '
+                               'plugin specification')
         if name != 'propose_spec':
-            raise ValueError('the orchestrator was offered no tool %r'
-                             % name)
+            return None, 'the orchestrator was offered no tool %r' % name
         try:
             spec = _validateSpec(args)
         except ValueError as error:
             return None, str(error)
         self._say('Orchestrator: %s on %s' % (spec['className'],
                                               spec['ids']))
-        return spec, None
+        return 'spec', spec
+
+    def _askHuman(self, question):
+        """One question for the human, answered from the tracking window."""
+        self._say('Orchestrator asks: %s' % question)
+        self._answerEvent.clear()
+        self.clarify.emit(question)
+        answer = (self._waitForHuman(self._answerEvent) or '').strip()
+        if not answer:
+            raise ValueError('the human answered nothing to %r' % question)
+        self._say('Human: %s' % answer)
+        return answer
+
+    def _reviewSpec(self, spec):
+        """The human approves or edits the specification before coding."""
+        for _round in range(MAX_SPEC_REVIEW):
+            if self._stop_requested:
+                raise ValueError('stopped by the user')
+            self._say('Review the specification: %s on %s'
+                      % (spec['className'], spec['ids']))
+            self._specEvent.clear()
+            self.specReview.emit(dict(spec))
+            submitted = self._waitForHuman(self._specEvent)
+            try:
+                return _normalizeReviewedSpec(submitted)
+            except ValueError as error:
+                self._say('REFUSAL: %s' % error)
+                echo = dict(spec)
+                echo.update({key: value for key, value in
+                             (submitted or {}).items() if value})
+                spec = echo
+        raise OrchestratorRefusal(
+            'the specification was not approved after %d rounds'
+            % MAX_SPEC_REVIEW)
 
     def _askOrchestrator(self, question):
         """One question from the coder, answered from the specification."""
@@ -327,7 +427,7 @@ class PluginCodingJob(QObject):
             {'role': 'user', 'content': json.dumps(self._spec)},
             {'role': 'user', 'content': question},
         ]
-        response = self._chat(messages)
+        response = self._chat(messages, orchestrator=True)
         answer = (response.content or '').strip()
         if not answer:
             raise ValueError('the orchestrator answered nothing to %r'
@@ -337,12 +437,14 @@ class PluginCodingJob(QObject):
 
     # -- the coder -----------------------------------------------------------
 
-    def _code(self, spec, prompt):
+    def _code(self, spec):
+        # The specification alone: the prompt was the orchestrator's
+        # input, and the human approved this specification -- the
+        # coder follows it, not the words that produced it.
         messages = [
             {'role': 'system', 'content': CODER_SYSTEM},
             {'role': 'user',
-             'content': 'Specification:\n%s\n\nPrompt:\n%s'
-                        % (json.dumps(spec, indent=2), prompt)},
+             'content': 'Specification:\n%s' % json.dumps(spec, indent=2)},
         ]
         for turn in range(self.max_turns):
             if self._stop_requested:
@@ -477,6 +579,33 @@ def _validateSpec(args):
         'behaviour': (args.get('behaviour') or '').strip(),
     }
     return spec
+
+
+def _normalizeReviewedSpec(submitted):
+    """The specification the human submitted, checked before use.
+
+    The review shows the specification in its own shape (``className``,
+    ``menuTitle``); the submitted fields are re-derived through the
+    same naming rule as the orchestrator's, so a hand-typed phrase
+    becomes a class name the way a proposed one did.
+    """
+    submitted = submitted or {}
+    name = (submitted.get('className') or submitted.get('name') or '').strip()
+    if not name:
+        raise ValueError('the specification names no plugin')
+    ids = (submitted.get('ids') or '').strip()
+    if not ids:
+        raise ValueError('the specification names no IDS')
+    return {
+        'className': pluginNameFor(name),
+        'ids': ids,
+        'menuTitle': (submitted.get('menuTitle')
+                      or submitted.get('menu_title') or '').strip()
+        or '%s...' % pluginNameFor(name),
+        'description': (submitted.get('description') or '').strip()
+        or 'A plugin of my own.',
+        'behaviour': (submitted.get('behaviour') or '').strip(),
+    }
 
 
 def _templateAnswer():

@@ -46,6 +46,7 @@ KEYS = ('Theme', 'SelectionColor', 'ColorOfNodesContainingData',
         'Auto_save_session', 'Show_only_tensors_rank_ge_1',
         'Close_button_deletes', 'Mdi_view_mode', 'Show_empty_nodes',
         'AgentLLMEndpoint', 'AgentLLMModel', 'AgentLLMApiKey',
+        'AgentOrchestratorLLMModel',
         'AgentToolsMode', 'AgentEmbedEndpoint', 'AgentEmbedModel',
         'SharedJournalDir', 'AgentDocsDir', 'SharedPromptsDir')
 
@@ -192,9 +193,9 @@ def test_the_file_menu_offers_the_box_and_it_opens_one(qapp, home,
     fileMenu = QVizFileMenu(menu, standIn).show()
     labels = [action.text() for action in menu.actions()]
 
-    assert labels == [QVizFileMenu.NEW_PLUGIN, QVizFileMenu.MANAGE,
-                      QVizFileMenu.PREFERENCES, QVizFileMenu.AGENT,
-                      QVizFileMenu.QUIT]
+    assert labels == [QVizFileMenu.NEW_PLUGIN, QVizFileMenu.CODING_PLUGIN,
+                      QVizFileMenu.MANAGE, QVizFileMenu.PREFERENCES,
+                      QVizFileMenu.AGENT, QVizFileMenu.QUIT]
 
     line = [action for action in menu.actions()
             if action.text() == QVizFileMenu.PREFERENCES][0]
