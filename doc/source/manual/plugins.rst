@@ -79,6 +79,39 @@ both:
    them can be dragged. Once a width is moved by hand, the table stops re-fitting
    them, so the choice survives the reloads and deletions that rebuild the rows.
 
+.. _create_a_plugin_with_the_agent:
+
+Creating a plugin with the agent
+--------------------------------
+
+:menuselection:`File --> Create plugin with agent...` asks for a plugin in
+plain words -- what it should do, and the IDS it answers -- and writes it for
+you. Two agents work in the background, in a thread of the session: an
+**orchestrator** turns the prompt into a specification (a name, one IDS, a
+menu title, a behaviour) and answers the second agent's questions from that
+specification; a **coder** writes one module and checks it. The prompt box
+closes when you accept it; the *Writing a plugin* window stays open while
+they work and shows what each of them says.
+
+The coder writes only into your own plugins folder,
+:file:`$HOME/.imasviz/plugins`, and only what the specification names: one
+module, one IDS scope. A name already in use, a source that does not parse,
+a scope naming another IDS, or a missing license header is refused with the
+reason, and the coder fixes it and tries again. If the prompt cannot be
+decided -- no IDS, for example -- the job stops and the window says the
+question that has to be answered, rather than inventing an IDS.
+
+When the coder's check passes (the source parses and imports as a plugin of
+this session), the window says the plugin is **loaded**: it is offered on the
+IDS root from now on, and the two buttons open the editor and the plugins
+table for it. Test it from the Plugins menu like any other plugin. Editing
+it afterwards is the editor's job; asking the agent to change a plugin that
+exists is not part of this entry yet -- it creates new plugins only.
+
+The agents use the same LLM endpoint, model and key as the in-app agent
+(the :guilabel:`AgentLLM*` preferences), so the server has to be running
+before you ask.
+
 .. _plugins_active_state:
 
 Switching a plugin off

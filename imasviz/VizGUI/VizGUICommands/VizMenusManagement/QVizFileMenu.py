@@ -49,6 +49,7 @@ class QVizFileMenu:
     TITLE = 'File'
     QUIT = 'Quit'
     NEW_PLUGIN = 'New plugin...'
+    CODING_PLUGIN = 'Create plugin with agent...'
     MANAGE = 'Plugins...'
     PREFERENCES = 'Preferences...'
     AGENT = 'Agent'
@@ -109,6 +110,7 @@ class QVizFileMenu:
         # is on screen -- the same reason the plugin lines stay, and reached the
         # same way.
         for title, slot in ((self.NEW_PLUGIN, self.openPluginCreator),
+                            (self.CODING_PLUGIN, self.openPluginCoding),
                             (self.MANAGE, self.openPluginManager),
                             (self.PREFERENCES, self.openPreferences),
                             (self.AGENT, self.openAgent)):
@@ -204,6 +206,41 @@ class QVizFileMenu:
             # The folder may not have existed until this moment.
             watcher.watch()
         return dialog.created
+
+    def openPluginCoding(self):
+        """Write a plugin from a prompt, in the background.
+
+        The prompt box is the whole ask; after it, the orchestrator and
+        the coder work in a thread and the tracking window says what
+        they do. One window for the run: a second launch brings the one
+        that is there back to the front, and its ``start`` refuses a
+        second task while one is running, by name.
+        """
+        window = self._window()
+        if window is None:
+            return None
+        from imasviz.VizPlugins.QVizPluginCodingWindow import (
+            QVizPluginCodingWindow, QVizPluginPromptDialog)
+
+        dialog = QVizPluginPromptDialog(window)
+        dialog.exec()
+        prompt = dialog.promptText()
+        if not prompt:
+            return None
+        coding = getattr(window, 'pluginCodingWindow', None)
+        if coding is None:
+            from imasviz.VizAgent.dispatcher import GuiDispatcher
+            if not hasattr(window, 'pluginCodingDispatcher'):
+                window.pluginCodingDispatcher = GuiDispatcher()
+            coding = QVizPluginCodingWindow(
+                window, apiOf=getattr(window, 'sessionApi', None),
+                watcher=getattr(window, 'pluginWatcher', None),
+                dispatcher=window.pluginCodingDispatcher)
+            window.pluginCodingWindow = coding
+        coding.show()
+        coding.raise_()
+        coding.start(prompt)
+        return coding
 
     def openPluginManager(self):
         """Open the table of every plugin this session can offer.
