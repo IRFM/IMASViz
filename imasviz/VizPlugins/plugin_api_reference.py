@@ -64,6 +64,9 @@ Contract (module `imasviz.VizPlugins.VizPlugin`):
 - Which occurrence to draw: `occurrenceToDraw(context, idsName)` --
   answers first, then the clicked node's occurrence, then the first the
   case holds; it refuses by name an occurrence the case does not hold.
+  It is a function of the `VizPlugin` module, not a method: import it
+  (`from imasviz.VizPlugins.VizPlugin import occurrenceToDraw`) and
+  call it bare -- never `self.occurrenceToDraw(...)`.
 
 Reading the case:
 - `view.occurrences.occurrencesOf(idsName)` -- which occurrences the
@@ -198,7 +201,9 @@ catalog fills it for every line, so it cannot tell a click on
 `occurrence 1` from a click on the bare root. Use
 `occurrenceToDraw(context, idsName)` instead: answers first, then the
 clicked node's `getOccurrence()`, then the first held; it refuses by
-name an occurrence the case does not hold. `context.answers` is the
+name an occurrence the case does not hold. Import it from
+`imasviz.VizPlugins.VizPlugin` and call it bare -- it is a module
+function, not a `VizPlugin` method. `context.answers` is the
 `QVizPluginAnswers` a session or a tool call handed in the user's
 place (`occurrence`, `figureKey`, `time`, `reuse`); `None` from a menu.
 Read it rather than asking again -- and refuse by name when an answer
@@ -359,7 +364,8 @@ figure):
 
     from PySide6.QtWidgets import QMainWindow, QLabel
     from imasviz.Viz_API import QVizClosableWindow
-    from imasviz.VizPlugins.VizPlugin import QVizPluginWindow
+    from imasviz.VizPlugins.VizPlugin import QVizPluginWindow, \
+        occurrenceToDraw
 
     class MyPanel(QVizClosableWindow, QMainWindow):
         def __init__(self, api, uri, idsName, occurrence):

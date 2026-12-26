@@ -880,6 +880,34 @@ def _validateGeneratedSource(source, className, idsList, scope='ids',
     if cls is None:
         raise ValueError('the module declares no class %s: the class name '
                          'is the module name' % className)
+    # `occurrenceToDraw` is a function of the `VizPlugin` module, not a
+    # method of the class: the import check below cannot see the mistake,
+    # because a `self.occurrenceToDraw(...)` call only fails at run time,
+    # once the menu is clicked. Catch both spellings here.
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module \
+                and node.module.endswith('VizPlugins.VizPlugin'):
+            for alias in node.names:
+                imported.add(alias.asname or alias.name)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Attribute) \
+                and isinstance(func.value, ast.Name) \
+                and func.value.id == 'self' and func.attr == 'occurrenceToDraw':
+            raise ValueError(
+                'occurrenceToDraw is a function of the VizPlugin module, '
+                'not a method: import it from '
+                'imasviz.VizPlugins.VizPlugin and call it bare '
+                '(occurrenceToDraw(context, ids)), never '
+                'self.occurrenceToDraw(...)')
+        if isinstance(func, ast.Name) and func.id == 'occurrenceToDraw' \
+                and 'occurrenceToDraw' not in imported:
+            raise ValueError(
+                'occurrenceToDraw is called but not imported: add it to '
+                'the import from imasviz.VizPlugins.VizPlugin')
     # The template sets its constants on the class body and its SCOPE and
     # ACTIONS in `__init__` (`self.SCOPE = ...`), so both are read wherever
     # they stand, not only at module level.

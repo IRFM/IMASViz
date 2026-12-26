@@ -490,6 +490,53 @@ def test_a_node_scope_plugin_is_accepted():
     assert result.name == 'NodeQuantityDrawerPlugin'
 
 
+def test_self_occurrence_to_draw_is_refused():
+    # `occurrenceToDraw` is a module function, not a method: the call
+    # imports fine and only fails when the menu is clicked.
+    source = pluginSource().replace(
+        'vizAPI = context.api',
+        'occurrence = self.occurrenceToDraw(context, self.IDS)\n'
+        '        vizAPI = context.api')
+    with pytest.raises(ValueError, match='not a method'):
+        writeGeneratedPlugin('flux loop summary', 'magnetics',
+                             'Draw flux loops...',
+                             'Draw the first 1D signal of the IDS.', source)
+
+
+def test_occurrence_to_draw_without_import_is_refused():
+    source = pluginSource().replace(
+        'vizAPI = context.api',
+        'occurrence = occurrenceToDraw(context, self.IDS)\n'
+        '        vizAPI = context.api')
+    with pytest.raises(ValueError, match='called but not imported'):
+        writeGeneratedPlugin('flux loop summary', 'magnetics',
+                             'Draw flux loops...',
+                             'Draw the first 1D signal of the IDS.', source)
+
+
+def test_occurrence_to_draw_imported_and_called_bare_is_accepted():
+    source = pluginSource().replace(
+        'QVizPluginScope, VizPlugin)',
+        'QVizPluginScope, VizPlugin, occurrenceToDraw)').replace(
+        'vizAPI = context.api',
+        'occurrence = occurrenceToDraw(context, self.IDS)\n'
+        '        vizAPI = context.api')
+    result = writeGeneratedPlugin('flux loop summary', 'magnetics',
+                                  'Draw flux loops...',
+                                  'Draw the first 1D signal of the IDS.',
+                                  source)
+    assert result.name == 'FluxLoopSummaryPlugin'
+
+
+def test_the_summary_says_occurrence_to_draw_is_not_a_method():
+    assert 'never `self.occurrenceToDraw(...)`' in API_SUMMARY
+    from imasviz.VizPlugins.plugin_api_reference import REFERENCE_SECTIONS
+    window = REFERENCE_SECTIONS['window'][0]
+    # The window example imports it before the _run that calls it bare.
+    assert 'occurrenceToDraw' in window
+    assert window.index('occurrenceToDraw') < window.index('def _run')
+
+
 def test_a_tuple_of_scopes_with_two_actions_is_accepted():
     source = pluginSource(className='TwoPlaceDrawerPlugin').replace(
         'from imasviz.VizPlugins.VizPlugin import (IDS as _IDS, '
