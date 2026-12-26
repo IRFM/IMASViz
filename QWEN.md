@@ -1436,7 +1436,10 @@ and the foss variants no longer load here — see *Project overview*):
   then refuses **every** `get` with `RuntimeError: On-disk data is stored in DD 3.35.0 which
   has a different major version than the requested DD version (4.1.1)` — while
   `list_all_occurrences` answers through the major, which is why the view was built and only
-  the loads died. Pinning the major alone is not enough either: the walk of `equilibrium`
+  the loads died. Since the conversion fallback, that refusal is answered when the case was
+  opened without an explicit pin: `QVizIMASDataSource.get` reads the occurrence whole with
+  `autoconvert=False` and converts it with `imas.convert_ids` to `entry.dd_version`, caching
+  it whole (`convert_ids` refuses lazy IDSs); an explicit pin keeps the refusal. Pinning the major alone is not enough either: the walk of `equilibrium`
   occurrence 0 holds **3519** leaves at `3.35.0` against **3594** at `3.42.2`.
   `QVizPreferences().build()` has to have run first, or
   `setStyleForIDS` calls `setForeground(0, None)` and answers `TypeError`; `QtVIZ_GUI`

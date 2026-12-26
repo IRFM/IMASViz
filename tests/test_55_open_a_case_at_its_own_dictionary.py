@@ -51,13 +51,22 @@ major would have added to a case written with an older one.
 Measured here, in seconds: 0,10 s for the whole occurrence inventory of the
 reference case, 0,41 s for the version node of one IDS, 4,14 s for the walk of
 `equilibrium` at its own dictionary.
+
+The major-mismatch refusal is no longer the end of the story when no explicit
+pin was given: `get` reads the occurrence whole at the version it was stored
+with (`autoconvert=False`) and converts it to the entry's version, caching it
+whole. The explicit-pin tests above keep the refusal, and the tests at the end
+of this file pin the fallback.
 """
 
 import pytest
+import imas
 from conftest import (CASE_DATA_DICTIONARY_VERSION, CASE_URI, case_uri_or_skip)
 
+from imasviz.VizDataSource.QVizDBEntryRegistry import QVizDBEntryRegistry
 from imasviz.VizDataSource.QVizIMASDataSource import (
-    DD_VERSION_NODE, QVizIMASDataSource, candidateDDVersions, dataVersionFromUri)
+    DD_VERSION_NODE, QVizIMASDataSource, _storedVersionFrom,
+    candidateDDVersions, dataVersionFromUri)
 
 PARAM_URI = ('imas:hdf5?user=g2lfleur;shot=54924;run=0;database=west'
              ';version=3')
@@ -264,3 +273,172 @@ def test_a_case_that_is_not_there_is_refused_with_the_access_layer_sentence(case
         source.open()
     assert 'Cannot open' in str(raised.value)
     assert 'master.h5' in str(raised.value)
+
+
+# ---------------------------------------------------------------------------
+# The conversion fallback: a major-mismatch refusal, without an explicit
+# pin, is read whole at the stored version and converted.
+# ---------------------------------------------------------------------------
+
+MAJOR_MISMATCH = (
+    'On-disk data is stored in DD 3.35.0 which has a different major version '
+    'than the requested DD version (4.1.1). IMAS-Python will not automatically '
+    'convert this data for you.')
+
+
+class FakeEntry:
+    """An entry whose `get` answers by a behaviour, recording each ask."""
+
+    def __init__(self, behaviour):
+        self.dd_version = '4.1.1'
+        self.behaviour = behaviour
+        self.calls = []
+
+    def get(self, IDSName, occurrence, lazy=True, autoconvert=True):
+        self.calls.append({'name': IDSName, 'occurrence': occurrence,
+                           'lazy': lazy, 'autoconvert': autoconvert})
+        return self.behaviour(IDSName, occurrence, lazy, autoconvert)
+
+
+class FakeCache:
+    """The registry cache, recording what `get` put away and how."""
+
+    def __init__(self):
+        self.store = {}
+        self.calls = []
+
+    def cache_ids(self, uri, name, ids_instance, mode='r', dd_version=None,
+                  lazy=False):
+        self.calls.append((uri, name, mode, dd_version, lazy))
+        self.store[name] = ids_instance
+        return ids_instance
+
+
+def _sourceWithFakeEntry(monkeypatch, entry, cache=None):
+    """A source whose entry and cache are fakes, never touching a case."""
+    cache = cache or FakeCache()
+    source = QVizIMASDataSource('west 54924', 'imas:hdf5?path=/nowhere/54924/0')
+    monkeypatch.setattr(QVizIMASDataSource, 'db_entry',
+                        property(lambda self: entry))
+    monkeypatch.setattr(QVizIMASDataSource, 'data_entries',
+                        property(lambda self: cache.store))
+    monkeypatch.setattr(QVizDBEntryRegistry, 'cache_ids', cache.cache_ids)
+    return source, cache
+
+
+def test_a_major_mismatch_without_a_pin_is_read_converted(monkeypatch, caplog):
+    stored = object()
+    converted = object()
+
+    def behaviour(IDSName, occurrence, lazy, autoconvert):
+        if autoconvert:
+            raise RuntimeError(MAJOR_MISMATCH)
+        return stored
+
+    entry = FakeEntry(behaviour)
+    source, cache = _sourceWithFakeEntry(monkeypatch, entry)
+    conversions = []
+
+    def convert_ids(toplevel, version):
+        conversions.append((toplevel, version))
+        return converted
+
+    monkeypatch.setattr(imas, 'convert_ids', convert_ids)
+
+    with caplog.at_level('WARNING', logger=source.uri):
+        assert source.get('equilibrium', 0) is converted
+
+    assert entry.calls == [
+        {'name': 'equilibrium', 'occurrence': 0,
+         'lazy': True, 'autoconvert': True},
+        {'name': 'equilibrium', 'occurrence': 0,
+         'lazy': False, 'autoconvert': False}]
+    assert conversions == [(stored, '4.1.1')]
+    # Cached whole, never lazy: a converted IDS is a copy, not a window.
+    assert cache.calls == [(source.uri, 'equilibrium/0', 'r', None, False)]
+    assert 'converting it to data dictionary 4.1.1' in caplog.text
+    assert '3.35.0' in caplog.text
+
+
+def test_a_major_mismatch_with_an_explicit_pin_is_still_refused(monkeypatch):
+    def behaviour(IDSName, occurrence, lazy, autoconvert):
+        raise RuntimeError(MAJOR_MISMATCH)
+
+    entry = FakeEntry(behaviour)
+    source, cache = _sourceWithFakeEntry(monkeypatch, entry)
+    source._explicit_dd_version = True
+
+    with pytest.raises(ValueError) as raised:
+        source.get('equilibrium', 0)
+
+    assert 'different major version' in str(raised.value)
+    # No second read, no conversion, nothing cached.
+    assert len(entry.calls) == 1
+    assert cache.calls == []
+
+
+def test_a_refusal_that_is_not_a_major_mismatch_does_not_convert(monkeypatch):
+    def behaviour(IDSName, occurrence, lazy, autoconvert):
+        raise RuntimeError('the backend lost the plot')
+
+    entry = FakeEntry(behaviour)
+    source, cache = _sourceWithFakeEntry(monkeypatch, entry)
+
+    with pytest.raises(ValueError) as raised:
+        source.get('equilibrium', 0)
+
+    assert 'the backend lost the plot' in str(raised.value)
+    assert len(entry.calls) == 1
+    assert cache.calls == []
+
+
+def test_a_failed_conversion_is_refused_by_name_and_not_cached(monkeypatch):
+    def behaviour(IDSName, occurrence, lazy, autoconvert):
+        if autoconvert:
+            raise RuntimeError(MAJOR_MISMATCH)
+        raise RuntimeError("IDS 'equilibrium', occurrence 0 is empty.")
+
+    entry = FakeEntry(behaviour)
+    source, cache = _sourceWithFakeEntry(monkeypatch, entry)
+
+    with pytest.raises(ValueError) as raised:
+        source.get('equilibrium', 0)
+
+    reason = str(raised.value)
+    assert 'Cannot read equilibrium occurrence 0' in reason
+    assert 'converting it from the version it was stored with' in reason
+    assert 'different major version' in reason
+    assert cache.calls == []
+
+
+def test_the_stored_version_is_read_out_of_the_refusal():
+    assert _storedVersionFrom(RuntimeError(MAJOR_MISMATCH)) == '3.35.0'
+    assert _storedVersionFrom(RuntimeError('no version spelled here')) == 'unknown'
+
+
+@pytest.mark.case
+@pytest.mark.dd
+def test_an_unpinned_case_without_a_pin_read_converts_to_the_requested_version(
+        case, monkeypatch, caplog):
+    """The pin cannot be asked here (it is switched off by hand), so the
+    entry settles on the newest bundled dictionary and the first read
+    converts instead of dying -- the state `IMAS_VERSION` unset leaves
+    behind for a case whose URI spells no major."""
+    source = _source(case['uri'])
+    monkeypatch.setattr(source, 'pinToCaseDictionary', lambda: None)
+    source.open()
+    try:
+        # The version `IMAS_VERSION` names, or the newest bundled one when
+        # it does not -- either way, a major other than the case's own.
+        expected = source.db_entry.dd_version
+        assert expected.split('.')[0] != CASE_DATA_DICTIONARY_VERSION.split('.')[0]
+        with caplog.at_level('WARNING', logger=source.uri):
+            converted = source.get('equilibrium', 0)
+        assert converted is not None
+        assert converted.metadata.name == 'equilibrium'
+        assert 'converting it to data dictionary %s' % expected in caplog.text
+        # Cached whole: the next ask hands the same instance out.
+        assert source.get('equilibrium', 0) is converted
+        assert 'equilibrium/0' in source.data_entries
+    finally:
+        source.close()

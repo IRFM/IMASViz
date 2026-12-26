@@ -118,6 +118,20 @@ def hdf5PathUri(runFolderPath, options=''):
 DD_VERSION_NODE = 'ids_properties/version_put/data_dictionary'
 
 
+def _storedVersionFrom(error):
+    """The on-disk dictionary version spelled in a major-mismatch refusal.
+
+    The Access Layer's sentence is `On-disk data is stored in DD 3.35.0
+    which has a different major version than the requested DD version
+    (4.1.1)`; the first number is the version `convert_ids` has to start
+    from. A message that does not spell it answers 'unknown' rather
+    than guessing.
+    """
+    import re
+    match = re.search(r'stored in DD ([0-9]+(?:\.[0-9]+)*)', str(error))
+    return match.group(1) if match else 'unknown'
+
+
 def dataVersionFromUri(uri):
     """The **data** version an URI spells, or None when it spells none.
 
@@ -200,6 +214,11 @@ class QVizIMASDataSource:
         # is asked which one it was written with (`pinToCaseDictionary`); an
         # explicit value here is never overruled.
         self.dd_version = None
+        # Set by `pinToCaseDictionary` when the pin was already on the source:
+        # an explicit pin is a deliberate choice, and `get` must not convert
+        # around a refusal it produces. A pin the discovery itself settles
+        # leaves it unset, which is what lets the fallback convert.
+        self._explicit_dd_version = False
 
     @property
     def db_entry(self):
@@ -338,6 +357,9 @@ class QVizIMASDataSource:
         the major comes from the URI and the guess is probed.
         """
         if self.dd_version:
+            # A pin handed to the source before it was opened: a deliberate
+            # choice, which `get` must not second-guess with a conversion.
+            self._explicit_dd_version = True
             return self.dd_version
         for candidate in candidateDDVersions(self.uri):
             version = self._probeCaseDictionary(candidate)
@@ -349,9 +371,9 @@ class QVizIMASDataSource:
                 return version
         logging.getLogger(self.uri).warning(
             "Cannot ask %s which data dictionary it was written with: the case is "
-            "opened at the version IMAS_VERSION names, or the newest bundled one, "
-            "and an IDS stored in another major version will be refused."
-            % self.uri)
+            "opened at the version IMAS_VERSION names, or the newest bundled one. "
+            "An IDS stored in another major version will be read converted, "
+            "whole, to that version." % self.uri)
         return None
 
     def _probeCaseDictionary(self, candidate):
@@ -429,6 +451,16 @@ class QVizIMASDataSource:
         (4.1.1)` became `'NoneType' object has no attribute 'metadata'` at
         `QVizIDSViewParser.py:283`. An IDS the case does not hold answers the same
         way: `DataEntryException: IDS 'amns_data', occurrence 0 is empty.`
+
+        One refusal is answered instead: a `RuntimeError` whose sentence
+        says the on-disk data is stored in a different major version than
+        the requested one, when the case was opened without an explicit
+        pin. That is the state `IMAS_VERSION` unset leaves behind when
+        the pin could not be asked (the URI spells no major and no probe
+        answered): the occurrence is read whole at the version it was
+        stored with and converted to the entry's version, and cached
+        whole. An explicit pin keeps the refusal above -- converting
+        around it would overrule a deliberate choice.
         """
         key = IDSName + "/" + str(occurrence)
         if key in self.data_entries:
@@ -443,6 +475,26 @@ class QVizIMASDataSource:
         try:
             ids_instance = entry.get(IDSName, occurrence,
                                      lazy=self.LAZY_READS)
+        except RuntimeError as error:
+            if ('different major version' in str(error)
+                    and not self._explicit_dd_version):
+                # The entry settled on a version of another major than the
+                # one this IDS was stored with -- the pin could not be
+                # asked, because the URI spells no major and no probe
+                # answered. Convert instead of refusing: the whole
+                # occurrence, at the on-disk version, then `convert_ids`
+                # to the version the entry asked for. An explicit pin is
+                # not converted around: the refusal below is its answer.
+                ids_instance = self._readConverted(entry, IDSName, occurrence,
+                                                   error)
+                QVizDBEntryRegistry.cache_ids(self.uri, key, ids_instance,
+                                              self.MODE, self.dd_version,
+                                              lazy=False)
+                return ids_instance
+            raise ValueError("Cannot read %s occurrence %d of %s, opened at data "
+                             "dictionary %s: %s: %s"
+                             % (IDSName, occurrence, self.uri, entry.dd_version,
+                                type(error).__name__, error))
         except Exception as error:
             raise ValueError("Cannot read %s occurrence %d of %s, opened at data "
                              "dictionary %s: %s: %s"
@@ -451,6 +503,40 @@ class QVizIMASDataSource:
         QVizDBEntryRegistry.cache_ids(self.uri, key, ids_instance, self.MODE,
                                       self.dd_version, lazy=self.LAZY_READS)
         return ids_instance
+
+    def _readConverted(self, entry, IDSName, occurrence, error):
+        """One occurrence read at its on-disk version, then converted.
+
+        `convert_ids` refuses a lazy IDS (`NotImplementedError: IDS
+        conversion is not implemented for lazy-loaded IDSs`), so the
+        occurrence is read whole with `autoconvert=False` -- the only
+        spelling that keeps it at the version it was stored with -- and
+        then converted to `entry.dd_version`, the version the entry asked
+        for (the one `IMAS_VERSION` names, or the newest bundled one
+        when it does not). The caller caches the result whole, never
+        lazy: a converted IDS is a copy in memory, not a window on the
+        file. A failure of the re-read or of the conversion is a
+        `ValueError` naming everything, and nothing is cached.
+        """
+        storedVersion = _storedVersionFrom(error)
+        logging.getLogger(self.uri).warning(
+            "Reading %s occurrence %d of %s whole at the version it was "
+            "stored with (%s) and converting it to data dictionary %s: "
+            "the case was opened without a pin, at a major version its "
+            "IDSs were not written with." % (IDSName, occurrence, self.uri,
+                                             storedVersion, entry.dd_version))
+        try:
+            stored = entry.get(IDSName, occurrence,
+                               lazy=False, autoconvert=False)
+            return imas.convert_ids(stored, entry.dd_version)
+        except Exception as fallback:
+            raise ValueError(
+                "Cannot read %s occurrence %d of %s, opened at data "
+                "dictionary %s, converting it from the version it was "
+                "stored with: %s: %s (the plain read answered %s: %s)"
+                % (IDSName, occurrence, self.uri, entry.dd_version,
+                   type(fallback).__name__, fallback,
+                   type(error).__name__, error))
 
     def remove_entry(self, IDSName, occurrence):
         key = IDSName + "/" + str(occurrence)
