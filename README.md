@@ -39,13 +39,23 @@ interface — is in the sections below, starting at
 
 ## IMASViz 3.0.0 — what is new
 
-This release turns IMASViz from a plotter into a session you can drive:
+This release transforms IMASViz from a standalone plotter into an interactive, agent-driven session:
 
-- **The agent is in the application.** One LLM-driven agent operates the gestures of the application itself — no external agent and no MCP client needed — and it is reached five ways: the *Agent* line of the application's [File menu](#the-in-app-agent), the terminal *REPL* [`viz_cli`](#the-terminal-client-viz_cli), the browser page [`viz_web`](#the-web-interface-viz_web), the [multi-user gateway](#the-multi-user-gateway-viz_gateway) (one isolated instance per user, behind a token), and as [MCP tools](#driving-imasviz-from-an-agent-mcp-tools) for external clients such as Qwen Code. The [one-shot mode](#the-one-shot-agent-mode) runs a prompt on a node without a display and leaves the pictures and the transcript on disk.
-- **The multi-axis data, along the axis you want.** Any quantity can be traced where it lives — along the clock, or along the leaf's own coordinate (the `equilibrium` pressure profile as a function of `psi`), a slice at any instant (`plot` with its `slice` mode), and slices stacked on the same figure with each curve's index fixed in the legend (`into_figure_key`) — the way `AGENT_HELP.md` at the repository root talks it through.
-- **The analysis keeps what it computed.** The computing gestures — the spectrum of a leaf, its events, the correlations, the physics cuts, the campaign trend — keep their results in a persistent store under `$HOME/.imasviz/cache`, under a key that names the computation, so the second ask of the same computation is a read and not a recomputation; the agent inspects what is held with `inspect_cache`. The store is py-lmdb (`pip install --user lmdb`, which the launchers install on first run); a session run outside the launchers runs without it — named in the log, never a refusal of the computation.
-- **A major cleanup.** The defects of the earlier releases were chased down and fixed; the fixes are pinned by the test suite under `tests/` (see `TESTING.md`), which is what keeps them fixed.
+* **Built-in LLM Agent.** A native agent now drives the application directly—no external agent or MCP client required. It is accessible through five entry points: 
 
+* The **Agent** entry in the `File` menu 
+* The `viz_cli` terminal REPL 
+* The `viz_web` browser interface 
+* The multi-user gateway (providing isolated, token-authenticated instances per user) 
+* **MCP tools** for external clients such as Qwen Code 
+
+A **one-shot mode** is also available to execute a prompt headlessly (no display required), saving both the generated plots and the session transcript directly to disk.
+
+* **Flexible Multi-Axis Plotting.** Plot any quantity along the axis that matters: time, or the leaf's native coordinate (e.g., equilibrium pressure profile as a function of ψ). You can slice data at any instant using `plot` in slice mode, and overlay multiple slices on the same figure with each curve's index preserved in the legend via `into_figure_key`—as documented in `AGENT_HELP.md` at the repository root.
+
+* **Persistent Analysis Cache.** Compute-heavy operations (leaf spectra, events, correlations, physics cuts, and campaign trends) now store their results in a persistent cache at `$HOME/.imasviz/cache`. Results are keyed by computation, turning repeat requests into instant reads rather than recomputations. The agent can inspect cached entries using `inspect_cache`.  * *Backend:* Powered by `py-lmdb` (`pip install --user lmdb`), installed automatically on first run by the launchers. Sessions started outside the launchers will still run gracefully without it—logging the absence without blocking computations.
+
+* **Major Bug Fixes & Test Coverage.** Long-standing defects from earlier releases have been resolved and locked down by the test suite in `tests/` (see `TESTING.md`) to prevent regressions.
 
 ## Installing and launching IMASViz from sources
 
