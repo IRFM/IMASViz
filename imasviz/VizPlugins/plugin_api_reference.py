@@ -272,9 +272,19 @@ Drawing through the commands the tree's own gestures use.
 already in the log of the case. Embed a figure the command built with
 `api.addPlotWidgetToMDI(frame)` when `command.builtFigure` is true
 (it returns the subwindow, so `subWindow.raise_()` brings it to the
-front). `intoFigureKey` adds to an open figure instead of opening one;
-`alongTime=True/False` reads along time / along the quantity's own
-coordinate; `tensor=True` explores the array under sliders.
+front). `alongTime=True/False` reads along time / along the quantity's
+own coordinate; `tensor=True` explores the array under sliders.
+
+Several quantities on shared axes -- every flux loop of `magnetics`
+on one curve figure, not one panel each -- is one `QVizPlotOneNode`
+per quantity into the same figure: draw the first one, keep its
+`frame.figureKey`, and pass `intoFigureKey=frame.figureKey` for each
+of the rest. Only the first call builds (and embeds) a figure; the
+rest add a trace to it. All the quantities must run along the same
+abscissa -- a quantity on another axis is refused by name, so filter
+first (for example `alongTime=True` for every one). The leaves to
+overlay come from `api.getAll_0D_1D_Nodes(node)`, which returns
+`(children_id, children)` for the node the gesture was made on.
 
 `QVizPlotAsSlices` draws the view's selection (one shared curve figure
 plus one picture per 2D quantity). `QVizPlotAsTable` draws one panel

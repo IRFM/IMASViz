@@ -123,9 +123,11 @@ figures, window), `read_howto` for the human how-to, `read_shipped_plugin`
 to read a shipped plugin, `ask_orchestrator` when the specification
 does not decide a question, `write_plugin` to write, `check_plugin`
 to verify the write (syntax and import), and `finish` only after
-`check_plugin` answers ok. A refusal from a tool names what to fix;
-fix it and try again. Do not write anything but the one module of
-the specification.
+`check_plugin` answers ok. Read each section and how-to at most
+once: a second identical read answers that it was already read, and
+the text is already in the conversation. A refusal from a tool names
+what to fix; fix it and try again. Do not write anything but the one
+module of the specification.
 
 """ + API_SUMMARY + """
 
@@ -325,6 +327,10 @@ class PluginCodingJob(QObject):
         self._spec = None
         self._written = None
         self._checked_ok = False
+        # What a read tool has already answered, by (tool, arguments):
+        # a second identical read answers that it was already read,
+        # instead of copying the text into the conversation again.
+        self._readsAnswered = set()
         self._answerEvent = threading.Event()
         self._specEvent = threading.Event()
         self._humanValue = None
@@ -568,14 +574,9 @@ class PluginCodingJob(QObject):
 
     def _coderTool(self, name, args):
         """One coder call, by name. A refusal is a `ValueError`."""
-        if name == 'read_template':
-            return _templateAnswer()
-        if name == 'read_api_reference':
-            return api_reference(args.get('section'))
-        if name == 'read_howto':
-            return howto_reference(args.get('name'))
-        if name == 'read_shipped_plugin':
-            return _readShippedPlugin(args.get('name'))
+        if name in ('read_template', 'read_api_reference', 'read_howto',
+                    'read_shipped_plugin'):
+            return self._readOnce(name, args)
         if name == 'ask_orchestrator':
             return self._askOrchestrator(args.get('question') or '')
         if name == 'write_plugin':
@@ -588,6 +589,32 @@ class PluginCodingJob(QObject):
                                  'write the plugin and check it first')
             return 'ok: %s' % (args.get('summary') or '')
         raise ValueError('the coder was offered no tool %r' % name)
+
+    def _readOnce(self, name, args):
+        """One read tool, answered once per job.
+
+        A second identical read answers that the text is already in the
+        conversation, instead of copying it in again: re-reading the
+        same section or how-to three times only spends the context --
+        and the endpoint's patience -- without deciding anything new.
+        A read that was refused is not remembered, so fixing the
+        argument and asking again still works.
+        """
+        key = (name, json.dumps(args or {}, sort_keys=True, default=str))
+        if key in self._readsAnswered:
+            return ('already read: %s(%s) is in the conversation above; '
+                    'use what it said instead of reading it again'
+                    % (name, json.dumps(args or {})))
+        if name == 'read_template':
+            answer = _templateAnswer()
+        elif name == 'read_api_reference':
+            answer = api_reference(args.get('section'))
+        elif name == 'read_howto':
+            answer = howto_reference(args.get('name'))
+        else:
+            answer = _readShippedPlugin(args.get('name'))
+        self._readsAnswered.add(key)
+        return answer
 
     # -- writing ---------------------------------------------------------------
 

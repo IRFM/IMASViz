@@ -378,6 +378,7 @@ def test_the_coder_prompt_carries_the_api_summary():
     assert 'QVizPlotOneNode' in API_SUMMARY
     assert 'QVizPlotAsTable' in API_SUMMARY
     assert 'FIGURE' in API_SUMMARY
+    assert 'Read each section and how-to at most' in CODER_SYSTEM
 
 
 def test_read_api_reference_returns_the_plotting_signatures(qtbot):
@@ -390,6 +391,33 @@ def test_read_api_reference_returns_the_plotting_signatures(qtbot):
     # refused by name rather than guessed.
     listing = job._coderTool('read_api_reference', {})
     assert 'plotting' in listing and 'window' in listing
+    with pytest.raises(ValueError, match='no API reference section'):
+        job._coderTool('read_api_reference', {'section': 'nowhere'})
+
+
+def test_the_plotting_section_spells_the_overlay_pattern():
+    # Every flux loop on shared axes is one QVizPlotOneNode per
+    # quantity into the first figure's key -- the pattern the coder
+    # hunted through the how-tos when the section only said that
+    # intoFigureKey adds to an open figure.
+    text = api_reference('plotting')
+    assert 'intoFigureKey=frame.figureKey' in text
+    assert 'getAll_0D_1D_Nodes' in text
+    assert 'must run along the same' in text
+
+
+def test_a_read_is_answered_once_per_job(qtbot):
+    job = PluginCodingJob(coderLLM())
+    first = job._coderTool('read_api_reference', {'section': 'plotting'})
+    assert 'intoFigureKey=frame.figureKey' in first
+    again = job._coderTool('read_api_reference', {'section': 'plotting'})
+    assert again.startswith('already read')
+    assert len(again) < len(first)
+    # A different section is a different read, and a refused read is
+    # not remembered: asking again after fixing the argument works.
+    assert job._coderTool('read_api_reference', {'section': 'nodes'})
+    with pytest.raises(ValueError, match='no API reference section'):
+        job._coderTool('read_api_reference', {'section': 'nowhere'})
     with pytest.raises(ValueError, match='no API reference section'):
         job._coderTool('read_api_reference', {'section': 'nowhere'})
 
