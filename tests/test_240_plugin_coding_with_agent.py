@@ -641,7 +641,10 @@ def test_the_spec_review_form_round_trips_scope_and_actions(qtbot):
          'behaviour': 'Draw every 1D signal.'}]
 
 
-def test_the_file_menu_offers_the_agent_entry(qtbot):
+def test_the_file_menu_offers_the_agent_entry_when_enabled(qtbot,
+                                                            monkeypatch):
+    from imasviz.VizUtils import QVizPreferences
+    monkeypatch.setattr(QVizPreferences, 'AgentPluginCodingEnabled', 1)
     window = QWidget()
     qtbot.addWidget(window)
     menu = QMenu(window)
@@ -650,3 +653,32 @@ def test_the_file_menu_offers_the_agent_entry(qtbot):
     assert QVizFileMenu.CODING_PLUGIN in fileMenu.entries()
     assert fileMenu.entries().index(QVizFileMenu.CODING_PLUGIN) == \
         fileMenu.entries().index(QVizFileMenu.NEW_PLUGIN) + 1
+
+
+def test_the_file_menu_hides_the_agent_entry_by_default(qtbot, monkeypatch):
+    """Experimental and off by default: no line at all, not a greyed one."""
+    from imasviz.VizUtils import QVizPreferences
+    monkeypatch.setattr(QVizPreferences, 'AgentPluginCodingEnabled', 0)
+    window = QWidget()
+    qtbot.addWidget(window)
+    menu = QMenu(window)
+    fileMenu = QVizFileMenu(menu, window)
+    fileMenu.refresh()
+    assert QVizFileMenu.CODING_PLUGIN not in fileMenu.entries()
+    assert fileMenu.openPluginCoding() is None
+
+
+def test_the_agent_entry_comes_back_when_enabled_after_a_refill(qtbot,
+                                                                 monkeypatch):
+    from imasviz.VizUtils import QVizPreferences
+    monkeypatch.setattr(QVizPreferences, 'AgentPluginCodingEnabled', 0)
+    window = QWidget()
+    qtbot.addWidget(window)
+    menu = QMenu(window)
+    fileMenu = QVizFileMenu(menu, window)
+    fileMenu.refresh()
+    assert QVizFileMenu.CODING_PLUGIN not in fileMenu.entries()
+
+    monkeypatch.setattr(QVizPreferences, 'AgentPluginCodingEnabled', 1)
+    fileMenu.refresh()
+    assert QVizFileMenu.CODING_PLUGIN in fileMenu.entries()

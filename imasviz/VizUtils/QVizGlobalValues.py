@@ -259,6 +259,12 @@ class QVizPreferences:
     # different job from writing code. Empty means the coder's model
     # (AgentLLMModel), so a fresh install needs no new line.
     AgentOrchestratorLLMModel = ''
+    # Whether *Create plugin with agent...* is on the *File* menu at all.
+    # Experimental, and off by default: the coding agent writes real files
+    # into the user's plugins folder, so the entry stays hidden until the
+    # user opts in. 1 puts the line on the menu; 0 (the default) leaves it
+    # out entirely -- the feature is not offered, not greyed.
+    AgentPluginCodingEnabled = 0
     # The embeddings endpoint: the journal search ranks by this when it
     # is named in the preferences, and by keyword when it is not. It is
     # the OpenAI-compatible /embeddings of a llama-server (--embeddings)
@@ -466,6 +472,7 @@ class QVizPreferences:
             option24 = "SharedPromptsDir="
             option25 = "Show_empty_nodes="
             option26 = "AgentOrchestratorLLMModel="
+            option27 = "AgentPluginCodingEnabled="
             if os.path.exists(userPreferencesFile):
                 with open(userPreferencesFile) as f:
                     for line in f:
@@ -565,6 +572,9 @@ class QVizPreferences:
                                 QVizPreferences.AgentOrchestratorLLMModel = \
                                     QVizPreferences.stripComment(
                                         line[len(option26):])
+                            elif line.startswith(option27):
+                                QVizPreferences.AgentPluginCodingEnabled = \
+                                    QVizPreferences.yesNo(line[len(option27):])
                         except ValueError as bad:
                             logging.warning('Ignoring %s in %s: %s',
                                             line.split('=', 1)[0],

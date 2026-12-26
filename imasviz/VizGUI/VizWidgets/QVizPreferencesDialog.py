@@ -293,6 +293,13 @@ class QVizPreferencesDialog(QDialog):
             'empty: same model as the coder')
         form.addRow('Orchestrator model:', self.orchestratorModel)
 
+        self.codingAgent = QCheckBox(
+            'Experimental: show "Create plugin with agent..." '
+            'in the File menu')
+        self.codingAgent.setChecked(
+            bool(QVizPreferences.AgentPluginCodingEnabled))
+        form.addRow(self.codingAgent)
+
         keyRow = QHBoxLayout()
         self.apiKey = QLineEdit(QVizPreferences.AgentLLMApiKey)
         self.apiKey.setEchoMode(QLineEdit.Password)
@@ -379,7 +386,9 @@ class QVizPreferencesDialog(QDialog):
                 ('Close_button_deletes', 'Close_button_deletes',
                  int(self.closeDeletes.isChecked())),
                 ('Show_empty_nodes', 'Show_empty_nodes',
-                 int(self.showEmpty.isChecked()))):
+                 int(self.showEmpty.isChecked())),
+                ('AgentPluginCodingEnabled', 'AgentPluginCodingEnabled',
+                 int(self.codingAgent.isChecked()))):
             written[key] = str(field)
             applied[attribute] = field
 

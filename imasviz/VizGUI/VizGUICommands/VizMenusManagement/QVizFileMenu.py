@@ -41,6 +41,7 @@ from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QMenu
 
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill import refill
+from imasviz.VizUtils import QVizPreferences
 
 
 class QVizFileMenu:
@@ -109,11 +110,17 @@ class QVizFileMenu:
         # the LLM that drives this run's gestures, opened whether or not a case
         # is on screen -- the same reason the plugin lines stay, and reached the
         # same way.
-        for title, slot in ((self.NEW_PLUGIN, self.openPluginCreator),
-                            (self.CODING_PLUGIN, self.openPluginCoding),
-                            (self.MANAGE, self.openPluginManager),
-                            (self.PREFERENCES, self.openPreferences),
-                            (self.AGENT, self.openAgent)):
+        # *Create plugin with agent...* is experimental and off by default:
+        # it is drawn only when ``AgentPluginCodingEnabled`` is set, so a
+        # fresh install sees no line at all -- the menu is refilled on every
+        # opening, which is what makes opting in take effect at once.
+        entries = [(self.NEW_PLUGIN, self.openPluginCreator)]
+        if QVizPreferences.AgentPluginCodingEnabled:
+            entries.append((self.CODING_PLUGIN, self.openPluginCoding))
+        entries += [(self.MANAGE, self.openPluginManager),
+                    (self.PREFERENCES, self.openPreferences),
+                    (self.AGENT, self.openAgent)]
+        for title, slot in entries:
             action = QAction(title, self.menu)
             action.triggered.connect(slot)
             self.menu.addAction(action)
@@ -216,6 +223,8 @@ class QVizFileMenu:
         that is there back to the front, and its ``start`` refuses a
         second task while one is running, by name.
         """
+        if not QVizPreferences.AgentPluginCodingEnabled:
+            return None
         window = self._window()
         if window is None:
             return None

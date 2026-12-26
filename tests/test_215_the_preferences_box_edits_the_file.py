@@ -46,7 +46,7 @@ KEYS = ('Theme', 'SelectionColor', 'ColorOfNodesContainingData',
         'Auto_save_session', 'Show_only_tensors_rank_ge_1',
         'Close_button_deletes', 'Mdi_view_mode', 'Show_empty_nodes',
         'AgentLLMEndpoint', 'AgentLLMModel', 'AgentLLMApiKey',
-        'AgentOrchestratorLLMModel',
+        'AgentOrchestratorLLMModel', 'AgentPluginCodingEnabled',
         'AgentToolsMode', 'AgentEmbedEndpoint', 'AgentEmbedModel',
         'SharedJournalDir', 'AgentDocsDir', 'SharedPromptsDir')
 
@@ -145,6 +145,29 @@ def test_the_lines_the_box_does_not_ask_for_stay_where_they_were(qapp, home):
     assert 'Theme=dark' in lines(home)           # the one that was asked
 
 
+def test_the_coding_agent_is_experimental_and_off_by_default(qapp, home):
+    read(home)                                   # an empty file: the defaults
+
+    box = QVizPreferencesDialog()
+    assert box.codingAgent.isChecked() is False
+    assert 'Experimental' in box.codingAgent.text()
+
+    box.codingAgent.setChecked(True)
+    assert box.save() is True
+    assert 'AgentPluginCodingEnabled=1' in lines(home)
+    assert QVizPreferences.AgentPluginCodingEnabled == 1
+
+    read(home)                                   # and build() reads it back
+    assert QVizPreferences.AgentPluginCodingEnabled == 1
+
+
+def test_a_plugin_coding_value_other_than_0_or_1_keeps_the_default(qapp, home):
+    write(home, 'AgentPluginCodingEnabled=2\n')
+    read(home)
+
+    assert QVizPreferences.AgentPluginCodingEnabled == 0
+
+
 # ---------------------------------------------------------------------------
 # All or nothing.
 
@@ -193,9 +216,10 @@ def test_the_file_menu_offers_the_box_and_it_opens_one(qapp, home,
     fileMenu = QVizFileMenu(menu, standIn).show()
     labels = [action.text() for action in menu.actions()]
 
-    assert labels == [QVizFileMenu.NEW_PLUGIN, QVizFileMenu.CODING_PLUGIN,
-                      QVizFileMenu.MANAGE, QVizFileMenu.PREFERENCES,
-                      QVizFileMenu.AGENT, QVizFileMenu.QUIT]
+    # The coding agent is experimental and off by default: no line at all.
+    assert labels == [QVizFileMenu.NEW_PLUGIN, QVizFileMenu.MANAGE,
+                      QVizFileMenu.PREFERENCES, QVizFileMenu.AGENT,
+                      QVizFileMenu.QUIT]
 
     line = [action for action in menu.actions()
             if action.text() == QVizFileMenu.PREFERENCES][0]

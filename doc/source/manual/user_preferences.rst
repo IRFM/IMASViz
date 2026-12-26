@@ -93,7 +93,11 @@ following content:
 
 #Show_empty_nodes=0
 
-These are the default values of the 25 options the file is read for.
+#AgentOrchestratorLLMModel=
+
+#AgentPluginCodingEnabled=0
+
+These are the default values of the 27 options the file is read for.
 
 To change an option, just remove the # character preceding the option name and change the value.
 

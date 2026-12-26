@@ -84,6 +84,12 @@ both:
 Creating a plugin with the agent
 --------------------------------
 
+This is **experimental** and off by default: the
+:menuselection:`File --> Create plugin with agent...` line is on the menu
+only when :file:`AgentPluginCodingEnabled=1` is set in the preferences
+(the *Experimental* box of the *Agent* tab of
+:menuselection:`File --> Preferences...`).
+
 :menuselection:`File --> Create plugin with agent...` asks for a plugin in
 plain words -- what it should do, and the IDS it answers -- and writes it for
 you. Two agents work in the background, in a thread of the session: an
