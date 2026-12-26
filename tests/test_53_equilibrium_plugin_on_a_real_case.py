@@ -638,3 +638,34 @@ def test_a_case_that_cannot_answer_is_refused_by_name(session, monkeypatch,
     # one -- measured, the refused call costs 0,03 s against 6,73 s for the run
     # that reads the case.
     assert session.api.GetNextKeyForFigure(KIND) == nextKeyBefore
+
+
+# --------------------------------------------------------------------------
+# The occurrence the line is offered on, not occurrence 0 by default
+# --------------------------------------------------------------------------
+
+def test_an_answer_naming_another_occurrence_draws_it(session):
+    """A session or a tool call naming occurrence 1 draws occurrence 1.
+
+    The case holds [0, 1, 2, 3] of `equilibrium`: the chart reads that
+    occurrence of the equilibrium and the first held occurrence of `wall`,
+    and the stamp on the window drawn is the occurrence the answer named.
+    """
+    before = set(session.api.figureframes)
+    refusal = session.catalog.run(
+        session.entry, answers=QVizPluginAnswers(occurrence=1))
+    session.qapp.processEvents()
+    assert refusal is None, refusal
+    new = sorted(set(session.api.figureframes) - before)
+    assert new, 'the entry registered no window in figureframes'
+    assert session.api.figureframes[new[-1]].pluginWindow.occurrence == 1
+
+
+def test_an_answer_naming_an_unheld_occurrence_is_refused(session):
+    before = set(session.api.figureframes)
+    refusal = session.catalog.run(
+        session.entry, answers=QVizPluginAnswers(occurrence=99))
+    session.qapp.processEvents()
+    assert refusal is not None and 'holds no occurrence 99' in refusal, refusal
+    assert set(session.api.figureframes) == before, \
+        'a refusal opened a window anyway'

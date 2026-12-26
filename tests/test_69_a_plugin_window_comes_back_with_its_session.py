@@ -365,25 +365,25 @@ def test_a_window_the_restore_cannot_ask_is_named_and_costs_the_rest_nothing(
             'the Profiles panel of the window that was kept')
 
 
-def test_an_entry_that_reads_one_occurrence_refuses_another_by_name(run, qapp,
-                                                                   caplog):
-    """The Equilibrium chart reads occurrence 0 of `equilibrium` and of `wall`.
+def test_an_entry_refuses_an_occurrence_the_case_does_not_hold(run, qapp,
+                                                              caplog):
+    """The Equilibrium chart draws the occurrence a file names, held or not.
 
-    A file naming another one is refused rather than answered with a window whose
-    curves come from somewhere else, and the reason says which occurrence the
-    plugin reads.
+    A file naming one the case does not hold is refused rather than answered
+    with a window whose curves come from somewhere else, and the reason says
+    which occurrences the case answers.
     """
     saved = QVizSessionFile.read(
         QVizSaveSession(run.api, name='panels').execute())
     saved.cases[0] = saved.cases[0]._replace(
         pluginWindows=[QVizSessionPluginWindow('EquiPlotView:1', CHARTS, 0,
-                                               IDS_NAME, 2)])
-    path = saved.write(QVizSessionFile.named('other_occurrence_for_charts'))
+                                               IDS_NAME, 99)])
+    path = saved.write(QVizSessionFile.named('unheld_occurrence_for_charts'))
 
     other = run.freshApi()
     QVizRestoreSession(other, path=path).execute()
 
-    assert 'reads occurrence 0' in caplog.text
+    assert 'holds no occurrence 99' in caplog.text
     assert 'drew nothing' in caplog.text
     assert other.figureframes == {}
 

@@ -42,7 +42,7 @@ from PySide6 import QtCore
 
 from imasviz.VizPlugins.VizPlugin import (IDS, QVizPluginAction,
                                           QVizPluginScope, QVizPluginWindow,
-                                          VizPlugin)
+                                          VizPlugin, occurrenceToDraw)
 from imasviz.VizUtils import FigureTypes
 from imasviz.Viz_API import (QVizClosableWindow, caseTooltip,
                              titleWithCases)
@@ -53,14 +53,18 @@ fontsize_requested = 9   # Font size for axis labels and subfigure titles
 fontsize_req_ticks = 9   # Font size for tick labels
 fontsize_title     = 11  # Font size for title
 
-def DataGen(vizTreeNode, vizAPI, dataTreeView):
+def DataGen(vizTreeNode, vizAPI, dataTreeView, occurrence=0, wall_occurrence=0):
 
     dataSource = vizAPI.GetDataSource(dataTreeView)
     uri = dataSource.uri
     print('uri    =', uri)
     print('Reading data...')
-    # Open URI
-    occurrence = 0 # default occurrence
+    # The occurrence of `equilibrium`, resolved by the entry that opened this
+    # window: the node it was offered on, or the answer a session or a tool
+    # call already gave. The `wall` occurrence is the first the case holds --
+    # the limiter is the case's geometry, not a per-equilibrium choice, and
+    # the reference case holds only occurrence 0 of it. The reads below go
+    # through the data source directly, so no tree load is asked for.
     log = logging.getLogger(uri)
 
     log.warning("----->Here are the requirements for the ''Equilibrium'' plugin:")
@@ -97,10 +101,6 @@ def DataGen(vizTreeNode, vizAPI, dataTreeView):
     log.info("--> description_2d[0].limiter.unit[0].outline.z")
     log.info("---------------------------------------------------------") 
 
-    if not vizAPI.IDSDataAlreadyFetched(dataTreeView, 'equilibrium', occurrence):
-        log.info('Loading equilibrium IDS...')
-        vizAPI.LoadIDSData(dataTreeView, 'equilibrium', occurrence)
-
     equilibrium = dataSource.get('equilibrium', occurrence)
     if equilibrium is None:
         # `QVizIMASDataSource.get` logs the Access Layer error and answers None
@@ -121,18 +121,18 @@ def DataGen(vizTreeNode, vizAPI, dataTreeView):
                          "and this plugin draws one chart per time slice."
                          % occurrence)
 
-    wall_ids = dataSource.get('wall', occurrence)
+    wall_ids = dataSource.get('wall', wall_occurrence)
     if wall_ids is None:
         raise ValueError("Unable to start the Equilibrium plugin: occurrence %d "
                          "of the 'wall' IDS could not be read from %s. The "
                          "limiter outline is drawn from it."
-                         % (occurrence, uri))
+                         % (wall_occurrence, uri))
     ht = wall_ids.ids_properties.homogeneous_time
     if ht != 0 and ht != 1 and ht != 2:
         raise ValueError("Unable to start the Equilibrium plugin: the 'wall' IDS "
                          "occurrence %d is empty (its "
                          "ids_properties.homogeneous_time reads %s)."
-                         % (occurrence, ht))
+                         % (wall_occurrence, ht))
 
     # Array with all times requested
     lenArrTimes = len(equilibrium.time)
@@ -441,7 +441,7 @@ class PlotFrame(QVizClosableWindow, QMainWindow):
     title = 'Equilibrium charts'
 
     def __init__(self, vizTreeNode, vizAPI, parent=None, title=title,
-                 fromIds=None):
+                 fromIds=None, occurrence=0, wall_occurrence=0):
 
         super(PlotFrame, self).__init__(parent)
         # The entry that opened this window registered it in that api, and the
@@ -465,7 +465,9 @@ class PlotFrame(QVizClosableWindow, QMainWindow):
         self.rho_tor_label, self.prof_1d,           self.boundPlasma, \
         self.magAxis,       self.wall,              self.b0, \
         self.r0,            self.xPoint = DataGen(vizTreeNode, vizAPI,
-                                                  dataTreeView=parent)
+                                                  dataTreeView=parent,
+                                                  occurrence=occurrence,
+                                                  wall_occurrence=wall_occurrence)
 
         # Nothing to guard here: what DataGen cannot answer, it refuses with a
         # ValueError naming what the case lacks, which the plugin menu logs. The
@@ -1242,8 +1244,8 @@ class equilibriumcharts(VizPlugin):
                 description=('Equilibrium plugin allows to plot magnetic '
                              'surfaces, separatrix and other equilibrium '
                              'quantities as a function of time and space, read '
-                             'from occurrence 0 of the equilibrium and wall '
-                             'IDSs.\n'
+                             'from the occurrence of the equilibrium and wall '
+                             'IDSs the line was offered on.\n'
                              'The window answers: the matplotlib navigation '
                              'toolbar; a time slider and a time value box, '
                              'updating all the plots; a Run / Stop pair '
@@ -1293,17 +1295,16 @@ class equilibriumcharts(VizPlugin):
         figureKey = context.api.FigureKeyFor(FigureTypes.EQUILIBRIUMPLOTTYPE,
                                              None if context.answers is None
                                              else context.answers.figureKey)
-        # This entry asks nothing, so the only answer a session can bring is the
-        # occurrence -- and this plugin reads occurrence 0 of `equilibrium` and of
-        # `wall` whatever it is offered, because `DataGen` settles it. A file
-        # naming another one is refused by name rather than answered with a window
-        # whose curves come from somewhere else.
-        if context.answers is not None and context.answers.occurrence != 0:
-            raise ValueError('the Equilibrium overview reads occurrence 0 of the '
-                             'equilibrium and wall IDSs, so it cannot be opened '
-                             'on occurrence %d as "%s" asks.'
-                             % (context.answers.occurrence,
-                                context.answers.figureKey))
+        # The occurrence of `equilibrium` is the one the line was offered on
+        # -- the node it was clicked on, or the answer a session or a tool
+        # call already gave -- and the stamp below carries the same number
+        # the window reads, so a replay puts the chart back on the
+        # occurrence it drew. The `wall` occurrence is the first the case
+        # holds: the limiter is the case's geometry, not a per-equilibrium
+        # choice.
+        occurrence = occurrenceToDraw(context, 'equilibrium')
+        wall_held = context.view.occurrencesOf('wall')
+        wall_occurrence = wall_held[0] if wall_held else 0
         # The case this window serves is registered before the frame is, the
         # way the Profiles panel does it: `AddNodeToFigure` rewrites the title
         # of a registered frame, so the order keeps the heading this window sets
@@ -1316,7 +1317,9 @@ class equilibriumcharts(VizPlugin):
         idsName = context.node.getIDSName()
         self.frame = PlotFrame(context.node, context.api,
                                parent=context.view,
-                               title=figureKey, fromIds=idsName)
+                               title=figureKey, fromIds=idsName,
+                               occurrence=occurrence,
+                               wall_occurrence=wall_occurrence)
         uri = context.view.dataSource.uri
         context.api.AddNodeToFigure(figureKey,
                                     context.view.dataSource.dataKey2(figureKey),
@@ -1328,5 +1331,5 @@ class equilibriumcharts(VizPlugin):
         # file is the case of that view, not an MDI geometry.
         self.frame.pluginWindow = QVizPluginWindow(
             uri=self.frame.uri, plugin='equilibriumcharts',
-            entry=0, ids=idsName, occurrence=0)
+            entry=0, ids=idsName, occurrence=occurrence)
         self.frame.show()

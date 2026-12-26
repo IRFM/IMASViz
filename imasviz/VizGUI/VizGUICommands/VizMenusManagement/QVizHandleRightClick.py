@@ -48,6 +48,15 @@ class QVizHandleRightClick:
              subMenu1 = QMenu('Add a new view for ' + node.getIDSName())
              self.popupmenu.addMenu(subMenu1)
              QVizOccurrenceMenu().buildViewsMenu(node, dataTreeView, subMenu1)
+             # The occurrence entry is the place that says which occurrence a
+             # plugin is offered on: the node carries it, and an entry built
+             # from it draws that occurrence -- so the Plugins sub-menu
+             # belongs here, beside the new-view one, not only on the bare
+             # IDS root, which carries no occurrence and falls back to the
+             # first one the case holds. An empty one is taken back out by
+             # `addPluginsMenu` itself.
+             QVizPluginMenu().addPluginsMenu(node, dataTreeView,
+                                             self.popupmenu)
              showMenu = True
         else:
             # If the node is a IDS node, call showPopMenu for loading IDS data

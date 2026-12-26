@@ -123,10 +123,6 @@ What IMASViz ships, and what each one is offered on:
    * - ``equilibriumsurfaces``
      - an IDS root (``equilibrium``)
      - the same reading, in IMASViz's own figures
-   * - ``equilibriumprofile``
-     - an IDS root (``equilibrium``)
-     - one quantity (J, T_e or n_e) over the equilibrium's flux surfaces, and
-       over the normalised flux and the case's clock
    * - ``VizPearsonCoupling``
      - an IDS root (``magnetics``) and a case
      - the sliding Pearson correlation of every probe of an array of structures

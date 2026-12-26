@@ -218,6 +218,46 @@ class QVizPluginContext:
         return None
 
 
+def occurrenceToDraw(context, idsName='equilibrium'):
+    """Which occurrence of `idsName` one line draws, from the place it ran in.
+
+    The order is the order of who answered: a session replay or a tool call
+    already gave the occurrence in `answers`, and it wins; from a menu the
+    node the line was offered on says it -- an occurrence entry, or a root a
+    load has stamped, carries its own through `getOccurrence()`; and a root
+    that carries none falls back to the first occurrence the case holds.
+
+    `context.occurrence` is deliberately not asked: the catalog fills it
+    with the first occurrence the case holds for every line, so it cannot
+    tell a click on `occurrence 1` from a click on the bare root.
+
+    The case answers what it holds (`occurrencesOf`), and an occurrence it
+    does not hold is refused by name -- the same refusal the Profiles entry
+    gives -- rather than drawn from a `get` that would fail further down.
+    """
+    view = context.view
+    if view is None:
+        raise ValueError(
+            'occurrenceToDraw: this line was offered without a shot view, so '
+            'no occurrence of the %s IDS can be asked of it.' % idsName)
+    held = view.occurrences.occurrencesOf(idsName)
+    if not held:
+        raise ValueError('the opened case holds no occurrence of the %s IDS, '
+                         'so there is nothing to draw.' % idsName)
+    if context.answers is not None and context.answers.occurrence is not None:
+        occurrence = context.answers.occurrence
+    elif context.node is not None and context.node.getOccurrence() is not None:
+        occurrence = context.node.getOccurrence()
+    else:
+        occurrence = held[0]
+    if occurrence not in held:
+        raise ValueError('the opened case holds no occurrence %s of the %s '
+                         'IDS: it answers %s.'
+                         % (occurrence, idsName,
+                            ' and '.join(str(one) for one in held)))
+    return int(occurrence)
+
+
 # What a plugin says about the window it registered, so a session can put that
 # window back. Measured on the reference case, neither registered window answers
 # where it came from: the Profiles panel has no `figureKey` and no `key`
@@ -255,7 +295,10 @@ QVizPluginAnswers = namedtuple('QVizPluginAnswers',
 
 RegisteredPlugins = {'equilibriumcharts': 'viz_equi.equilibriumcharts',
                      'equilibriumsurfaces': 'viz_equi.equilibriumsurfaces',
-                     'equilibriumprofile': 'viz_equi.equilibriumprofile',
+                     # 'equilibriumprofile': 'viz_equi.equilibriumprofile',
+                     # Deactivated: the plugin and its read (QVizEquilibriumProfileRead,
+                     # QVizEquilibriumProfileFigure) stay in the tree, but the line
+                     # is not offered anywhere until it is registered again.
                      'VizProfiles_plugin': 'viz_Profiles.VizProfiles_plugin',
                      'VizEventDetection': 'viz_event_detection.VizEventDetection',
                      'VizSpectral': 'viz_spectral.VizSpectral',

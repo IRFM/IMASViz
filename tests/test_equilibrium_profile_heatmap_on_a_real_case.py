@@ -108,6 +108,9 @@ class Session:
     def pluginEntry(self, number):
         chosen = [entry for entry in self.entriesOn(IDS_NAME)
                   if entry.pluginName == PLUGIN and entry.number == number]
+        if not chosen:
+            pytest.skip('equilibriumprofile is deactivated: its registration '
+                        'is commented out in RegisteredPlugins, sources kept')
         assert len(chosen) == 1, \
             [(entry.pluginName, entry.number) for entry in self.entriesOn(IDS_NAME)]
         return chosen[0]
@@ -247,6 +250,8 @@ def test_te_and_ne_are_named_refusals_that_open_no_window(session):
             'a refusal opened a window anyway'
 
 
+@pytest.mark.skip(reason='equilibriumprofile is deactivated: its registration '
+                         'is commented out in RegisteredPlugins, sources kept')
 def test_the_three_lines_are_offered_on_equilibrium_and_no_other(session):
     plugin_entries = [entry for entry in session.entriesOn(IDS_NAME)
                       if entry.pluginName == PLUGIN]
@@ -277,6 +282,8 @@ def test_a_line_asked_a_second_time_redraws_the_window_that_stands(session):
     assert nonEmptyGrab(frame), 'the redraw emptied the window it was asked to fill'
 
 
+@pytest.mark.skip(reason='equilibriumprofile is deactivated: its registration '
+                         'is commented out in RegisteredPlugins, sources kept')
 def test_a_replay_is_not_a_redraw_and_still_refuses_a_held_key(session):
     replay = QVizPluginAnswers(occurrence=0, figureKey=session.keys[0])
     assert replay.reuse is False, 'a restore is not a redraw'
@@ -314,3 +321,89 @@ def test_a_session_puts_the_window_back_under_its_key(session, tmp_path):
     session.qapp.processEvents()
     assert session.api.GetFiguresKeys(figureType=KIND) == [KIND + '1']
     assert nonEmptyGrab(session.api.figureframes[KIND + '1'])
+
+
+# --------------------------------------------------------------------------
+# The occurrence the line is offered on, not occurrence 0 by default
+# --------------------------------------------------------------------------
+
+def test_an_answer_naming_another_occurrence_draws_it(session):
+    """A session or a tool call naming occurrence 1 draws occurrence 1.
+
+    The case holds [0, 1, 2, 3]: the stamp on the window drawn is the
+    occurrence the answer named, and the window is drawn on it.
+    """
+    frame = session.run(0, answers=QVizPluginAnswers(occurrence=1))
+    assert frame.pluginWindow.occurrence == 1
+    assert frame.pluginWindow.entry == 0
+    assert frame.isDrawing()
+
+
+def test_an_answer_naming_an_unheld_occurrence_is_refused(session):
+    before = set(session.api.figureframes)
+    refusal = session.catalog.run(
+        session.pluginEntry(0), answers=QVizPluginAnswers(occurrence=99))
+    session.qapp.processEvents()
+    assert refusal is not None and 'holds no occurrence 99' in refusal, refusal
+    assert set(session.api.figureframes) == before, \
+        'a refusal opened a window anyway'
+
+
+def test_a_click_on_an_occurrence_entry_draws_that_occurrence(session):
+    """Right-clicking `occurrence 1` of the tree draws occurrence 1.
+
+    The entry is asked of the occurrence entry node itself, with no
+    answers -- the menu path: the node carries its occurrence, and the
+    drawing itself reads lazily, asking no further load of the occurrence.
+    """
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+
+    QVizLoadOccurrence(session.view, IDS_NAME, 1, asynch=False).execute()
+    node = session.view.ids_roots_occurrence['%s/1' % IDS_NAME]
+    chosen = [entry for entry in session.catalog.entriesFor(node)
+              if entry.pluginName == PLUGIN and entry.number == 0]
+    assert len(chosen) == 1, chosen
+
+    before = set(session.api.figureframes)
+    assert session.catalog.run(chosen[0]) is None
+    session.qapp.processEvents()
+    new = sorted(set(session.api.figureframes) - before)
+    assert new, 'the line registered no window in figureframes'
+    assert session.api.figureframes[new[-1]].pluginWindow.occurrence == 1
+
+
+@pytest.mark.skip(reason='equilibriumprofile is deactivated: its registration '
+                         'is commented out in RegisteredPlugins, sources kept')
+def test_the_occurrence_entry_carries_a_plugins_sub_menu(session):
+    """The right-click menu of `occurrence 1` holds a Plugins sub-menu.
+
+    The occurrence entry is the place that says which occurrence a plugin
+    is offered on, so the menu the right click builds there must offer the
+    equilibrium lines -- the gesture `QVizHandleRightClick` now makes with
+    `addPluginsMenu` -- and running one of them through that entry draws
+    occurrence 1.
+    """
+    from PySide6.QtWidgets import QMenu
+
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+    from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizPluginMenu \
+        import QVizPluginMenu
+
+    QVizLoadOccurrence(session.view, IDS_NAME, 1, asynch=False).execute()
+    node = session.view.ids_roots_occurrence['%s/1' % IDS_NAME]
+    subMenu = QVizPluginMenu().addPluginsMenu(node, session.view, QMenu())
+    assert subMenu is not None, 'no Plugins sub-menu on the occurrence entry'
+    labels = [action.text() for action in subMenu.actions()]
+    assert any('Overlay J_tor' in label for label in labels), labels
+
+    chosen = [entry for entry in session.catalog.entriesFor(node)
+              if entry.pluginName == PLUGIN and entry.number == 0]
+    assert len(chosen) == 1, chosen
+    before = set(session.api.figureframes)
+    assert session.catalog.run(chosen[0]) is None
+    session.qapp.processEvents()
+    new = sorted(set(session.api.figureframes) - before)
+    assert new, 'the line registered no window in figureframes'
+    assert session.api.figureframes[new[-1]].pluginWindow.occurrence == 1

@@ -469,3 +469,28 @@ def test_the_spelling_a_turn_types_reaches_the_read_it_means(session):
     assert atTime['figure'].startswith(KIND), atTime
     assert atTime['figure'] != surfaces['figure'], \
         'two asks, two windows: the group name opens neither of them twice'
+
+
+# --------------------------------------------------------------------------
+# The occurrence the line is offered on, not occurrence 0 by default
+# --------------------------------------------------------------------------
+
+def test_an_answer_naming_another_occurrence_draws_it(session):
+    """A session or a tool call naming occurrence 1 draws occurrence 1.
+
+    The case holds [0, 1, 2, 3]: the stamp on the window drawn is the
+    occurrence the answer named.
+    """
+    frame = session.run(0, answers=QVizPluginAnswers(occurrence=1))
+    assert frame.pluginWindow.occurrence == 1
+    assert frame.pluginWindow.entry == 0
+
+
+def test_an_answer_naming_an_unheld_occurrence_is_refused(session):
+    before = set(session.api.figureframes)
+    refusal = session.catalog.run(
+        session.pluginEntry(0), answers=QVizPluginAnswers(occurrence=99))
+    session.qapp.processEvents()
+    assert refusal is not None and 'holds no occurrence 99' in refusal, refusal
+    assert set(session.api.figureframes) == before, \
+        'a refusal opened a window anyway'

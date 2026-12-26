@@ -38,7 +38,7 @@ refusal is the named `ValueError` of the command rather than an empty window.
 
 from imasviz.VizPlugins.VizPlugin import (IDS, QVizPluginAction,
                                           QVizPluginScope, QVizPluginWindow,
-                                          VizPlugin)
+                                          VizPlugin, occurrenceToDraw)
 
 
 class equilibriumsurfaces(VizPlugin):
@@ -115,9 +115,10 @@ class equilibriumsurfaces(VizPlugin):
     def _case(self, context):
         """The shared half of the two entries: case URI, occurrence, clock, key.
 
-        `equilibriumcharts` reads occurrence 0 of `equilibrium` and refuses a
-        file naming another one; the same boundary here keeps the stamp the
-        session writes and the occurrence the read uses telling one story.
+        The occurrence is the one the line was offered on -- the node it was
+        clicked on, or the answer a session or a tool call already gave --
+        and the stamp the session writes carries the same number the read
+        uses, so a replay puts the window back on the occurrence it drew.
 
         The key and the `reuse` word come from the answers handed to the entry:
         a session names the key of the window it is putting back, and a tool
@@ -126,13 +127,8 @@ class equilibriumsurfaces(VizPlugin):
         """
         view = context.view
         uri = view.dataSource.uri
-        occurrence = 0
+        occurrence = occurrenceToDraw(context, self.IDS)
         answers = context.answers
-        if answers is not None and answers.occurrence != 0:
-            raise ValueError(
-                'the Equilibrium surfaces read occurrence 0 of the equilibrium '
-                'IDS, so they cannot be opened on occurrence %d as "%s" asks.'
-                % (answers.occurrence, answers.figureKey))
         from imasviz.VizDataAccess.QVizEquilibriumRead import QVizEquilibriumRead
         reader = QVizEquilibriumRead(view.dataSource, occurrence)
         figureKey = None if answers is None else answers.figureKey

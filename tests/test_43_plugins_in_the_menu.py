@@ -961,8 +961,7 @@ def test_the_reference_case_offers_the_lines_for_equilibrium(qtbot):
     entries = QVizPluginCatalog(frame.dataTreeView).entriesFor(
         frame.dataTreeView.IDSRoots['equilibrium'])
     # equilibriumcharts offers one, equilibriumsurfaces two (surfaces of three
-    # instants, or one instant with its profiles), equilibriumprofile three (one
-    # per quantity overlaid on the geometry), VizProfiles_plugin one --
+    # instants, or one instant with its profiles), VizProfiles_plugin one --
     # and the numbers they run under are theirs, not their
     # place in the menu. The order is the registration order, each plugin's
     # entries in the numbers it declared. The Profiles plugin used to answer two
@@ -970,14 +969,13 @@ def test_the_reference_case_offers_the_lines_for_equilibrium(qtbot):
     # text; the window asks both with a control now. The three profile-overlay
     # lines were missing from this frozen list until `20c5b93f`: the menu was
     # right since `9e43e978` registered that plugin, the list was never re-taken.
+    # The plugin is deactivated since: its registration is commented out in
+    # `RegisteredPlugins` and its three lines no longer appear here.
     assert [(entry.pluginName, entry.number, entry.label)
             for entry in entries] == [
         ('equilibriumcharts', 0, 'Equilibrium overview...'),
         ('equilibriumsurfaces', 0, 'Flux surfaces (begin, middle, end)...'),
         ('equilibriumsurfaces', 1, 'Equilibrium at an instant (surface + profiles)...'),
-        ('equilibriumprofile', 0, 'Overlay J_tor on the equilibrium (flux, time)...'),
-        ('equilibriumprofile', 1, 'Overlay T_e on the equilibrium (flux, time)...'),
-        ('equilibriumprofile', 2, 'Overlay n_e on the equilibrium (flux, time)...'),
         ('VizProfiles_plugin', 0, 'Plot what the equilibrium IDS holds...')]
 
 
@@ -1054,15 +1052,12 @@ def test_the_right_click_menu_of_a_node_offers_the_plugins_of_that_node(qtbot):
     plugins = [action for action in handling.contextMenu.actions()
                if action.text() == 'Plugins'][0].menu()
     assert shiboken6.isValid(plugins)
-    # Seven lines, in registration order -- the same seven the catalog answers for
+    # Four lines, in registration order -- the same four the catalog answers for
     # this IDS, read here through the pop-up the gesture built.
     assert [action.text() for action in plugins.actions()] == [
         'Equilibrium overview...',
         'Flux surfaces (begin, middle, end)...',
         'Equilibrium at an instant (surface + profiles)...',
-        'Overlay J_tor on the equilibrium (flux, time)...',
-        'Overlay T_e on the equilibrium (flux, time)...',
-        'Overlay n_e on the equilibrium (flux, time)...',
         'Plot what the equilibrium IDS holds...']
 
 
@@ -1079,11 +1074,12 @@ def test_a_view_asks_its_plugins_once_across_its_menus(qtbot):
     assert sorted(name for name, _ in first.plugins()) == \
         ['VizDerivedQuantities', 'VizEventDetection',
          'VizPearsonCoupling', 'VizProfiles_plugin', 'VizSpectral',
-         'equilibriumcharts', 'equilibriumprofile', 'equilibriumsurfaces']
+         'equilibriumcharts', 'equilibriumsurfaces']
     equilibrium = view.IDSRoots['equilibrium']
     for _ in range(3):
         menu = QMenu()
         menu.setParent(view)
-        # Seven lines on equilibrium: equilibriumcharts one, equilibriumsurfaces
-        # two, equilibriumprofile three, VizProfiles_plugin one.
-        assert QVizPluginMenu().buildPluginsMenu(equilibrium, view, menu) == 7
+        # Four lines on equilibrium: equilibriumcharts one, equilibriumsurfaces
+        # two, VizProfiles_plugin one. equilibriumprofile is deactivated: its
+        # registration is commented out, so it answers no line.
+        assert QVizPluginMenu().buildPluginsMenu(equilibrium, view, menu) == 4

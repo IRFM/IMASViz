@@ -27,7 +27,7 @@ runs, not a window that holds two empties.
 
 from imasviz.VizPlugins.VizPlugin import (IDS, QVizPluginAction,
                                           QVizPluginScope, QVizPluginWindow,
-                                          VizPlugin)
+                                          VizPlugin, occurrenceToDraw)
 
 
 class equilibriumprofile(VizPlugin):
@@ -88,13 +88,8 @@ class equilibriumprofile(VizPlugin):
         """
         view = context.view
         uri = view.dataSource.uri
-        occurrence = 0
+        occurrence = occurrenceToDraw(context, self.IDS)
         answers = context.answers
-        if answers is not None and answers.occurrence != 0:
-            raise ValueError(
-                'equilibriumprofile reads occurrence 0 of the equilibrium IDS, '
-                'so it cannot be opened on occurrence %d as "%s" asks.'
-                % (answers.occurrence, answers.figureKey))
         from imasviz.VizAgent.core import McpGuiCore
         figureKey = None if answers is None else answers.figureKey
         reuse = bool(answers is not None and answers.reuse)
