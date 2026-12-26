@@ -41,8 +41,9 @@ from imasviz.VizDataAccess.QVizEquilibriumRead import QVizEquilibriumRead
 
 # The quantities the window offers, and how each is read. `factor` is what the
 # value is multiplied by and `units` what that spells (the plugin's own,
-# unchanged); `source` says which IDS carries it per slice. The order is the
-# order the plugin's lines offer them.
+# unchanged) -- applied by `profilesAt` for an `equilibrium` source, by this
+# read to the raw values for a `core` source; `source` says which IDS carries
+# it per slice. The order is the order the plugin's lines offer them.
 QUANTITIES = {
     'j_tor': {'label': 'J_tor', 'units': 'MA/m^2', 'factor': 1e-6,
               'source': 'equilibrium'},
@@ -136,12 +137,16 @@ class QVizEquilibriumProfileRead:
     # ----------------------------------------------------------- per-slice
 
     def _equilibriumProfile(self, quantity, index):
-        """The slice's `profiles_1d` value for a quantity the equilibrium holds."""
+        """The slice's `profiles_1d` value for a quantity the equilibrium holds.
+
+        `profilesAt` has already applied the quantity's factor and units
+        (A/m^2 -> MA/m^2 for `j_tor`), so the value comes back as it stands:
+        applying `info['factor']` again would scale it twice.
+        """
         profiles = self._base.profilesAt(index)
-        info = QUANTITIES[quantity]
         for name, values, _units in profiles['profiles']:
             if name == quantity:
-                return np.asarray(values, dtype=float).ravel() * info['factor']
+                return np.asarray(values, dtype=float).ravel()
         _refuse(quantity, 'slice %d of occurrence %d: the equilibrium holds no '
                 '%s in its profiles_1d (it holds %s), so there is nothing to '
                 'read at this instant.'
@@ -258,18 +263,43 @@ class QVizEquilibriumProfileRead:
 
     # -------------------------------------------------------------- reference
 
+    def _profilePsi(self, index, rhoSize):
+        """The slice's `profiles_1d.psi`, on its own normalised radius.
+
+        The psi the profiles run on, read off the same slice: the levels the
+        overlay cuts are psi values, and this is the only place that says
+        which normalised radius a psi value stands for. Refused by name when
+        the slice holds no psi, or one that does not match its abscissa.
+        """
+        profiles = getattr(self._base.ids().time_slice[index],
+                           'profiles_1d', None)
+        psi = np.asarray(getattr(profiles, 'psi', []),
+                         dtype=float).ravel() if profiles is not None \
+            else np.array([], dtype=float)
+        if psi.size < 2 or psi.size != rhoSize:
+            _refuse('psi', 'slice %d of occurrence %d: profiles_1d holds %d '
+                    'psi value(s) against an abscissa of %d, so a level has '
+                    'no normalised radius to be coloured at.'
+                    % (index, self.occurrence, psi.size, rhoSize))
+        return psi
+
     def referenceSurface(self, quantity, index=None):
         """The one slice the equilibrium is overlaid at, with the quantity on it.
 
         The slice is the case's own -- an instant the caller names, or the last
         one when it names none (a steady state the case ends on), clamped into
         the case's range -- and over its surface each flux-surface level is
-        coloured by the quantity at that level's normalised flux. The level is a
-        value of the psi, and the quantity runs on the normalised radius, so
-        the level's position in the cut set is its normalised flux: the even
-        spacing of the levels is the approximation, and it is the one that keeps
-        the overlay comparable to the heatmap beside it, which runs on the same
-        radius.
+        coloured by the quantity at that level's normalised flux.
+
+        The levels are cut at normalised radii, not at psi values of the
+        GGD grid: `surfaceAt`'s levels span the grid's whole psi range, which
+        runs past the separatrix (more than half of it on the reference case),
+        and psi is not linear in the radius, so a level's position in that
+        cut set is neither its radius nor inside the plasma. The levels are
+        therefore re-cut at `rho_norm` evenly spaced from the axis to the
+        boundary, each one's psi read off `profiles_1d.psi` of this slice,
+        and `level_values` is the quantity at those same radii -- which is
+        what keeps the overlay comparable to the heatmap beside it.
         """
         info = self.quantity(quantity)
         times = np.asarray(self._base.timeValues(), dtype=float).ravel()
@@ -281,6 +311,11 @@ class QVizEquilibriumProfileRead:
         abscissa, values = self._sliceProfile(quantity, index)
         if abscissa.size != rho.size:
             values = np.interp(rho, abscissa, values)
+        sliceProfiles = self._base.profilesAt(index)
+        rhoLevels = np.linspace(0.0, 1.0, len(surface['levels']))
+        surface['levels'] = np.interp(
+            rhoLevels, sliceProfiles['x'],
+            self._profilePsi(index, sliceProfiles['x'].size))
         surface.update({
             'quantity': quantity,
             'label': info['label'],
@@ -292,7 +327,6 @@ class QVizEquilibriumProfileRead:
             # The quantity at each cut level, in the order the levels are cut:
             # the window colours level k by this value, and both halves of the
             # window read the quantity off the same normalised flux.
-            'level_values': np.interp(
-                np.linspace(0.0, 1.0, len(surface['levels'])), rho, values),
+            'level_values': np.interp(rhoLevels, rho, values),
         })
         return surface
