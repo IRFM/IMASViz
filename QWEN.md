@@ -613,8 +613,8 @@ may be **written**. A plugin is either `builtin` (the `RegisteredPlugins` table,
 under `$VIZ_HOME/imasviz/VizPlugins/`) or `user` (a folder of their own,
 `$HOME/.imasviz/plugins`, next to `preferences` and the `.pcfg` files). `writable` is
 `origin == USER` and nothing else, so the three places the boundary is answered cannot
-disagree: the editor's text area, the *Edit* line of the Plugins sub-menu (not drawn at
-all for a shipped plugin — `QVizPluginMenu.editable`), and `writeSource`, which refuses the
+disagree: the editor's text area, the *Read...* / *Edit...* button of the *Plugins*
+window (a shipped plugin reads, a user's own edits), and `writeSource`, which refuses the
 write whatever asked for it. Reading a shipped plugin is useful only if changing one starts
 from it, so `copyIntoUserFolder` takes its **whole folder** — sub-packages included,
 `__pycache__` left out — renames the module to the class name and rewrites that identifier

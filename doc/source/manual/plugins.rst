@@ -200,9 +200,8 @@ sub-packages and all -- into :file:`$HOME/.imasviz/plugins` under a name of your
 choosing, rewriting the class name wherever it appears. The copy is yours to
 change; the one it came from is not touched.
 
-The same boundary is in the :guilabel:`Plugins` sub-menu of a node: a plugin of
-your own gets a second line there, :menuselection:`Edit <plugin>...`, and a
-shipped plugin does not get one at all.
+The :guilabel:`Plugins` sub-menu of a node draws only the plugin's actions;
+editing its file is the *Plugins* window's job, above.
 
 A saved plugin is a running plugin
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

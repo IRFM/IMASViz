@@ -25,27 +25,22 @@ offer:
   title alone on the bar is a menu that promises something it does not hold.
 
 The lines are read off the catalog's offers for the place -- a plugin, the
-action it offers, and the words it gives. A plugin of the user's own earns a
-second line, *Edit <plugin>*, next to its own: the file that answers this menu is
-the one under the cursor, which is where the question "how do I change what it
-just did?" arrives. Only for their own: a plugin IMASViz ships is read-only, and
-``QVizPluginSource.writeSource`` refuses it the same way, so the line and the
-guard cannot disagree.
+action it offers, and the words it gives. That is all this menu draws: the
+file of a plugin is edited from the *Plugins* window (``File > Plugins...``),
+where the ``Read...`` / ``Edit...`` button says what the plugin's origin
+allows, and not from here.
 """
 
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu
 
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill import refill
-from imasviz.VizPlugins.QVizPluginCatalog import QVizPluginCatalog, openEditor
-from imasviz.VizPlugins.QVizPluginSource import USER
+from imasviz.VizPlugins.QVizPluginCatalog import QVizPluginCatalog
 from imasviz.VizUtils import GlobalIcons
 
 
 class QVizPluginMenu:
     """Hang the lines the plugins of a place offer, onto that place's menu."""
-
-    EDIT = 'Edit %s...'
 
     # -- the node gesture: a fresh pop-up the caller builds ----------------
 
@@ -142,10 +137,9 @@ class QVizPluginMenu:
     # -- the common shape: draw the offers, one plugin at a time ------------
 
     def _hang(self, offers, menu, catalog, parentWidget):
-        """Add one line per offer, plus the *Edit* of a user's own plugin."""
+        """Add one line per offer."""
         if not offers:
             return 0
-        already = set()
         for entry in offers:
             action = QAction(GlobalIcons.getCustomQIcon(QApplication, 'new'),
                              entry.label, parentWidget)
@@ -155,41 +149,7 @@ class QVizPluginMenu:
                                      cat.run(line))
             menu.setToolTipsVisible(True)
             menu.addAction(action)
-            if self.editable(entry) and entry.pluginName not in already:
-                # Once per plugin, right under the lines that plugin drew: a
-                # plugin with several entries would otherwise offer its file
-                # several times over, and a menu is not where the user should
-                # have to wonder which of the copies is the real one.
-                already.add(entry.pluginName)
-                menu.addAction(self.editAction(entry, parentWidget))
         return len(offers)
-
-    @staticmethod
-    def editable(entry):
-        """Whether this entry's file is this user's to change.
-
-        Asked of the origin, not of a path on disk: a shipped plugin is read-only
-        whatever folder it lives in, and ``QVizPluginSource.writeSource`` refuses
-        it the same way, so the line and the guard cannot disagree.
-        """
-        source = getattr(entry, 'source', None)
-        return source is not None and source.origin == USER and source.writable
-
-    def editAction(self, entry, parentWidget):
-        """The *Edit* line for one of the user's own plugins.
-
-        No icon: ``GlobalIcons`` has no picture for "edit", and asking it for one
-        answers None, which draws a gap where a glyph should be. The entry lines
-        above carry one because their icon says "this adds a window"; this line
-        says what it is in words, and the words are the whole answer.
-        """
-        action = QAction(self.EDIT % entry.pluginName, parentWidget)
-        action.setStatusTip('Change %s -- the Plugins menu of every opened case '
-                            'answers with what you save.' % entry.pluginName)
-        action.setToolTip(action.statusTip())
-        action.triggered.connect(lambda checked=False, line=entry:
-                                 openEditor(line.source, parent=parentWidget))
-        return action
 
     # -- the catalogs the places draw from ---------------------------------
 

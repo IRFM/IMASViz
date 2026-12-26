@@ -576,12 +576,14 @@ def menuLines(view, node, qtbot):
                                        for action in subMenu.actions()]
 
 
-def test_the_plugins_menu_offers_edit_for_a_plugin_of_the_user_s_own(
+def test_the_plugins_menu_offers_only_the_actions_of_a_plugin_of_the_user_s_own(
         noShipped, view, qtbot):
+    """Editing a plugin's file is the *Plugins* window's job, not this menu's:
+    the sub-menu draws the actions and nothing else."""
     aUserPlugin('MyAnalysisPlugin', label='my own plot')
 
     assert menuLines(view, FakeTreeNode(idsName='equilibrium'), qtbot) == \
-        ['my own plot', 'Edit MyAnalysisPlugin...']
+        ['my own plot']
 
 
 def test_the_plugins_menu_offers_no_edit_line_for_a_shipped_plugin(view, qtbot,
@@ -593,46 +595,6 @@ def test_the_plugins_menu_offers_no_edit_line_for_a_shipped_plugin(view, qtbot,
 
     assert menuLines(view, FakeTreeNode(idsName='equilibrium'), qtbot) == \
         ['the shipped one']
-
-
-def test_a_shipped_entry_is_not_editable_and_a_user_entry_is(noShipped, view,
-                                                             monkeypatch):
-    """Both answers come from the one `writable` on the source, which is why the
-    menu line and `writeSource` cannot drift apart."""
-    shipAStub(monkeypatch)
-    shippedEntry = QVizPluginCatalog(view).entriesFor(
-        FakeTreeNode(idsName='equilibrium'))[0]
-    assert QVizPluginMenu.editable(shippedEntry) is False
-
-    monkeypatch.setattr(CATALOG, 'getRegisteredPlugins', lambda: {})
-    forgetUserModules()
-    aUserPlugin('MyAnalysisPlugin')
-    mine = QVizPluginCatalog(view).entriesFor(
-        FakeTreeNode(idsName='equilibrium'))[0]
-    assert QVizPluginMenu.editable(mine) is True
-
-
-def test_the_edit_line_of_the_menu_opens_the_file_of_that_plugin(noShipped,
-                                                                 view, qtbot):
-    source = aUserPlugin('MyAnalysisPlugin', label='my own plot')
-    catalog = QVizPluginCatalog(view)
-    view.pluginCatalog = catalog
-    entry = catalog.entriesFor(FakeTreeNode(idsName='equilibrium'))[0]
-    parent = QMenu()
-    parent.setParent(view)
-    qtbot.addWidget(parent)
-    QVizPluginMenu().buildPluginsMenu(FakeTreeNode(idsName='equilibrium'), view,
-                                      parent)
-    editLine = [action for action in parent.actions()
-                if action.text().startswith('Edit ')][0]
-
-    editLine.trigger()
-
-    editors = [child for child in view.children()
-               if isinstance(child, QVizPluginEditor)]
-    assert len(editors) == 1
-    assert editors[0].source.fileName == source.fileName
-    assert editors[0].view.isReadOnly() is False
 
 
 def test_opening_a_shipped_plugin_from_the_manager_reads_it(qtbot, view):
