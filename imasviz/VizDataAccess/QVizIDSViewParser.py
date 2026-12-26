@@ -142,6 +142,67 @@ def inheritCoordinates(own, donors):
     return filled
 
 
+ERROR_COMPANIONS = ('_error_upper', '_error_lower', '_error_index')
+
+
+def gridAlternatives(effective, coordinateMetaData, rootMetaData):
+    """The other quantities that may stand in for a coordinate, in order.
+
+    A coordinate is a quantity on a grid, and the dictionary names its
+    substitutes two ways: `alternative_coordinates` on the coordinate node
+    itself (the `alternative_coordinate1` attribute, present from DD 4.0.0),
+    and -- on the dictionaries that declare nothing -- the other quantities
+    of the same grid. `profiles_1d/grid/rho_tor_norm` at 3.35.0 declares no
+    substitute, yet `rho_tor`, `psi`, `volume`, `area`, `surface` and
+    `rho_pol_norm` are its grid-mates: one-dimensional numbers of the same
+    structure, indexed by the coordinate itself or by the anonymous
+    `1...N`. The inference reproduces exactly the list the 4.0.0 dictionary
+    declares for the same node, so the two answers are one answer, not two.
+
+    The current coordinate is never offered, and neither are the error
+    companions (`_error_upper`, `_error_lower`, `_error_index`) or the
+    scalars of the structure. A coordinate that resolves to nothing, or
+    names no node (`1...N`), has no alternatives.
+    """
+    if not effective or isUnboundedCoordinate(effective) \
+            or coordinateMetaData is None:
+        return []
+    found = []
+
+    def add(spelling):
+        if spelling and spelling != effective and spelling not in found:
+            found.append(spelling)
+
+    for alternative in getattr(coordinateMetaData, 'alternative_coordinates',
+                               ()) or ():
+        add(str(alternative))
+
+    # The grid-mates are spelled off the effective spelling itself, not
+    # off `coordinateSegments`: that helper drops the parenthesised
+    # placeholders, and a spelling without `(itime)` resolves to no
+    # element of the array of structures it names.
+    steps = effective.split('/')
+    if len(steps) < 2:
+        return found
+    parent = metadataForPath(rootMetaData, coordinateSegments(effective)[:-1])
+    if parent is None:
+        return found
+    for sibling in parent:
+        if sibling.name == steps[-1]:
+            continue
+        if sibling.name.endswith(ERROR_COMPANIONS):
+            continue
+        if sibling.ndim != 1 or sibling.data_type.value not in ('FLT', 'INT'):
+            continue
+        own = sibling.coordinates[0] if sibling.coordinates else None
+        if own is None:
+            continue
+        if str(own) != effective and not isUnboundedCoordinate(str(own)):
+            continue
+        add('/'.join(steps[:-1] + [sibling.name]))
+    return found
+
+
 def coordinateSegments(coordinate):
     """Splits a data dictionary coordinate into the names to descend through.
 
@@ -213,6 +274,8 @@ class QVizIDSViewParser(QThread):
         # Coordinate spelling -> dictionary node, for the IDS being walked.
         # Set up in loadIDS, where the root metadata is known.
         self._coordinateMetaData = {}
+        # Coordinate spelling -> substitutes, resolved the same way.
+        self._coordinateAlternatives = {}
         # How many times the dictionary was actually descended, for the test
         # that keeps the walk from growing with the node count.
         self.metadataDescents = 0
@@ -296,6 +359,7 @@ class QVizIDSViewParser(QThread):
             self.rootMetaData = idsInstance.metadata
             # Resolutions belong to this IDS: a new root invalidates them.
             self._coordinateMetaData = {}
+            self._coordinateAlternatives = {}
             self._structureCoordinates = []
             self.metadataDescents = 0
             self.sawDynamicArrays = False
@@ -327,6 +391,20 @@ class QVizIDSViewParser(QThread):
             self._coordinateMetaData[key] = metadataForPath(
                 self.rootMetaData, coordinateSegments(key))
         return self._coordinateMetaData[key]
+
+    def coordinateAlternativesOf(self, coordinate):
+        """The substitutes of one coordinate spelling, resolved once.
+
+        The declared `alternative_coordinates` and the grid-mates of the
+        coordinate node -- see `gridAlternatives`. Cached per spelling the
+        same way `coordinateMetaData` is: one walk of the dictionary per
+        spelling, not per leaf.
+        """
+        key = str(coordinate)
+        if key not in self._coordinateAlternatives:
+            self._coordinateAlternatives[key] = gridAlternatives(
+                key, self.coordinateMetaData(key), self.rootMetaData)
+        return self._coordinateAlternatives[key]
 
     def walkIDS(self, metaData, idsObject, parent, parents, pathText, level):
         """Walks one dictionary level, mirroring the shadow tree of the parsers.
@@ -408,7 +486,17 @@ class QVizIDSViewParser(QThread):
         # A leaf spells the axes it shares with its siblings and writes 1..N for
         # the ones it does not; the name of those lives on the structure that
         # holds it. The closest declaration wins each dimension.
-        ownCoordinates = [str(coordinate) for coordinate in childMeta.coordinates]
+        # A coordinate declared with alternatives (`a OR b`) is spelled by its
+        # first reference: the string of the whole `OR` spec resolves to no
+        # node, and the rest of the references are the alternatives harvested
+        # below.
+        ownCoordinates = []
+        for coordinate in childMeta.coordinates:
+            if getattr(coordinate, 'has_alternatives', False) \
+                    and getattr(coordinate, 'references', None):
+                ownCoordinates.append(str(coordinate.references[0]))
+            else:
+                ownCoordinates.append(str(coordinate))
         coordinates = inheritCoordinates(ownCoordinates,
                                          reversed(self._structureCoordinates))
 
@@ -427,6 +515,37 @@ class QVizIDSViewParser(QThread):
             if coordinateMetaData is not None and coordinateMetaData.units:
                 element.set('coordinate' + number + '_units',
                             coordinateMetaData.units)
+
+            # The substitutes the user may switch this axis to at run time:
+            # the other references of an `OR` declaration, then the
+            # declared substitutes and the grid-mates of the coordinate.
+            # Kept on the shadow tree so the right click of the leaf can
+            # offer them without walking the dictionary again.
+            alternatives = []
+            own = childMeta.coordinates[dimension] \
+                if dimension < len(childMeta.coordinates) else None
+            if own is not None and getattr(own, 'has_alternatives', False):
+                for reference in own.references:
+                    spelling = str(reference)
+                    if spelling != coordinate and spelling not in alternatives:
+                        alternatives.append(spelling)
+            for spelling in self.coordinateAlternativesOf(coordinate):
+                if spelling not in alternatives:
+                    alternatives.append(spelling)
+            # A quantity is not a substitute for its own coordinate: a
+            # grid-mate leaf (rho_tor against rho_tor_norm) would
+            # otherwise be offered itself, and plotting it against itself
+            # draws the identity, not a profile. The leaf's path carries
+            # the IDS name, the alternatives do not.
+            leafSegments = [re.sub(r'\[[^\]]*\]', '', segment)
+                            for segment in
+                            coordinateSegments(pathText + '.' + name)[1:]]
+            alternatives = [spelling for spelling in alternatives
+                            if coordinateSegments(spelling) != leafSegments]
+            if alternatives:
+                element.set('coordinate' + number + '_alternatives',
+                            '|'.join(QVizGlobalOperations.makeIMASPath(spelling)
+                                     for spelling in alternatives))
 
             sameAs = getattr(childMeta, 'coordinates_same_as', None)
             if sameAs and str(sameAs[dimension]):

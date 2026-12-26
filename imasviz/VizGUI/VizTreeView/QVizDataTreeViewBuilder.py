@@ -314,6 +314,16 @@ class QVizDataTreeViewBuilder:
 
                         extra_attributes.default_coordinates[i - 1] = coordinate #store coordinates
 
+                    # The substitutes the walk harvested for this axis, in the
+                    # same dot spelling as the coordinate itself. The runtime
+                    # menu offers them; the leaf's coordinate is untouched
+                    # until the user picks one.
+                    alternatives = dataElement.get(coordinateName + "_alternatives")
+                    if alternatives:
+                        extra_attributes.coordinate_alternatives[i - 1] = \
+                            [spelling.replace("/", ".")
+                             for spelling in alternatives.split("|") if spelling]
+
                     for i in range(0, extra_attributes.aos_parents_count):
                         parameterName = QVizGlobalValues.indices[str(i + 1)]
                         parameterValue = dataElement.get(parameterName)

@@ -385,22 +385,30 @@ class QVizSignalHandling(QObject):
 
     def menuSetCoordinate1DNode(self):
         """Set menu for setting the coordinate1 (under the mouse selected) 1D node.
+
+        Offers the dictionary's coordinate, the substitutes the walk
+        harvested (the other references of an `OR` declaration, the
+        declared substitutes and the grid-mates of the coordinate), and
+        `1..N` for an index axis. An alternative is applied only once the
+        case holds values for it at this node's position: a substitute
+        that is empty in the loaded IDS is refused by name in the log,
+        and the coordinate stays where it was.
         """
-        # - Add action for setting new coordinate1
         menu = QMenu('Set coordinate1 of ' + self.signalNodeName + ' to ', self.contextMenu)
-        #menu.setIcon(GlobalIcons.getCustomQIcon(QApplication, 'plotSingle'))
-        coordinateNumber = 1
-        default_coordinate = self.treeNode.default_coordinates.get(coordinateNumber - 1)
+        default_coordinate = self.treeNode.default_coordinates.get(0)
 
         if default_coordinate is not None:
             action_setDefaultCoordinate = QAction(default_coordinate, self)
             action_setDefaultCoordinate.triggered.connect(self.default_setCoordinate1)
             menu.addAction(action_setDefaultCoordinate)
 
-        alternative_coordinate = '1..N'
-        action_setCoordinate = QAction(alternative_coordinate, self)
-        action_setCoordinate.triggered.connect(partial(self.setCoordinate1, alternative_coordinate))
+        for alternative in self.treeNode.getCoordinateAlternatives(1):
+            action = QAction(alternative, self)
+            action.triggered.connect(partial(self.setCoordinate1, alternative))
+            menu.addAction(action)
 
+        action_setCoordinate = QAction('1..N', self)
+        action_setCoordinate.triggered.connect(partial(self.setCoordinate1, '1..N'))
         menu.addAction(action_setCoordinate)
         return menu
 
@@ -409,8 +417,44 @@ class QVizSignalHandling(QObject):
         self.plotPreviewSignalCommand()
 
     def setCoordinate1(self, alternative_coordinate):
+        if alternative_coordinate not in ('1..N', '1...N'):
+            try:
+                self._coordinateValuesOf(alternative_coordinate)
+            except ValueError as error:
+                logging.getLogger(self.dataTreeView.uri).error(str(error))
+                return
         self.treeNode.setCoordinate(1, alternative_coordinate)
         self.plotPreviewSignalCommand()
+
+    def _coordinateValuesOf(self, candidate):
+        """The values an alternative coordinate holds at this node's position.
+
+        A substitute is offered on the strength of the dictionary, but the
+        case may hold nothing for it at this node's slice -- a grid that
+        was never written, an occurrence that stopped short. The candidate
+        is evaluated the way `coordinateValues` evaluates the current
+        coordinate, and refused by name when it cannot be read or holds
+        no value: a coordinate with no values draws an axis of nothing.
+        """
+        path = self.treeNode.evaluatePath(candidate)
+        if self.treeNode.time_dependent(candidate):
+            path = path.replace('[itime]', '[' + str(self.treeNode.timeValue()) + ']')
+        try:
+            value = self.treeNode.resolvePath(self.treeNode.getIDSName() + '.' + path)
+        except Exception as error:
+            raise ValueError('Cannot set coordinate1 of %s to %s: the case does '
+                             'not hold it at this position (%s: %s)'
+                             % (self.signalNodeName, candidate,
+                                type(error).__name__, error))
+        try:
+            filled = len(value) > 0
+        except TypeError:
+            filled = False
+        if not filled:
+            raise ValueError('Cannot set coordinate1 of %s to %s: it holds no '
+                             'value at this position.'
+                             % (self.signalNodeName, candidate))
+        return value
 
     def menuPlotCurrentSignalNode(self, parentMenu=None, standalone=True):
         """The menu that plots the node the right click was built on.

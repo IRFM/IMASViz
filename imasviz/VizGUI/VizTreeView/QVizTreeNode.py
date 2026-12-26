@@ -172,6 +172,11 @@ class QVizTreeNode(QTreeWidgetItem):
         self.coordinates = []
         self.coordinates_explicitly_time_dependent = {}  # key = coordinate number, value = 0 or 1
         self.default_coordinates = {} #index = coordinate number, value = value extracted from DD
+        # Substitutes for each coordinate, harvested by the walk: key = coordinate
+        # number - 1, value = the spellings that may stand in for it. The
+        # coordinate itself is not in the list; the current choice lives in
+        # `coordinates`.
+        self.coordinate_alternatives = {}
 
     def initAttributes(self, vizTreeNode):
         self.createAttributes()
@@ -183,6 +188,7 @@ class QVizTreeNode(QTreeWidgetItem):
         self.coordinates = vizTreeNode.coordinates
         self.default_coordinates = vizTreeNode.default_coordinates
         self.coordinates_explicitly_time_dependent = vizTreeNode.coordinates_explicitly_time_dependent
+        self.coordinate_alternatives = vizTreeNode.coordinate_alternatives
 
     def setOccurrenceEntry(self, value):
         self.occurrenceEntry = value
@@ -476,6 +482,14 @@ class QVizTreeNode(QTreeWidgetItem):
         if len(self.coordinates) >= coordinateNumber:
             return self.coordinates[coordinateNumber - 1]
         return None
+
+    def getCoordinateAlternatives(self, coordinateNumber):
+        """The substitutes harvested for one coordinate, in walk order.
+
+        Empty when the dictionary named no alternative and the grid held
+        none. The current coordinate is never in the list.
+        """
+        return list(self.coordinate_alternatives.get(coordinateNumber - 1) or ())
 
     def getParametrizedCoordinate(self, coordinateNumber):
         searchedCoordinate = 'coordinate' + str(coordinateNumber)
