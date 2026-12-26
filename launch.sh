@@ -40,13 +40,13 @@ export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"
 # LMDB C library, so no system module is needed. It is a requirement of the
 # application, not an extra -- installed here on first run, and a node that
 # will not take it is refused by name rather than started without it.
-if ! python -c 'import lmdb' >/dev/null 2>&1; then
+if ! uv run python -c 'import lmdb' >/dev/null 2>&1; then
     echo "IMASViz: lmdb is missing -- installing it into your user site"
     echo "        (pip install --user lmdb)..."
     # pip's own error stays on the screen when it fails; the named refusal
     # below is the answer either way.
-    python -m pip install --user --quiet lmdb || true
-    if ! python -c 'import lmdb' >/dev/null 2>&1; then
+    uv run python -m pip install --user --quiet lmdb || true
+    if ! uv run python -c 'import lmdb' >/dev/null 2>&1; then
         echo "" >&2
         echo "IMASViz: lmdb is required -- it is the store the analysis" >&2
         echo "gestures keep their results in -- and it could not be" >&2
@@ -61,4 +61,4 @@ if ! python -c 'import lmdb' >/dev/null 2>&1; then
 fi
 
 # --- the visible window (arguments pass straight through) ------------------
-exec python "$VIZ_HOME/imasviz/VizGUI/QtVIZ_GUI.py" "$@"
+exec uv run python "$VIZ_HOME/imasviz/VizGUI/QtVIZ_GUI.py" "$@"

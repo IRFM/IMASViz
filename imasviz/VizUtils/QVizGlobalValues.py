@@ -253,6 +253,12 @@ class QVizPreferences:
     AgentLLMEndpoint = 'http://127.0.0.1:11434/v1'
     AgentLLMModel = 'qwen3.8:27b'
     AgentLLMApiKey = ''
+    # The plugin-coding orchestrator's model. It shares the chat endpoint
+    # and key above -- only the model differs, because turning a prompt
+    # into a specification and answering the coder's questions is a
+    # different job from writing code. Empty means the coder's model
+    # (AgentLLMModel), so a fresh install needs no new line.
+    AgentOrchestratorLLMModel = ''
     # The embeddings endpoint: the journal search ranks by this when it
     # is named in the preferences, and by keyword when it is not. It is
     # the OpenAI-compatible /embeddings of a llama-server (--embeddings)
@@ -459,6 +465,7 @@ class QVizPreferences:
             option23 = "Disabled_bricks="
             option24 = "SharedPromptsDir="
             option25 = "Show_empty_nodes="
+            option26 = "AgentOrchestratorLLMModel="
             if os.path.exists(userPreferencesFile):
                 with open(userPreferencesFile) as f:
                     for line in f:
@@ -554,6 +561,10 @@ class QVizPreferences:
                             elif line.startswith(option25):
                                 QVizPreferences.Show_empty_nodes = \
                                     int(line[len(option25):])
+                            elif line.startswith(option26):
+                                QVizPreferences.AgentOrchestratorLLMModel = \
+                                    QVizPreferences.stripComment(
+                                        line[len(option26):])
                         except ValueError as bad:
                             logging.warning('Ignoring %s in %s: %s',
                                             line.split('=', 1)[0],

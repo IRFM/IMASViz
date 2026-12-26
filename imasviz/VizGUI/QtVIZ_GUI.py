@@ -516,6 +516,10 @@ class QVizMainWindow(QMainWindow):
         # asks again after every reload, so a folder that appears later is not
         # missed: nothing here has to call `watch`.
         self.pluginWatcher = QVizPluginWatcher(self.sessionApi, parent=self)
+        # One coding window for the run, like the watcher: the slot that
+        # opens it keeps it here, so a second launch brings the running
+        # task back instead of building a second one over it.
+        self.pluginCodingWindow = None
         self.pluginWatcher.pluginsReloaded.connect(
             lambda: self.appPluginMenuFiller.refreshAppPluginMenuVisibility(
                 self.sessionApi(), self.appPluginMenu, window=self))

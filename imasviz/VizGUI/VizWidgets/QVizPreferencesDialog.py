@@ -287,6 +287,12 @@ class QVizPreferencesDialog(QDialog):
         self.model.setPlaceholderText('empty: the endpoint\'s first model')
         form.addRow('Model:', self.model)
 
+        self.orchestratorModel = QLineEdit(
+            QVizPreferences.AgentOrchestratorLLMModel)
+        self.orchestratorModel.setPlaceholderText(
+            'empty: same model as the coder')
+        form.addRow('Orchestrator model:', self.orchestratorModel)
+
         keyRow = QHBoxLayout()
         self.apiKey = QLineEdit(QVizPreferences.AgentLLMApiKey)
         self.apiKey.setEchoMode(QLineEdit.Password)
@@ -394,6 +400,7 @@ class QVizPreferencesDialog(QDialog):
         for key, field in (
                 ('AgentLLMEndpoint', self.endpoint),
                 ('AgentLLMModel', self.model),
+                ('AgentOrchestratorLLMModel', self.orchestratorModel),
                 ('AgentLLMApiKey', self.apiKey),
                 ('AgentEmbedEndpoint', self.embedEndpoint),
                 ('AgentEmbedModel', self.embedModel),
