@@ -34,8 +34,12 @@ orchestrator may not decide an IDS the prompt did not name: a gap it
 cannot fill from the context is a refusal, and the job stops with the
 question for the human instead of guessing one.
 
-Version one is one thing: a *new* plugin, one module, ``SCOPE = IDS``.
-Modifying a plugin that exists is a second chantier, reusing this one.
+The coder writes one new plugin, one module, offered on the places the
+specification declares -- ``IDS``, ``NODE``, ``CASE`` or ``APP`` (a
+tuple of scopes is allowed; ``FIGURE`` is documented but refused for a
+user plugin, since only shipped plugins are looked for there) -- with
+one or several ``ACTIONS``. Modifying a plugin that exists is a second
+chantier, reusing this one.
 """
 
 import ast
@@ -53,6 +57,9 @@ from imasviz.VizPlugins.QVizPluginSource import (builtinSources,
                                                  userPluginsFolder,
                                                  writeSource)
 from imasviz.VizPlugins.create_plugin import INIT_TEMPLATE, PLUGIN_TEMPLATE
+from imasviz.VizPlugins.plugin_api_reference import (API_SUMMARY,
+                                                     api_reference,
+                                                     howto_reference)
 
 MAX_SPEC_TURNS = 3
 MAX_CLARIFY_ROUNDS = 3
@@ -64,17 +71,26 @@ ORCHESTRATOR_SYSTEM = """You are the orchestrator of IMASViz plugin creation.
 The user gave one prompt asking for a plugin. Your job is to turn it
 into a specification and to answer the coder's questions -- nothing else.
 
-A plugin is offered on exactly one IDS root, through one declarative
-contract: a class subclassing `VizPlugin`, a `SCOPE` of
-`QVizPluginScope(IDS, ids=(<ids>,))`, and an `ACTIONS` tuple of
-`QVizPluginAction(key, label, run=...)`. It is written into the user's
-own plugins folder, one module, and it draws through the same commands
-the tree's own gestures use.
+A plugin is written into the user's own plugins folder, one module,
+through one declarative contract: a class subclassing `VizPlugin`, a
+`SCOPE` (one `QVizPluginScope`, or a tuple of them), and an `ACTIONS`
+tuple of `QVizPluginAction(key, label, run=...)`. It draws through the
+same commands the tree's own gestures use.
 
 Rules:
 - Answer with `propose_spec` when the prompt names (or plainly implies)
   a plugin, an IDS and what it should do. The name is a short phrase;
-  the IDS is one name, for example `equilibrium` or `magnetics`.
+  the IDS is one name, for example `equilibrium` or `magnetics` (a list
+  when the prompt names several).
+- `scope` is where the plugin is offered: `ids` (an IDS root, the
+  default), `node` (a quantity under the cursor), `case` (the case's
+  own menu bar) or `app` (the application's menu bar). `figure` is not
+  offered for a user plugin -- only shipped plugins are looked for
+  there -- so never propose it.
+- `actions` is the list of lines the plugin offers, each with a stable
+  integer `key`, a `label` (what the menu says), and a `behaviour`
+  (what that line does). One action is enough; propose several only
+  when the prompt plainly asks for several distinct lines.
 - Never invent an IDS, a path, or a behaviour the prompt does not
   support. If the prompt cannot be turned into a specification, answer
   with `refuse` and name the question the human must answer. The job
@@ -94,18 +110,29 @@ for it, in the user's own plugins folder.
 
 The contract is declarative and it is the only shape that is accepted:
 a class subclassing `VizPlugin`, named exactly as the module file,
-with `SCOPE = QVizPluginScope(IDS, ids=(<the IDS of the specification>,))`
-and a non-empty `ACTIONS` tuple. Start the file with the CeCILL-C
-license header (the template shows it). Draw through the same commands
-the tree's own gestures use -- `QVizPlotOneNode` for a figure -- and
-log through `logging.getLogger(context.view.uri)`, never `print`.
+with `SCOPE` (one `QVizPluginScope`, or a tuple of them) and a
+non-empty `ACTIONS` tuple. Start the file with the CeCILL-C license
+header (the template shows it). Draw only through the plot commands
+the tree's own gestures use -- never `McpGuiCore` -- and log through
+`logging.getLogger(context.view.uri)`, never `print`.
 
-Tools: `read_template` for the shape, `read_shipped_plugin` to read a
-shipped plugin, `ask_orchestrator` when the specification does not
-decide a question, `write_plugin` to write, `check_plugin` to verify
-the write (syntax and import), and `finish` only after `check_plugin`
-answers ok. A refusal from a tool names what to fix; fix it and try
-again. Do not write anything but the one module of the specification.
+Tools: `read_template` for the shape, `read_api_reference` for the API
+in detail (ask without a section for the list, then one section at a
+time: contract, context, nodes, loading, plotting, configuration,
+figures, window), `read_howto` for the human how-to, `read_shipped_plugin`
+to read a shipped plugin, `ask_orchestrator` when the specification
+does not decide a question, `write_plugin` to write, `check_plugin`
+to verify the write (syntax and import), and `finish` only after
+`check_plugin` answers ok. A refusal from a tool names what to fix;
+fix it and try again. Do not write anything but the one module of
+the specification.
+
+""" + API_SUMMARY + """
+
+Read the reference before writing anything that draws, walks the tree
+or opens a window: the summary above is the shape, the sections are
+the signatures and the rules that keep a plugin from being offered
+nowhere, drawing nothing, or stopping a session.
 """
 
 
@@ -133,7 +160,9 @@ ORCHESTRATOR_TOOLS = [
            'properties': {
                'name': _string('name', 'A short phrase, for example '
                                      '"flux loop summary".'),
-               'ids': _string('ids', 'The one IDS root the plugin answers.'),
+               'ids': {'type': 'string',
+                       'description': 'The IDS root the plugin answers, '
+                                      'for example "equilibrium".'},
                'menu_title': _string('menu_title',
                                      'What the menu line says.'),
                'description': _string('description',
@@ -141,6 +170,31 @@ ORCHESTRATOR_TOOLS = [
                                       'for.'),
                'behaviour': _string('behaviour',
                                     'What the action draws or does.'),
+               'scope': {'type': 'string',
+                         'enum': ['ids', 'node', 'case', 'app'],
+                         'description': 'Where the plugin is offered: ids '
+                                        '(an IDS root), node (a quantity), '
+                                        'case (the case menu bar) or app '
+                                        '(the application menu bar).'},
+               'actions': {'type': 'array',
+                           'description': 'The lines the plugin offers; '
+                                          'omit to keep the single action '
+                                          'from menu_title and behaviour.',
+                           'items': {'type': 'object',
+                                     'properties': {
+                                         'key': {'type': 'integer',
+                                                 'description': 'A stable '
+                                                                'number for '
+                                                                'the line.'},
+                                         'label': _string('label',
+                                                          'What the menu '
+                                                          'line says.'),
+                                         'behaviour': _string('behaviour',
+                                                              'What this '
+                                                              'line does.'),
+                                     },
+                                     'required': ['key', 'label',
+                                                  'behaviour']}},
            },
            'required': ['name', 'ids', 'menu_title', 'description',
                         'behaviour']}),
@@ -160,6 +214,27 @@ CODER_TOOLS = [
           'Read the working template and the contract a plugin must '
           'honour.',
           {'type': 'object', 'properties': {}}),
+    _tool('read_api_reference',
+          'Read the IMASViz plugin API in detail: the contract, the '
+          'context, the tree nodes, loading, the plot commands, '
+          'configurations, figure keys and windows. Ask without a '
+          'section for the list of sections, then one section at a '
+          'time.',
+          {'type': 'object',
+           'properties': {'section': _string('section', 'One of: '
+                                                        'contract, '
+                                                        'context, nodes, '
+                                                        'loading, plotting, '
+                                                        'configuration, '
+                                                        'figures, window.')}}),
+    _tool('read_howto',
+          'Read a how-to of the manual on writing plugins. Ask '
+          'without a name for the list.',
+          {'type': 'object',
+           'properties': {'name': _string('name', 'One of: '
+                                                  'getting_started, '
+                                                  'several_functionalities, '
+                                                  'introduction.')}}),
     _tool('read_shipped_plugin',
           'Read the source of a plugin IMASViz ships, read-only.',
           {'type': 'object',
@@ -495,6 +570,10 @@ class PluginCodingJob(QObject):
         """One coder call, by name. A refusal is a `ValueError`."""
         if name == 'read_template':
             return _templateAnswer()
+        if name == 'read_api_reference':
+            return api_reference(args.get('section'))
+        if name == 'read_howto':
+            return howto_reference(args.get('name'))
         if name == 'read_shipped_plugin':
             return _readShippedPlugin(args.get('name'))
         if name == 'ask_orchestrator':
@@ -517,7 +596,9 @@ class PluginCodingJob(QObject):
         source = writeGeneratedPlugin(
             args.get('name'), args.get('ids'), args.get('menu_title'),
             args.get('description'), args.get('source'),
-            expected_ids=spec.get('ids'))
+            expected_ids=spec.get('idsList') or spec.get('ids'),
+            scope=spec.get('scope') or 'ids',
+            actions=spec.get('actions'))
         self._written = source
         self._checked_ok = False
         return 'written: %s' % source.fileName
@@ -564,19 +645,75 @@ class PluginCodingJob(QObject):
         return catalog.refused.get(self._written.name)
 
 
+def _idsListOf(value):
+    """The IDS names one field spells, as a list of non-empty strings."""
+    if isinstance(value, (list, tuple)):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return [str(value).strip()] if str(value or '').strip() else []
+
+
+def _actionsOf(args, menuTitle, behaviour):
+    """The actions one specification declares, checked before use.
+
+    A specification that names no actions keeps the single action its
+    `menu_title` and `behaviour` describe, so an older shape still
+    codes; a list is taken as declared, with keys that are integers
+    and unique, labels and behaviours that are words.
+    """
+    declared = args.get('actions')
+    if not declared:
+        return [{'key': 0, 'label': menuTitle, 'behaviour': behaviour}]
+    if not isinstance(declared, (list, tuple)) or not declared:
+        raise ValueError('the specification actions must be a non-empty list')
+    actions = []
+    for entry in declared:
+        if not isinstance(entry, dict):
+            raise ValueError('each action of the specification must name '
+                             'its key, label and behaviour')
+        try:
+            key = int(entry.get('key'))
+        except (TypeError, ValueError):
+            raise ValueError('each action of the specification needs an '
+                             'integer key')
+        label = str(entry.get('label') or '').strip()
+        if not label:
+            raise ValueError('action %d of the specification has no label'
+                             % key)
+        if key in [one['key'] for one in actions]:
+            raise ValueError('two actions of the specification share key %d'
+                             % key)
+        actions.append({'key': key, 'label': label,
+                        'behaviour': str(entry.get('behaviour') or '').strip()})
+    return actions
+
+
+def _scopeOf(args):
+    scope = str(args.get('scope') or 'ids').strip().lower()
+    if scope not in ('ids', 'node', 'case', 'app'):
+        raise ValueError('the specification scope %r is not one of ids, '
+                         'node, case, app (figure is not offered for a user '
+                         'plugin)' % scope)
+    return scope
+
+
 def _validateSpec(args):
     """The specification the orchestrator proposed, checked before use."""
-    ids = (args.get('ids') or '').strip()
-    if not ids:
+    idsList = _idsListOf(args.get('ids'))
+    if not idsList:
         raise ValueError('the specification names no IDS')
+    className = pluginNameFor(args.get('name'))
+    menuTitle = (args.get('menu_title') or '').strip() or '%s...' % className
     spec = {
-        'className': pluginNameFor(args.get('name')),
-        'ids': ids,
-        'menuTitle': (args.get('menu_title') or '').strip()
-        or '%s...' % pluginNameFor(args.get('name')),
+        'className': className,
+        'ids': idsList[0],
+        'idsList': idsList,
+        'menuTitle': menuTitle,
         'description': (args.get('description') or '').strip()
         or 'A plugin of my own.',
         'behaviour': (args.get('behaviour') or '').strip(),
+        'scope': _scopeOf(args),
+        'actions': _actionsOf(args, menuTitle,
+                              (args.get('behaviour') or '').strip()),
     }
     return spec
 
@@ -593,18 +730,24 @@ def _normalizeReviewedSpec(submitted):
     name = (submitted.get('className') or submitted.get('name') or '').strip()
     if not name:
         raise ValueError('the specification names no plugin')
-    ids = (submitted.get('ids') or '').strip()
-    if not ids:
+    idsList = _idsListOf(submitted.get('ids'))
+    if not idsList:
         raise ValueError('the specification names no IDS')
+    className = pluginNameFor(name)
+    menuTitle = (submitted.get('menuTitle')
+                 or submitted.get('menu_title') or '').strip() \
+        or '%s...' % className
     return {
-        'className': pluginNameFor(name),
-        'ids': ids,
-        'menuTitle': (submitted.get('menuTitle')
-                      or submitted.get('menu_title') or '').strip()
-        or '%s...' % pluginNameFor(name),
+        'className': className,
+        'ids': idsList[0],
+        'idsList': idsList,
+        'menuTitle': menuTitle,
         'description': (submitted.get('description') or '').strip()
         or 'A plugin of my own.',
         'behaviour': (submitted.get('behaviour') or '').strip(),
+        'scope': _scopeOf(submitted),
+        'actions': _actionsOf(submitted, menuTitle,
+                              (submitted.get('behaviour') or '').strip()),
     }
 
 
@@ -629,26 +772,37 @@ def _readShippedPlugin(name):
 
 
 def writeGeneratedPlugin(name, ids, menu_title, description, source,
-                         expected_ids=None, folder=None):
+                         expected_ids=None, folder=None, scope='ids',
+                         actions=None):
     """Write one generated module into the user's plugins folder.
 
     The guards are the ones the manual creator answers with, asked on
-    the text the coder produced: one name, one IDS, one class, one
-    ``SCOPE``, one non-empty ``ACTIONS``, a license header, and a source
-    that parses. Nothing is written when a guard refuses.
+    the text the coder produced: one name, one class, a ``SCOPE`` (one,
+    or a tuple of them, on the places a user plugin is offered on --
+    ``IDS``, ``NODE``, ``CASE``, ``APP``; ``FIGURE`` is refused, since
+    only shipped plugins are looked for there), one non-empty
+    ``ACTIONS`` with the keys the specification declares, a license
+    header, and a source that parses. Nothing is written when a guard
+    refuses.
     """
     className = pluginNameFor(name)
-    ids = (ids or '').strip()
-    if not ids:
+    idsList = _idsListOf(ids)
+    if not idsList:
         raise ValueError('a plugin needs the name of the IDS it is for, '
                          'for example "equilibrium"')
-    if expected_ids and ids != expected_ids:
-        raise ValueError('the IDS %r is not the IDS of the specification '
-                         '(%r)' % (ids, expected_ids))
+    expectedList = _idsListOf(expected_ids)
+    if expectedList and not set(idsList) <= set(expectedList):
+        raise ValueError('the IDS %r is not among the IDS of the '
+                         'specification (%r)' % (idsList, expectedList))
+    scope = str(scope or 'ids').strip().lower()
+    if scope not in ('ids', 'node', 'case', 'app'):
+        raise ValueError('the scope %r is not one of ids, node, case, app '
+                         '(figure is not offered for a user plugin)' % scope)
     if 'CeCILL' not in (source or '')[:400]:
         raise ValueError('the source does not start with the CeCILL-C '
                          'license header')
-    _validateGeneratedSource(source, className, ids)
+    _validateGeneratedSource(source, className, idsList, scope=scope,
+                             actions=actions)
 
     folder = userPluginsFolder() if folder is None else folder
     directory = os.path.join(folder, 'viz_' + className.lower())
@@ -676,8 +830,21 @@ def writeGeneratedPlugin(name, ids, menu_title, description, source,
     return target
 
 
-def _validateGeneratedSource(source, className, ids):
-    """The shape v1 accepts, read off the text the coder produced."""
+_SCOPE_KINDS = {'IDS': 'ids', '_IDS': 'ids', 'NODE': 'node', '_NODE': 'node',
+                'CASE': 'case', '_CASE': 'case', 'APP': 'app', '_APP': 'app',
+                'FIGURE': 'figure', '_FIGURE': 'figure'}
+
+
+def _validateGeneratedSource(source, className, idsList, scope='ids',
+                             actions=None):
+    """The shape a generated plugin may take, read off the text produced.
+
+    `idsList` is the IDS the specification names, `scope` the place it
+    asked for, `actions` the lines it declared. A SCOPE may be one call
+    or a tuple of them; each kind has its own shape, and FIGURE is
+    refused for a user plugin, since only shipped plugins are looked
+    for there.
+    """
     compileCheck(source, '<generated plugin>')
     tree = ast.parse(source, filename='<generated plugin>')
     cls = next((node for node in tree.body
@@ -706,47 +873,102 @@ def _validateGeneratedSource(source, className, ids):
             return target.attr
         return None
 
-    scope = None
-    actions = None
+    scopeNode = None
+    actionsNode = None
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
             continue
         name = _targetName(node.targets[0])
-        if name == 'SCOPE' and scope is None:
-            scope = node.value
-        elif name == 'ACTIONS' and actions is None:
-            actions = node.value
-    if scope is None:
+        if name == 'SCOPE' and scopeNode is None:
+            scopeNode = node.value
+        elif name == 'ACTIONS' and actionsNode is None:
+            actionsNode = node.value
+    if scopeNode is None:
         raise ValueError('the module declares no SCOPE')
-    if isinstance(scope, (ast.Tuple, ast.List)):
-        raise ValueError('version one writes one IDS scope only, not a '
-                         'tuple of scopes')
-    if not isinstance(scope, ast.Call) or not isinstance(scope.func, ast.Name) \
-            or scope.func.id != 'QVizPluginScope' or not scope.args \
-            or not isinstance(scope.args[0], ast.Name) \
-            or scope.args[0].id not in ('IDS', '_IDS'):
-        raise ValueError('SCOPE must be QVizPluginScope(IDS, ids=(...))')
-    ids_keyword = next((kw for kw in scope.keywords if kw.arg == 'ids'),
-                       None)
-    if ids_keyword is None or not isinstance(
-            ids_keyword.value, (ast.Tuple, ast.List)):
-        raise ValueError('SCOPE must name its IDS with ids=(...)')
-    named = []
-    for elt in ids_keyword.value.elts:
-        if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
-            named.append(elt.value)
-        elif isinstance(elt, ast.Attribute) \
-                and isinstance(elt.value, ast.Name) \
-                and elt.value.id == 'self' and elt.attr in constants:
-            named.append(constants[elt.attr])
-        else:
-            raise ValueError('SCOPE names an IDS that is not a string or a '
-                             'class constant')
-    if named != [ids]:
-        raise ValueError('SCOPE names %r, not the IDS of the specification '
-                         '(%r)' % (named, ids))
-    if not isinstance(actions, (ast.Tuple, ast.List)) or not actions.elts:
+    scopeCalls = scopeNode.elts if isinstance(
+        scopeNode, (ast.Tuple, ast.List)) else [scopeNode]
+    if not scopeCalls:
+        raise ValueError('SCOPE declares no place to be offered on')
+
+    def _keyword(call, arg):
+        return next((kw for kw in call.keywords if kw.arg == arg), None)
+
+    kinds = []
+    for call in scopeCalls:
+        if not isinstance(call, ast.Call) \
+                or not isinstance(call.func, ast.Name) \
+                or call.func.id != 'QVizPluginScope' or not call.args \
+                or not isinstance(call.args[0], ast.Name) \
+                or call.args[0].id not in _SCOPE_KINDS:
+            raise ValueError('SCOPE must be QVizPluginScope(<kind>, ...) '
+                             'with a kind of IDS, NODE, CASE or APP')
+        kind = _SCOPE_KINDS[call.args[0].id]
+        if kind == 'figure':
+            raise ValueError('a user plugin cannot declare a FIGURE scope: '
+                             'only shipped plugins are looked for there '
+                             '(figureMenuFor walks RegisteredPlugins); use '
+                             'IDS, NODE, CASE or APP')
+        kinds.append(kind)
+        if kind == 'ids':
+            ids_keyword = _keyword(call, 'ids')
+            if ids_keyword is None or not isinstance(
+                    ids_keyword.value, (ast.Tuple, ast.List)):
+                raise ValueError('an IDS scope must name its IDS with '
+                                 'ids=(...)')
+            named = []
+            for elt in ids_keyword.value.elts:
+                if isinstance(elt, ast.Constant) \
+                        and isinstance(elt.value, str):
+                    named.append(elt.value)
+                elif isinstance(elt, ast.Attribute) \
+                        and isinstance(elt.value, ast.Name) \
+                        and elt.value.id == 'self' \
+                        and elt.attr in constants:
+                    named.append(constants[elt.attr])
+                else:
+                    raise ValueError('SCOPE names an IDS that is not a '
+                                     'string or a class constant')
+            if not named or not set(named) <= set(idsList):
+                raise ValueError('SCOPE names %r, not among the IDS of the '
+                                 'specification (%r)' % (named, idsList))
+        elif kind == 'node':
+            if _keyword(call, 'where') is None:
+                raise ValueError('a NODE scope must name its quantities '
+                                 'with where=... (a predicate over the node)')
+        elif kind in ('case', 'app'):
+            if _keyword(call, 'ids') is not None \
+                    or _keyword(call, 'where') is not None:
+                raise ValueError('a %s scope has nothing to match: drop '
+                                 'ids= and where=' % kind.upper())
+    if scope and scope.lower() not in kinds:
+        raise ValueError('SCOPE declares %s, not the %s scope of the '
+                         'specification' % (kinds, scope))
+    if not isinstance(actionsNode, (ast.Tuple, ast.List)) \
+            or not actionsNode.elts:
         raise ValueError('ACTIONS must be a non-empty tuple of actions')
+    keys = []
+    for element in actionsNode.elts:
+        if not isinstance(element, ast.Call) \
+                or not isinstance(element.func, ast.Name) \
+                or element.func.id != 'QVizPluginAction':
+            raise ValueError('each action must be a QVizPluginAction(...)')
+        keyNode = element.args[0] if element.args else None
+        if keyNode is None:
+            keyNode = _keyword(element, 'key')
+            keyNode = keyNode.value if keyNode is not None else None
+        if not isinstance(keyNode, ast.Constant) \
+                or not isinstance(keyNode.value, int) \
+                or isinstance(keyNode.value, bool):
+            raise ValueError('each QVizPluginAction needs an integer key')
+        if _keyword(element, 'run') is None and len(element.args) < 3:
+            raise ValueError('action %d declares no run=' % keyNode.value)
+        if keyNode.value in keys:
+            raise ValueError('two actions share key %d' % keyNode.value)
+        keys.append(keyNode.value)
+    if actions and set(keys) != {int(one['key']) for one in actions}:
+        raise ValueError('ACTIONS declares keys %r, not the keys of the '
+                         'specification (%r)'
+                         % (keys, [one['key'] for one in actions]))
 
 
 def _importProblemLocally(source):

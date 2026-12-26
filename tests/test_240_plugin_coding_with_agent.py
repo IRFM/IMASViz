@@ -33,8 +33,14 @@ from imasviz.VizPlugins.QVizPluginSource import (checkPluginName,
                                                  forgetUserModules,
                                                  userPluginsFolder)
 from imasviz.VizPlugins.create_plugin import PLUGIN_TEMPLATE
-from imasviz.VizPlugins.plugin_coding import (OrchestratorRefusal,
+from imasviz.VizPlugins.plugin_api_reference import (API_SUMMARY,
+                                                     api_reference,
+                                                     howto_reference)
+from imasviz.VizPlugins.plugin_coding import (CODER_SYSTEM,
+                                              OrchestratorRefusal,
                                               PluginCodingJob,
+                                              _normalizeReviewedSpec,
+                                              _validateSpec,
                                               writeGeneratedPlugin)
 
 
@@ -258,7 +264,7 @@ def test_a_second_plugin_of_one_name_is_refused():
 
 def test_a_scope_naming_another_ids_is_refused():
     bad = pluginSource().replace("IDS = \"magnetics\"", "IDS = \"equilibrium\"")
-    with pytest.raises(ValueError, match='not the IDS of the specification'):
+    with pytest.raises(ValueError, match='not among the IDS of the specification'):
         writeGeneratedPlugin('flux loop summary', 'magnetics', 'Draw...',
                              'Wrong IDS.', bad)
 
@@ -276,7 +282,7 @@ def test_a_source_that_does_not_parse_is_refused():
 
 
 def test_an_ids_the_specification_did_not_name_is_refused():
-    with pytest.raises(ValueError, match='not the IDS of the specification'):
+    with pytest.raises(ValueError, match='is not among the IDS of the specification'):
         writeGeneratedPlugin('flux loop summary', 'equilibrium', 'Draw...',
                              'Other IDS.', pluginSource(ids='equilibrium'),
                              expected_ids='magnetics')
@@ -359,6 +365,205 @@ def test_the_tracking_window_reports_a_refusal(qtbot):
     qtbot.waitUntil(lambda: window._thread is None, timeout=10000)
     assert 'Not written' in window.stateLabel.text()
     assert 'still undecided' in window.stateLabel.text()
+
+
+# ---------------------------------------------------------------------------
+# The knowledge the coder is given: the API summary in its prompt, the
+# reference and the how-tos behind tools, and the scopes the guards take.
+# ---------------------------------------------------------------------------
+
+def test_the_coder_prompt_carries_the_api_summary():
+    assert API_SUMMARY in CODER_SYSTEM
+    assert 'read_api_reference' in CODER_SYSTEM
+    assert 'QVizPlotOneNode' in API_SUMMARY
+    assert 'QVizPlotAsTable' in API_SUMMARY
+    assert 'FIGURE' in API_SUMMARY
+
+
+def test_read_api_reference_returns_the_plotting_signatures(qtbot):
+    job = PluginCodingJob(coderLLM())
+    text = job._coderTool('read_api_reference', {'section': 'plotting'})
+    assert 'QVizPlotOneNode' in text
+    assert 'intoFigureKey' in text
+    assert 'QVizPlotAsTable' in text
+    # The section list answers without a section, and an unknown one is
+    # refused by name rather than guessed.
+    listing = job._coderTool('read_api_reference', {})
+    assert 'plotting' in listing and 'window' in listing
+    with pytest.raises(ValueError, match='no API reference section'):
+        job._coderTool('read_api_reference', {'section': 'nowhere'})
+
+
+def test_read_api_reference_extracts_cards_from_the_code():
+    # The plotting card is extracted, not copied: the signature the
+    # reference spells is the one the command declares.
+    text = api_reference('plotting')
+    assert 'dataTreeView' in text and 'treeNode' in text
+    assert api_reference('contract') != api_reference('window')
+
+
+def test_read_howto_returns_the_manual_text(qtbot):
+    job = PluginCodingJob(coderLLM())
+    text = job._coderTool('read_howto', {'name': 'getting_started'})
+    assert text and not text.startswith('unavailable')
+    assert 'plugin' in text.lower()
+    listing = howto_reference()
+    assert 'getting_started' in listing
+    with pytest.raises(ValueError, match='no how-to'):
+        howto_reference('nowhere')
+
+
+def test_a_specification_without_actions_keeps_one_action():
+    args = specResponse().tool_calls[0]['args']
+    spec = _validateSpec(args)
+    assert spec['scope'] == 'ids'
+    assert spec['actions'] == [{'key': 0, 'label': 'Draw flux loops...',
+                                'behaviour': 'Draw the first 1D signal '
+                                             'of the IDS.'}]
+    reviewed = _normalizeReviewedSpec({
+        'className': 'FluxLoopSummaryPlugin', 'ids': 'magnetics',
+        'menuTitle': 'Draw flux loops...',
+        'description': 'Draw the flux loops of magnetics.',
+        'behaviour': 'Draw the first 1D signal of the IDS.'})
+    assert reviewed['scope'] == 'ids'
+    assert len(reviewed['actions']) == 1
+    assert reviewed['actions'][0]['key'] == 0
+
+
+def test_a_specification_with_scope_and_actions_round_trips():
+    args = dict(specResponse().tool_calls[0]['args'])
+    args.update({
+        'scope': 'node',
+        'actions': [
+            {'key': 0, 'label': 'Draw this quantity...',
+             'behaviour': 'Draw the quantity under the cursor.'},
+            {'key': 1, 'label': 'Draw all of this IDS...',
+             'behaviour': 'Draw every 1D signal of the IDS.'}]})
+    spec = _validateSpec(args)
+    assert spec['scope'] == 'node'
+    assert [one['key'] for one in spec['actions']] == [0, 1]
+    assert spec['actions'][1]['label'] == 'Draw all of this IDS...'
+
+
+def test_a_node_scope_plugin_is_accepted():
+    source = pluginSource(className='NodeQuantityDrawerPlugin').replace(
+        'from imasviz.VizPlugins.VizPlugin import (IDS as _IDS, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)',
+        'from imasviz.VizPlugins.VizPlugin import (IDS as _IDS, NODE as _NODE, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)')
+    source = source.replace(
+        'self.SCOPE = QVizPluginScope(_IDS, ids=(self.IDS,))',
+        'self.SCOPE = QVizPluginScope(_NODE, '
+        'where=lambda node: node.is1D())')
+    result = writeGeneratedPlugin('node quantity drawer', 'magnetics',
+                                  'Draw this quantity...',
+                                  'Draw the quantity under the cursor.',
+                                  source, scope='node')
+    assert result.name == 'NodeQuantityDrawerPlugin'
+
+
+def test_a_tuple_of_scopes_with_two_actions_is_accepted():
+    source = pluginSource(className='TwoPlaceDrawerPlugin').replace(
+        'from imasviz.VizPlugins.VizPlugin import (IDS as _IDS, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)',
+        'from imasviz.VizPlugins.VizPlugin import (IDS as _IDS, CASE as _CASE, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)')
+    source = source.replace(
+        'self.SCOPE = QVizPluginScope(_IDS, ids=(self.IDS,))',
+        'self.SCOPE = (QVizPluginScope(_IDS, ids=(self.IDS,)), '
+        'QVizPluginScope(_CASE))')
+    source = source.replace(
+        'self.ACTIONS = (QVizPluginAction(0, "Draw flux loops...",\n'
+        '                                         run=self._run),)',
+        'self.ACTIONS = (QVizPluginAction(0, "Draw flux loops...",\n'
+        '                                         run=self._run),\n'
+        '                            QVizPluginAction(1, "Draw all... ",\n'
+        '                                             run=self._run),)')
+    result = writeGeneratedPlugin(
+        'two place drawer', 'magnetics', 'Draw flux loops...',
+        'Draw from two places.', source, scope='ids',
+        actions=[{'key': 0, 'label': 'Draw flux loops...',
+                  'behaviour': 'Draw the first signal.'},
+                 {'key': 1, 'label': 'Draw all...',
+                  'behaviour': 'Draw every signal.'}])
+    assert result.name == 'TwoPlaceDrawerPlugin'
+
+
+def test_a_figure_scope_is_refused_for_a_user_plugin():
+    source = pluginSource(className='FigureDrawerPlugin').replace(
+        'from imasviz.VizPlugins.VizPlugin import (IDS as _IDS, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)',
+        'from imasviz.VizPlugins.VizPlugin import (FIGURE as _FIGURE, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)')
+    source = source.replace(
+        'self.SCOPE = QVizPluginScope(_IDS, ids=(self.IDS,))',
+        'self.SCOPE = QVizPluginScope(_FIGURE)')
+    with pytest.raises(ValueError, match='FIGURE scope'):
+        writeGeneratedPlugin('figure drawer', 'magnetics', 'Draw...',
+                             'Draw on a figure.', source, scope='ids')
+
+
+def test_a_case_scope_carrying_ids_is_refused():
+    source = pluginSource(className='CaseDrawerPlugin').replace(
+        'from imasviz.VizPlugins.VizPlugin import (IDS as _IDS, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)',
+        'from imasviz.VizPlugins.VizPlugin import (CASE as _CASE, '
+        'QVizPluginAction, QVizPluginScope, VizPlugin)')
+    source = source.replace(
+        'self.SCOPE = QVizPluginScope(_IDS, ids=(self.IDS,))',
+        'self.SCOPE = QVizPluginScope(_CASE, ids=(self.IDS,))')
+    with pytest.raises(ValueError, match='nothing to match'):
+        writeGeneratedPlugin('case drawer', 'magnetics', 'Draw...',
+                             'Draw from the case menu.', source,
+                             scope='case')
+
+
+def test_the_window_example_is_a_real_window_shape():
+    import textwrap
+    from imasviz.VizPlugins.plugin_api_reference import REFERENCE_SECTIONS
+    text = REFERENCE_SECTIONS['window'][0]
+    start = text.index('    from PySide6.QtWidgets import QMainWindow')
+    example = textwrap.dedent(text[start:])
+    compile(example, '<window example>', 'exec')
+    assert 'class MyPanel(QVizClosableWindow, QMainWindow)' in example
+    assert 'def windowApi(self):' in example
+    assert 'self.pluginWindow = QVizPluginWindow(' in example
+    # The two names the example imports are the ones the code exports.
+    import importlib
+    assert hasattr(importlib.import_module('imasviz.Viz_API'),
+                   'QVizClosableWindow')
+    assert hasattr(importlib.import_module('imasviz.VizPlugins.VizPlugin'),
+                   'QVizPluginWindow')
+
+
+def test_the_spec_review_form_round_trips_scope_and_actions(qtbot):
+    window = QVizPluginCodingWindow()
+    qtbot.addWidget(window)
+    window._onSpecReview({
+        'className': 'NodeQuantityDrawerPlugin', 'ids': 'magnetics',
+        'menuTitle': 'Draw this quantity...',
+        'description': 'Draw the quantity under the cursor.',
+        'behaviour': 'Draw the quantity under the cursor.',
+        'scope': 'node',
+        'actions': [
+            {'key': 0, 'label': 'Draw this quantity...',
+             'behaviour': 'Draw the quantity under the cursor.'},
+            {'key': 1, 'label': 'Draw all...',
+             'behaviour': 'Draw every 1D signal.'}]})
+    assert window.specScope.text() == 'node'
+    lines = window.specActions.toPlainText().splitlines()
+    assert lines[0].startswith('0 | Draw this quantity...')
+    assert lines[1].startswith('1 | Draw all...')
+    submitted = {}
+    window._job = type('StubJob', (), {
+        'submitSpec': lambda self, spec: submitted.update(spec)})()
+    window._submitSpec()
+    assert submitted['scope'] == 'node'
+    assert submitted['actions'] == [
+        {'key': 0, 'label': 'Draw this quantity...',
+         'behaviour': 'Draw the quantity under the cursor.'},
+        {'key': 1, 'label': 'Draw all...',
+         'behaviour': 'Draw every 1D signal.'}]
 
 
 def test_the_file_menu_offers_the_agent_entry(qtbot):

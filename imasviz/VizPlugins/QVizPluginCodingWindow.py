@@ -136,6 +136,14 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
         self.specBehaviour = QTextEdit()
         self.specBehaviour.setMaximumHeight(60)
         form.addRow('Behaviour:', self.specBehaviour)
+        self.specScope = QLineEdit()
+        self.specScope.setPlaceholderText('ids, node, case or app')
+        form.addRow('Scope:', self.specScope)
+        self.specActions = QTextEdit()
+        self.specActions.setMaximumHeight(90)
+        self.specActions.setPlaceholderText(
+            'One line per action: key | label | behaviour')
+        form.addRow('Actions:', self.specActions)
         specLayout.addLayout(form)
         self.approveButton = QPushButton('Approve the specification')
         self.approveButton.clicked.connect(self._submitSpec)
@@ -245,6 +253,11 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
         self.specMenuTitle.setText(spec.get('menuTitle', ''))
         self.specDescription.setPlainText(spec.get('description', ''))
         self.specBehaviour.setPlainText(spec.get('behaviour', ''))
+        self.specScope.setText(spec.get('scope', 'ids'))
+        self.specActions.setPlainText('\n'.join(
+            '%s | %s | %s' % (action['key'], action['label'],
+                              action.get('behaviour', ''))
+            for action in spec.get('actions') or []))
         self.specSection.show()
         self.stateLabel.setText(
             '<b>Review the specification</b> before the coder starts.')
@@ -255,12 +268,25 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
             return
         self._hideSections()
         self.stateLabel.setText('Writing in the background...')
+        actions = []
+        for line in self.specActions.toPlainText().splitlines():
+            parts = [part.strip() for part in line.split('|')]
+            if len(parts) != 3 or not parts[0]:
+                continue
+            try:
+                key = int(parts[0])
+            except ValueError:
+                continue
+            actions.append({'key': key, 'label': parts[1],
+                            'behaviour': parts[2]})
         self._job.submitSpec({
             'className': self.specName.text(),
             'ids': self.specIds.text(),
             'menuTitle': self.specMenuTitle.text(),
             'description': self.specDescription.toPlainText(),
             'behaviour': self.specBehaviour.toPlainText(),
+            'scope': self.specScope.text(),
+            'actions': actions,
         })
 
     # -- what the job says ------------------------------------------------------
