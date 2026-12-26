@@ -8,7 +8,9 @@
 # common environment, and hands off to the GUI. The Python/IMAS module stack
 # is the caller's job -- on a node with environment modules,
 # `scripts/{,iter,west}/run_imasviz.sh` loads it and delegates here; on a node
-# where the stack is already on the path, run this file directly.
+# where the stack is already on the path, run this file directly. `uv` is used
+# when it is there, and is not required: without it the interpreter is taken
+# from `VIRTUAL_ENV`, then from `python3` (see below).
 #
 # The application settles VIZ_HOME from its own position when it is not
 # exported (QVizGlobalValues), so a fresh clone runs with no environment of
@@ -34,19 +36,47 @@ export IMAS_VIZ_VERSION="${IMAS_VIZ_VERSION:-3.0.0}"
 # the modules export, it would drop the PySide6/IMAS paths.
 export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"
 
+# --- the interpreter ---------------------------------------------------------
+# Everything below goes through "$PY", so the lmdb check and the final exec
+# follow the same interpreter. With `uv` present, `uv run` finds the nearest
+# .venv walking up from the repository (this node keeps it in /root/.venv)
+# and runs its python. Without `uv`, an explicit VIRTUAL_ENV wins, then the
+# system python: on an ITER node the module stack puts imas/PySide6 on
+# python3's path, and no uv is expected there.
+if command -v uv >/dev/null 2>&1; then
+    PY=(uv run python)
+elif [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
+    PY=("$VIRTUAL_ENV/bin/python")
+elif command -v python3 >/dev/null 2>&1; then
+    PY=(python3)
+else
+    PY=(python)
+fi
+if ! "${PY[@]}" -c '' >/dev/null 2>&1; then
+    echo "IMASViz: no usable Python interpreter found (looked for uv," >&2
+    echo "         \$VIRTUAL_ENV, python3, then python)." >&2
+    exit 1
+fi
+
 # --- the python package the analysis cache needs ----------------------------
 # The intermediate-data store of the analysis gestures
 # (imasviz/VizAgent/data_cache.py) is py-lmdb: a wheel that carries its own
 # LMDB C library, so no system module is needed. It is a requirement of the
 # application, not an extra -- installed here on first run, and a node that
 # will not take it is refused by name rather than started without it.
-if ! uv run python -c 'import lmdb' >/dev/null 2>&1; then
+if ! "${PY[@]}" -c 'import lmdb' >/dev/null 2>&1; then
     echo "IMASViz: lmdb is missing -- installing it into your user site"
     echo "        (pip install --user lmdb)..."
     # pip's own error stays on the screen when it fails; the named refusal
     # below is the answer either way.
-    uv run python -m pip install --user --quiet lmdb || true
-    if ! uv run python -c 'import lmdb' >/dev/null 2>&1; then
+    "${PY[@]}" -m pip install --user --quiet lmdb || true
+    if ! "${PY[@]}" -c 'import lmdb' >/dev/null 2>&1 \
+            && command -v uv >/dev/null 2>&1; then
+        # The interpreter's own pip may be absent (a bare uv environment);
+        # `uv pip` installs into the same user site.
+        uv pip install --user --quiet lmdb || true
+    fi
+    if ! "${PY[@]}" -c 'import lmdb' >/dev/null 2>&1; then
         echo "" >&2
         echo "IMASViz: lmdb is required -- it is the store the analysis" >&2
         echo "gestures keep their results in -- and it could not be" >&2
@@ -61,4 +91,4 @@ if ! uv run python -c 'import lmdb' >/dev/null 2>&1; then
 fi
 
 # --- the visible window (arguments pass straight through) ------------------
-exec uv run python "$VIZ_HOME/imasviz/VizGUI/QtVIZ_GUI.py" "$@"
+exec "${PY[@]}" "$VIZ_HOME/imasviz/VizGUI/QtVIZ_GUI.py" "$@"
