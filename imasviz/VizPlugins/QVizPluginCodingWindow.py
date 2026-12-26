@@ -28,6 +28,7 @@ transcript does.
 
 import threading
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QTextEdit,
                                QVBoxLayout, QWidget)
@@ -83,6 +84,13 @@ class QVizPluginCodingWindow(QVizClosableWindow, QWidget):
         self._job = None
         self._thread = None
         self._result = None
+        # A plain QWidget parented on the main window is a child window: it
+        # is painted at (0, 0) inside the client area, over the left dock
+        # panel, with no frame the window manager can move. The Window flag
+        # makes it a top-level window of its own, parent kept, so `show()`
+        # and `raise_()` in `openPluginCoding` mean what they say.
+        self.setWindowFlags(Qt.Window | Qt.WindowMinMaxButtonsHint
+                            | Qt.WindowCloseButtonHint)
         self.setWindowTitle('Writing a plugin')
         self.resize(640, 480)
         layout = QVBoxLayout(self)

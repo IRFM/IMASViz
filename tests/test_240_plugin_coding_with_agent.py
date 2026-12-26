@@ -22,7 +22,8 @@ import json
 import os
 
 import pytest
-from PySide6.QtWidgets import QMenu, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QMainWindow, QMenu, QWidget
 
 from imasviz.VizAgent.llm_client import LLMResponse
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizFileMenu import \
@@ -284,6 +285,25 @@ def test_an_ids_the_specification_did_not_name_is_refused():
 # ---------------------------------------------------------------------------
 # The window and the menu.
 # ---------------------------------------------------------------------------
+
+def test_the_tracking_window_is_a_top_level_window_of_its_own(qtbot):
+    """Parented on the main window, it is a window, not a child of it.
+
+    A plain QWidget parented on a QMainWindow is painted at (0, 0) inside
+    the client area, over the left dock panel, with no frame the window
+    manager can move. The Window flag makes it a top-level window of its
+    own, parent kept -- the shape `openPluginCoding`'s show/raise_ means.
+    """
+    main = QMainWindow()
+    qtbot.addWidget(main)
+    window = QVizPluginCodingWindow(main)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+    assert window.windowFlags() & Qt.Window, window.windowFlags()
+    assert window.windowFlags() & Qt.WindowCloseButtonHint
+    assert window.parent() is main
+
 
 def test_the_tracking_window_reports_the_plugin_loaded(qtbot):
     window = QVizPluginCodingWindow(llm=coderLLM(),
