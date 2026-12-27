@@ -277,11 +277,14 @@ entry stands for the tensor at zero -- every array of structures at
 index 0. Clicking it selects the entry and shows the documentation and
 the preview of that representative. Right-clicking it offers the same
 menu as right-clicking that node -- plot, select, preview,
-documentation -- plus :guilabel:`Explore this tensor`, which draws the
-tensor on a figure of curves with a slider per array of structures,
-opened at zero, and :guilabel:`Remove from basket`. An entry whose
-occurrence is not loaded stays in the list and says so when a gesture
-is made on it.
+documentation -- and :guilabel:`Remove from basket`. When the tensor
+can be drawn as a curve along an abscissa with arrays left out, the
+menu also offers one :guilabel:`Explore this tensor along <axis>`
+sub-menu per such abscissa, each with :guilabel:`New` and one line per
+open curve figure drawn along that abscissa; choosing one draws the
+tensor with a slider per array of structures, opened at zero. An entry
+whose occurrence is not loaded stays in the list and says so when a
+gesture is made on it.
 
 Baskets are part of the session: a saved session restores them, once the
 case's occurrences are loaded, with the entries the case still holds.
