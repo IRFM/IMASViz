@@ -86,11 +86,12 @@ from imasviz.VizGUI.VizConfigurations.QVizSessionFile import (
     QVizSessionCursor, QVizSessionCursors, QVizSessionView, QVizSessionErrors,
     QVizSessionWindow, QVizSessionPluginWindow,
     QVizSessionCurveStyle, QVizSessionTextStyle, QVizSessionColourScale,
-    QVizSessionTransform,
+    QVizSessionTransform, QVizSessionLegendName,
     CURVE, IMAGE, TABLE, STACKED, ALL, ONE_IN_TEN as ONE_IN_TEN_WORD,
     FIRST, INDEX_PREFIX)
 from imasviz.VizGUI.VizPlot.QVizColourScales import colourScaleOf
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import touchedTransforms
+from imasviz.VizGUI.VizPlot.QVizLegendName import touchedLegendNames
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import (styleKey, styledText,
                                                     styledTraces)
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot import QVizCurvePlot
@@ -346,6 +347,7 @@ class QVizSaveSession:
         places = self.placesOf(frame)
         styles = self.stylesOf(frame)
         transforms = self.transformsOf(frame)
+        legendNames = self.legendNamesOf(frame)
         quantities = []
         for uri, treeNode in self.api.figToNodes.get(figureKey, {}).values():
             place = places.get(treeNode)
@@ -358,7 +360,8 @@ class QVizSaveSession:
                 column=None if place is None else place[1],
                 styles=styles.get(key, ()),
                 text=self.textOf(frame, key),
-                transforms=transforms.get(key, ())))
+                transforms=transforms.get(key, ()),
+                legendNames=legendNames.get(key, ())))
         return quantities
 
     # --------------------------------------------------------------- styling
@@ -395,6 +398,23 @@ class QVizSaveSession:
                 QVizSessionTransform(trace=index, factor=affine[0],
                                      offset=affine[1]))
         return dict((key, tuple(entries)) for key, entries in transforms.items())
+
+    @staticmethod
+    def legendNamesOf(frame):
+        """{styleKey: [QVizSessionLegendName]} for the traces a hand renamed.
+
+        Asked of the frame, which is where the name lives -- on the trace,
+        beside its transform, not in this command and not on the pyqtgraph
+        item. Only the traces that carry a name write one: a curve the
+        drawing left alone spells its legend from its path and needs no
+        saying, so a session never pins the label of a quantity it never
+        renamed.
+        """
+        names = {}
+        for treeNode, index, name in touchedLegendNames(frame):
+            names.setdefault(styleKey(treeNode), []).append(
+                QVizSessionLegendName(trace=index, text=name))
+        return dict((key, tuple(entries)) for key, entries in names.items())
 
     @staticmethod
     def textOf(frame, key=None):

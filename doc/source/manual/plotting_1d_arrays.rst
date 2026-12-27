@@ -98,7 +98,9 @@ are available in the right-click menu.
    without touching the others (see :ref:`removing_a_curve`) -- and a
    :guilabel:`Transform curve` sub-menu, which scales, shifts or
    normalises one curve, or every curve at once (see
-   :ref:`transforming_a_curve`) --
+   :ref:`transforming_a_curve`) -- and a :guilabel:`Rename curve`
+   sub-menu, which gives a curve a name of its own (see
+   :ref:`renaming_a_curve`) --
    because the figure that drew the curve is the one holding it -- and two
    **sub-menus**, :guilabel:`Événements` and :guilabel:`Spectre`, which answer a
    question about the curve on screen rather than about the window that holds it
@@ -830,6 +832,27 @@ the values back exactly as the last read left them.
 
 The same sub-menu and strip are answered one panel at a time on a
 :guilabel:`Table Plot View` and a :guilabel:`Stacked Plot View`.
+
+.. _renaming_a_curve:
+
+Naming a curve
+~~~~~~~~~~~~~~
+
+The :guilabel:`Rename curve` sub-menu of the right-click menu gives a
+curve a name of its own. Each curve is listed by the name its legend
+currently gives it, and choosing one opens a dialogue prefilled with
+that name. The new name replaces the whole legend -- the path, the array
+indices, the case prefix and the time at a time-based array all go -- so
+a figure of two probes from two cases can be read as ``Probe A`` and
+``Probe B`` rather than as two paths. A blank name is refused, and the
+dialogue stays open for another ask.
+
+The name is kept on the curve, so moving a slider or re-reading the
+curve spells the name again rather than the derived label, and a session
+saves it with the window and puts it back on restore. A renamed curve
+offers :guilabel:`Restore original name` in its sub-menu, which puts the
+derived label back. The same sub-menu is answered one panel at a time on
+a :guilabel:`Table Plot View` and a :guilabel:`Stacked Plot View`.
 
 MultiPlot features
 ------------------

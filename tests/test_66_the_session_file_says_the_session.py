@@ -313,16 +313,16 @@ def test_a_file_of_another_root_is_refused_naming_that_root():
 @pytest.mark.ui
 def test_a_file_of_another_version_is_refused_naming_both_versions():
     """Guessing a format this module does not know is how a session comes back
-    describing less than it says. Version 5 is read -- it simply carries no
-    `<Transform>`, the same answer as a curve nobody scaled; version 7 is not,
+    describing less than it says. Version 6 is read -- it simply carries no
+    `<Legend>`, the same answer as a legend nobody renamed; version 8 is not,
     because there is nothing to guess from."""
-    path = _write('future.vsess', '<IMASVizSession version="7"><Case uri="x"/>'
+    path = _write('future.vsess', '<IMASVizSession version="8"><Case uri="x"/>'
                                   '</IMASVizSession>')
 
     with pytest.raises(ValueError) as raised:
         QVizSessionFile.read(path)
 
-    assert '"7"' in str(raised.value) and 'writes version 6' \
+    assert '"8"' in str(raised.value) and 'writes version 7' \
         in str(raised.value)
 
 
@@ -938,7 +938,7 @@ def test_a_session_of_an_older_version_names_no_plugin_window():
 
 
 @pytest.mark.ui
-def test_a_plugin_window_written_by_this_release_is_version_6():
+def test_a_plugin_window_written_by_this_release_is_version_7():
     written = QVizSessionFile(
         cases=[QVizSessionCase(uri=URI, dd_version=None, label=None, loads=[],
                                expanded=[], selection=[],
@@ -949,7 +949,7 @@ def test_a_plugin_window_written_by_this_release_is_version_6():
     with open(written) as handle:
         body = handle.read()
 
-    assert 'version="6"' in body and '<PluginWindow' in body
+    assert 'version="7"' in body and '<PluginWindow' in body
 
 
 @pytest.mark.ui

@@ -199,13 +199,39 @@ is never absent (the palette hands one out), an affine is. So a window nobody
 dressed writes no ``<Transform>``, and its curves come back at the scale the case
 holds.
 
-Versions 1 to 6 are all read, and writing produces 6. A version 1 file simply
+Version 7, and what it adds
+---------------------------
+
+A session of version 6 came back with its pens, its labels, its colours, its
+zoom and its scales -- and with every legend spelled from the path again. A
+curve a hand had renamed for the comparison at hand, say ``Flux loop 3``, came
+back as ``magnetics/flux_loop[3]/flux/data`` under axes and pens that had both
+come back: the name a hand gives a curve is the state of a *trace*, and no
+element said which trace carried one.
+
+So version 7 writes, under the ``<Quantity>`` whose trace was renamed:
+
+* ``<Legend trace="N" text="..."/>`` -- the name the hand gave the trace,
+  ``trace`` ranking it among the traces *of that quantity*, exactly as
+  ``<Style>`` and ``<Transform>`` do and for the same reason: a quantity
+  read at several rows draws several traces, and the order the window
+  holds them in is the order they were drawn, not an identity.
+
+The name is the whole legend: the path, the indices, the case prefix and
+the time at a time-based array all go, and the file does not re-spell any
+of them on restore -- the name the hand chose is what the screen held, and
+a slider moved after the restore re-spells the *other* curves, not this
+one. A curve nobody renamed writes no ``<Legend>``, and a file that names
+an empty one is refused: a legend that says nothing is not a name.
+
+Versions 1 to 7 are all read, and writing produces 7. A version 1 file simply
 has no state element, which is the same as the user having set nothing; a version
 2 file has no ``<PluginWindow>``, which is the same as having no plugin window
 open; a version 3 file has no ``<Style>``, which is the same as nobody having
 styled anything; a version 4 file has no ``<ColourScale>``, which is the same as
 a picture drawn with the colours it opens with; a version 5 file has no
-``<Transform>``, which is the same as a curve nobody scaled.
+``<Transform>``, which is the same as a curve nobody scaled; a version 6 file
+has no ``<Legend>``, which is the same as a legend nobody renamed.
 
 One version, and a refusal rather than a guess: ``version`` is checked, and an
 element this module does not know is named in a ``ValueError``. Ignoring what it
@@ -226,14 +252,23 @@ QVizSessionExpanded = namedtuple('QVizSessionExpanded', 'ids occurrence')
 QVizSessionSelection = namedtuple('QVizSessionSelection', 'path occurrence')
 QVizSessionQuantity = namedtuple('QVizSessionQuantity',
                                  'path occurrence uri row column styles text '
-                                 'transforms',
+                                 'transforms legendNames',
                                  # A quantity of a version 3 file names no style
                                  # at all, which is the same answer as a trace
                                  # nobody touched: the palette colours it again. A
                                  # quantity of a version 5 file names no
                                  # transform, which is the same answer as a curve
-                                 # at the scale the case holds.
-                                 defaults=((), (), ()))
+                                 # at the scale the case holds. A quantity of a
+                                 # version 6 file names no legend name, which is
+                                 # the same answer as a legend spelled from
+                                 # its path.
+                                 defaults=((), (), (), ()))
+# One trace a hand renamed, and the name it gave it. `trace` ranks it among
+# the traces of its own quantity, exactly as `QVizSessionTransform` does;
+# `text` is the whole legend the screen held, and the restore puts it back
+# through the frame's own `setLegendName`, so a name replayed is kept by
+# the record like a hand's.
+QVizSessionLegendName = namedtuple('QVizSessionLegendName', 'trace text')
 # One trace whose values a hand moved, and the affine on the values as they were
 # last read. `trace` ranks it among the traces of its own quantity, exactly as
 # `QVizSessionCurveStyle` does; the two numbers are what
@@ -296,17 +331,18 @@ QVizSessionPluginWindow = namedtuple('QVizSessionPluginWindow',
                                      defaults=(None,))
 
 ROOT = 'IMASVizSession'
-VERSION = '6'
-# All six are read. A version 1 file holds no `<Cursors>`, `<View>`, `<Errors>`
+VERSION = '7'
+# All seven are read. A version 1 file holds no `<Cursors>`, `<View>`, `<Errors>`
 # or `<Window>`, which is the same answer as a user who set nothing on those
 # windows; a version 2 file holds no `<PluginWindow>`, which is the same answer
 # as a screen with no plugin window open; a version 3 file holds no `<Style>`,
 # which is the same answer as a figure nobody coloured; a version 4 file holds no
 # `<ColourScale>`, which is the same answer as a picture drawn with the colours it
 # opens with; a version 5 file holds no `<Transform>`, which is the same answer as
-# a curve at the scale the case holds. None is guessed at: what a version does not
-# name comes back as the drawing leaves it.
-READABLE_VERSIONS = ('1', '2', '3', '4', '5', '6')
+# a curve at the scale the case holds; a version 6 file holds no `<Legend>`,
+# which is the same answer as a legend nobody renamed. None is guessed at:
+# what a version does not name comes back as the drawing leaves it.
+READABLE_VERSIONS = ('1', '2', '3', '4', '5', '6', '7')
 
 # The name of the session the application writes when it closes and offers when
 # it starts. A name, not a path: where it lives is the folder's business, and the
@@ -567,6 +603,7 @@ class QVizSessionFile:
                     leaf.set('column', str(quantity.column))
                 self._writeStyles(leaf, quantity.styles)
                 self._writeTransforms(leaf, quantity.transforms)
+                self._writeLegendNames(leaf, quantity.legendNames)
                 self._writeTextStyles(leaf, quantity.text)
             self._writeTextStyles(element, figure.text)
             self._writeColourScale(element, figure.scale)
@@ -622,6 +659,21 @@ class QVizSessionFile:
                 # case, and a rounded one would not come back as the height the
                 # screen held -- a save and a restore would move the curve.
                 child.set(name, repr(float(value)))
+
+    @staticmethod
+    def _writeLegendNames(element, names):
+        """One `<Legend>` per trace of this quantity a hand renamed.
+
+        Nothing is written for a trace whose legend is spelled from its
+        path: that is what a freshly drawn curve answers, so saying it
+        would pin nothing and buy nothing -- and a name, unlike a pen, is
+        recognisable by its presence, so there is no record of *which*
+        traces were touched needed to tell a hand from the drawing.
+        """
+        for name in names or ():
+            child = ET.SubElement(element, 'Legend')
+            child.set('trace', str(name.trace))
+            child.set('text', name.text)
 
     @staticmethod
     def _writeTextStyles(element, styles):
@@ -861,7 +913,7 @@ def _quantityOf(element, path):
                          'names %s without %s.'
                          % (path, 'row' if row is not None else 'column',
                             'column' if row is not None else 'row'))
-    _knownChildren(element, ('Style', 'Transform', 'TextStyle'), path)
+    _knownChildren(element, ('Style', 'Transform', 'TextStyle', 'Legend'), path)
     return QVizSessionQuantity(
         path=_attribute(element, 'path', path, 'Quantity'),
         occurrence=_integer(element, 'occurrence', 0, path),
@@ -870,7 +922,9 @@ def _quantityOf(element, path):
         text=tuple(_textStyleOf(child, path)
                    for child in element.findall('TextStyle')),
         transforms=tuple(_transformOf(child, path)
-                         for child in element.findall('Transform')))
+                         for child in element.findall('Transform')),
+        legendNames=tuple(_legendNameOf(child, path)
+                          for child in element.findall('Legend')))
 
 
 def _styleOf(element, path):
@@ -941,6 +995,36 @@ def _transformOf(element, path):
                          'is drawn at, and a file says what was set.'
                          % (path, trace))
     return QVizSessionTransform(trace=trace, factor=factor, offset=offset)
+
+
+def _legendNameOf(element, path):
+    """One trace of one quantity, and the name a hand gave its legend.
+
+    `trace` is required for the reason `<Style>` gives: a name that does
+    not say which trace it dresses would have to go on all of them, and a
+    quantity read at three rows comes back with three curves renamed by a
+    gesture made on one. An element naming no text, or a blank one, is
+    refused as an empty `<Transform>` is: it renames nothing, and a legend
+    that says nothing is not a name. Unknown attributes are refused, as
+    they are for a transform.
+    """
+    trace = _integer(element, 'trace', None, path)
+    if trace is None:
+        raise ValueError('"%s" holds a <Legend> with no trace: a name says '
+                         'which trace of its quantity it dresses.' % path)
+    if trace < 0:
+        raise ValueError('"%s" gives a <Legend trace="%d">: a trace is ranked '
+                         'from 0.' % (path, trace))
+    for name in element.keys():
+        if name not in ('trace', 'text'):
+            raise ValueError('"%s" gives a <Legend %s="...">: a legend name '
+                             'names trace and text.' % (path, name))
+    text = element.get('text')
+    if text is None or not text.strip():
+        raise ValueError('"%s" holds a <Legend trace="%d"> naming no text: it '
+                         'renames nothing, and a legend that says nothing is '
+                         'not a name.' % (path, trace))
+    return QVizSessionLegendName(trace=trace, text=text)
 
 
 def _textStyleOf(element, path):

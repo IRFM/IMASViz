@@ -69,6 +69,7 @@ from imasviz.VizDataAccess.QVizTensorDataAccess import QVizTensorDataAccess
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveErrors import QVizCurveErrors
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
+from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizEventMarks import QVizEventMarks
 from imasviz.VizGUI.VizPlot.QVizSpectrumMenu import QVizSpectrumMenu
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
@@ -91,13 +92,20 @@ class QVizTrace:
     `transform` is the record of what the row was read with and of the
     (factor, offset) a hand laid on those values -- so a re-read through a slider
     redraws the row as the hand left it. See `QVizCurveTransform`.
+
+    `legendName` is the name a hand gave this row, or None when the legend is
+    spelled from the path as the drawing spells it. It is kept on the row for
+    the same reason the transform is: a slider re-reads the row, and the name
+    the hand chose has to survive it.
     """
 
     def __init__(self, treeNode, row, curve, asFunctionOfTime, fixed, movable,
-                 pinned, suffix, legend=None, abscissa=None, transform=None):
+                 pinned, suffix, legend=None, abscissa=None, transform=None,
+                 legendName=None):
         self.treeNode = treeNode
         self.row = row
         self.curve = curve
+        self.legendName = legendName
         self.asFunctionOfTime = asFunctionOfTime
         # The abscissa this row was read along. A slider re-reads a row, and it
         # has to re-read it along the axis the figure draws -- not along whatever
@@ -229,6 +237,15 @@ class QVizCurvePlot(QWidget):
                                     self.pgPlotWidget.getViewBox().menu)
         self._transformMenu.aboutToShow.connect(self._refillTransformMenu)
         self.pgPlotWidget.getViewBox().menu.addMenu(self._transformMenu)
+        # *Rename curve ▸*: one sub-menu per curve, named by its legend,
+        # with the name a hand gives it and the way back to the derived
+        # label. Rebuilt on every opening, like the two above, and hung
+        # after *Transform curve* -- naming a curve and dressing its
+        # values are two questions, as they are for *Configure Plot*.
+        self._renameMenu = QMenu('Rename curve',
+                                 self.pgPlotWidget.getViewBox().menu)
+        self._renameMenu.aboutToShow.connect(self._refillRenameMenu)
+        self.pgPlotWidget.getViewBox().menu.addMenu(self._renameMenu)
         # The other line the manual documents on a plot display, *Configure Plot*.
         # The dialogue has been in the package since T32 and only the plots of the
         # Profiles plugin offered it, because its three questions were answered in
@@ -789,6 +806,37 @@ class QVizCurvePlot(QWidget):
             operations(subMenu, [trace.curve])
             self._transformMenu.addMenu(subMenu)
 
+    def _refillRenameMenu(self):
+        """One sub-menu per curve the figure holds now, named by its legend.
+
+        Rebuilt on every opening, so the lines answer for the curves on
+        screen and not for the ones at the last right click. Each sub-menu
+        binds the curve it names, not its draw-order index. The name is
+        asked in a dialogue; the way back to the derived label is offered
+        only for a curve a hand has renamed, so the menu never offers to
+        restore a label that was never taken off.
+        """
+        from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill \
+            import refill as refillMenu
+        refillMenu(self._renameMenu)
+        self._renameMenu.setEnabled(bool(self._curves))
+        for trace in self._curves:
+            label = getattr(trace.legend, 'text', None) \
+                or self.labelOf(trace, trace.fixed)
+            subMenu = QMenu(label, self._renameMenu)
+            action = QAction('Rename curve…', subMenu)
+            action.triggered.connect(
+                lambda checked=False, curve=trace.curve:
+                askRename(self, curve))
+            subMenu.addAction(action)
+            if trace.legendName is not None:
+                action = QAction('Restore original name', subMenu)
+                action.triggered.connect(
+                    lambda checked=False, curve=trace.curve:
+                    self.clearLegendName(curve))
+                subMenu.addAction(action)
+            self._renameMenu.addMenu(subMenu)
+
     def _removeTrace(self, trace):
         """Take one trace off, resolved by identity, as the menu bound it."""
         for index, held in enumerate(self._curves):
@@ -899,6 +947,54 @@ class QVizCurvePlot(QWidget):
         strip = getattr(self, 'transformStrip', None)
         if strip is not None:
             strip.refresh()
+
+    # ---------------------------------------------------------- what a hand names
+
+    def legendNameOf(self, curve):
+        """The name a hand gave that curve, or None when the legend is derived.
+
+        The name is the trace's own state, kept beside its transform, so a
+        slider re-read -- which re-spells every legend from `labelOf` --
+        keeps it. `setLegendName` is the only place it is laid down.
+        """
+        for trace in self._curves:
+            if trace.curve is curve:
+                return trace.legendName
+        return None
+
+    def setLegendName(self, curve, name):
+        """Name that curve `name`, replacing whatever the legend spelled.
+
+        The whole label goes: the path, the indices, the case prefix. A
+        blank name is refused -- the legend would say nothing at all -- and
+        the name is kept on the trace, so the next `_relabelLegends` spells
+        it again rather than the derived path.
+        """
+        if not name or not str(name).strip():
+            raise ValueError('A legend name must not be blank.')
+        for trace in self._curves:
+            if trace.curve is curve:
+                trace.legendName = str(name).strip()
+                if trace.legend is not None:
+                    trace.legend.setText(trace.legendName)
+                return True
+        return False
+
+    def clearLegendName(self, curve):
+        """Take a hand's name off that curve, and spell the legend again.
+
+        Answers whether the curve was renamed, so a caller can tell a
+        restore that landed from one that found nothing to take off.
+        """
+        for trace in self._curves:
+            if trace.curve is curve:
+                was = trace.legendName is not None
+                trace.legendName = None
+                if trace.legend is not None:
+                    trace.legend.setText(self.labelOf(
+                        trace, self._labelSlices(trace)))
+                return was
+        return False
 
     def transformOf(self, curve):
         """The (factor, offset) this figure has on that curve, (1, 0) when none.
@@ -1111,7 +1207,13 @@ class QVizCurvePlot(QWidget):
         two curves of the same path from different shots are two legends
         and not one name twice. A figure of one case spells no case at
         all: the prefix answers for a mix, not for every curve.
+
+        A name a hand gave this trace replaces all of it -- the path, the
+        indices, the case -- and survives a slider re-read, because the
+        name is kept on the trace and not spelled from where it stands.
         """
+        if trace.legendName is not None:
+            return trace.legendName
         return self._casePrefixFor(trace.treeNode) + \
             elementLabel(trace.treeNode, trace.pinned, slices,
                          trace.fixed) + trace.suffix

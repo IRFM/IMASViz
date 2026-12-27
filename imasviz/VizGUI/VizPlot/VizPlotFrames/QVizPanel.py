@@ -43,6 +43,7 @@ from imasviz.VizGUI.VizGuiCustomization import QVizStyle
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
+from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
 
@@ -99,6 +100,13 @@ class QVizPanel(QWidget):
                                     self.pgPlotWidget.getViewBox().menu)
         self._transformMenu.aboutToShow.connect(self._refillTransformMenu)
         self.pgPlotWidget.getViewBox().menu.addMenu(self._transformMenu)
+        # *Rename curve ▸*: one sub-menu per curve this panel drew, with
+        # the name a hand gives it and the way back to the derived label.
+        # Rebuilt on every opening, like *Transform curve*.
+        self._renameMenu = QMenu('Rename curve',
+                                 self.pgPlotWidget.getViewBox().menu)
+        self._renameMenu.aboutToShow.connect(self._refillRenameMenu)
+        self.pgPlotWidget.getViewBox().menu.addMenu(self._renameMenu)
         # The words the panel holds instead of a curve, when the read refused
         # the quantity: read by whoever wants to say which panel refused what.
         self.refusalText = None
@@ -118,6 +126,13 @@ class QVizPanel(QWidget):
         # survive that read or it is a coat of paint, not a state. See
         # `QVizCurveTransform`.
         self._transforms = {}
+        # {curve: name} -- the name a hand gave a curve of this panel, or
+        # nothing when its legend is spelled from the quantity as the
+        # drawing spells it. Kept on the panel for the same reason the
+        # transforms are: `refresh` re-spells every legend, and the name
+        # the hand chose has to survive it.
+        self._legendNames = {}
+        self._rawName = None
 
         # What a hand left on this panel's curves, under the plot and above
         # the slice band: hidden until a transform lands, then one row per
@@ -227,6 +242,7 @@ class QVizPanel(QWidget):
         self.pgPlotWidget.clear()
         self._curves = []
         self._transforms = {}
+        self._legendNames = {}
         self._legendEntries = []
         # The panel says which element of which array it holds, in its title and
         # in the name of each curve. The AOS index is spelled into the path
@@ -335,6 +351,8 @@ class QVizPanel(QWidget):
                                        name=name)
         self._curves = [curve]
         self._transforms = {curve: QVizCurveTransform(*values)}
+        self._legendNames = {}
+        self._rawName = name
         # The abscissa the curve runs along: the window that stacks the
         # panels (`QVizStackedPlot`) settles it on this first panel and
         # checks the rest against it, on the same identity both sides spell.
@@ -398,9 +416,14 @@ class QVizPanel(QWidget):
             return
         self.pgPlotWidget.setTitle(self._titledPath())
         label = self._curveLabel()
-        for text, suffix in self._legendEntries:
-            if text is not None:
-                text.setText(label + suffix)
+        for index, (text, suffix) in enumerate(self._legendEntries):
+            if text is None:
+                continue
+            # A name a hand gave this curve replaces the spelled label,
+            # suffix and all: the hand's name is the whole legend.
+            name = self._legendNames.get(
+                self._curves[index]) if index < len(self._curves) else None
+            text.setText(name if name is not None else label + suffix)
 
     def curveCount(self):
         return len(getattr(self, '_curves', []))
@@ -600,6 +623,72 @@ class QVizPanel(QWidget):
             subMenu = QMenu(label, self._transformMenu)
             operations(subMenu, [curve])
             self._transformMenu.addMenu(subMenu)
+
+    def _refillRenameMenu(self):
+        """One sub-menu per curve this panel drew now, named by its legend.
+
+        Rebuilt on every opening, so the lines answer for the curves on
+        screen and not for the ones at the last right click. Each sub-menu
+        binds the curve it names, not its draw-order index. The name is
+        asked in a dialogue; the way back to the derived label is offered
+        only for a curve a hand has renamed.
+        """
+        from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill \
+            import refill as refillMenu
+        refillMenu(self._renameMenu)
+        self._renameMenu.setEnabled(bool(self._curves))
+        for label, curve in self.transformEntries():
+            subMenu = QMenu(label, self._renameMenu)
+            action = QAction('Rename curve…', subMenu)
+            action.triggered.connect(
+                lambda checked=False, curve=curve:
+                askRename(self, curve))
+            subMenu.addAction(action)
+            if self.legendNameOf(curve) is not None:
+                action = QAction('Restore original name', subMenu)
+                action.triggered.connect(
+                    lambda checked=False, curve=curve:
+                    self.clearLegendName(curve))
+                subMenu.addAction(action)
+            self._renameMenu.addMenu(subMenu)
+
+    def legendNameOf(self, curve):
+        """The name a hand gave that curve, or None when the legend is derived."""
+        return self._legendNames.get(curve)
+
+    def setLegendName(self, curve, name):
+        """Name that curve `name`, replacing whatever its legend spelled.
+
+        The whole label goes, suffix and all. A blank name is refused --
+        the legend would say nothing at all. The name is kept on the
+        panel, so the next `sayWhereItStands` spells it again rather
+        than the derived path.
+        """
+        if not name or not str(name).strip():
+            raise ValueError('A legend name must not be blank.')
+        if curve not in self._curves:
+            return False
+        self._legendNames[curve] = str(name).strip()
+        if self._plan is None:
+            curve.opts['name'] = self._legendNames[curve]
+        else:
+            self.sayWhereItStands()
+        return True
+
+    def clearLegendName(self, curve):
+        """Take a hand's name off that curve, and spell its legend again.
+
+        Answers whether the curve was renamed, so a caller can tell a
+        restore that landed from one that found nothing to take off.
+        """
+        if curve not in self._legendNames:
+            return False
+        del self._legendNames[curve]
+        if self._plan is None:
+            curve.opts['name'] = self._rawName
+        else:
+            self.sayWhereItStands()
+        return True
 
     def transformEntries(self):
         """[(legend label, curve)] for every curve this panel drew, in draw order.

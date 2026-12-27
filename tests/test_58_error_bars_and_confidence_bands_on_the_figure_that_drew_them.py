@@ -88,10 +88,13 @@ WITHOUT_ERRORS = 'magnetics/time'
 SECOND = 'magnetics/bpol_probe(0)/field/data'
 
 # pyqtgraph's own four lines, then the three this row carries onto the figure,
-# then the styling line the Configure Plot row carries and the report line beside
-# it. Measured on a curve figure of the reference case, in menu order.
+# then the three sub-menus hung between the error lines and *Configure Plot*
+# -- *Remove curve*, *Transform curve* and *Rename curve* -- then the styling
+# line the Configure Plot row carries and the report line beside it. Measured
+# on a curve figure of the reference case, in menu order.
 PYQTGRAPH_LINES = ['View All', 'X axis', 'Y axis', 'Mouse Mode']
 DOCUMENTED_LINES = [ERROR_BARS, ERROR_BARS_SLICED, CONFIDENCE_BANDS]
+CURVE_SUBMENUS = ['Remove curve', 'Transform curve', 'Rename curve']
 STYLING_LINE = ENTRY
 REPORT_LINE = THIS_WINDOW
 
@@ -196,7 +199,7 @@ def test_the_figure_answers_the_three_lines_the_manual_names(session):
     texts = [action.text() for action
              in frame.pgPlotWidget.getViewBox().menu.actions()
              if action.text()]
-    assert texts == (PYQTGRAPH_LINES + DOCUMENTED_LINES
+    assert texts == (PYQTGRAPH_LINES + DOCUMENTED_LINES + CURVE_SUBMENUS
                      + [STYLING_LINE, REPORT_LINE,
                         'Events', 'Spectrum']), texts
     assert [line for line in DOCUMENTED_LINES if line not in texts] == []

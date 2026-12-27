@@ -62,6 +62,7 @@ from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotAsStacked import \
     QVizPlotAsStacked
 from imasviz.VizGUI.VizPlot.QVizColourScales import mapNamed, restoreColourScale
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import replayTransforms
+from imasviz.VizGUI.VizPlot.QVizLegendName import replayLegendNames
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import replayCurves, replayText
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot import QVizCurvePlot
 
@@ -386,6 +387,7 @@ class QVizRestoreSession:
         """
         self.applyStyles(figure, frame, view)
         self.applyTransforms(figure, frame, view)
+        self.applyLegendNames(figure, frame, view)
         self.applyColourScale(figure, frame, view)
         self.applyCursors(figure, frame, view)
         self.applyErrors(figure, frame, view)
@@ -431,6 +433,41 @@ class QVizRestoreSession:
             if applied < len(asked):
                 log.warning(
                     'The figure "%s" of "%s" scales %d trace(s) of "%s": this '
+                    'window draws %d of them.'
+                    % (figure.key, self.path, len(asked), quantity.path, applied))
+
+    def applyLegendNames(self, figure, frame, view):
+        """The name a hand gave a trace's legend, put back on that trace.
+
+        Like a transform, this goes on before the sliders move: the name
+        is the trace's state, so a re-read under a moved slider re-spells
+        the other curves and keeps this one. It goes through the frame's
+        own `setLegendName`, never by writing the legend item directly:
+        that is the one place the record is laid down, so a replayed name
+        is kept by the record like a hand's, and saving the session again
+        from a window that came back keeps it. A `<Legend>` that cannot
+        land -- the quantity is gone from the tree, or the window draws
+        fewer of its traces than the file named -- is named in the log,
+        like a style that lands on no trace.
+        """
+        log = logging.getLogger(view.uri)
+        for quantity in figure.quantities:
+            if not quantity.legendNames:
+                continue
+            node = self.findNode(view, quantity.path, quantity.occurrence)
+            if node is None:
+                log.warning(
+                    'The name of "%s" is not put back on the figure "%s" of '
+                    '"%s": that quantity is not in the tree of this case, and '
+                    'its window draws no trace to name.'
+                    % (quantity.path, figure.key, self.path))
+                continue
+            asked = [(node, name.trace, name.text)
+                     for name in quantity.legendNames]
+            applied = replayLegendNames(frame, asked)
+            if applied < len(asked):
+                log.warning(
+                    'The figure "%s" of "%s" names %d trace(s) of "%s": this '
                     'window draws %d of them.'
                     % (figure.key, self.path, len(asked), quantity.path, applied))
 
