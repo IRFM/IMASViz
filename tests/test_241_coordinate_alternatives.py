@@ -203,6 +203,48 @@ def test_a_node_without_alternatives_answers_none():
     assert node.getCoordinateAlternatives(1) == []
 
 
+def test_evaluate_path_spells_out_integer_aos_indices():
+    """The runtime check for a substitute ran into `evaluatePath` with
+    integer indices and crashed spelling them into a path.
+
+    The walk writes the indices as the text of the shadow tree, but
+    other producers of a node -- a basket representative, a hand-built
+    node -- hold them as integers. `evaluatePath` spells every path
+    out, so it normalises the values to text itself: a node whose
+    `parameters_values` are integers must answer the same paths as
+    one whose are strings.
+    """
+    node = buildNodeWithAlternatives()
+    node.parameters_values = {'i': 0}
+    node.parametrizedPath = 'core_profiles.profiles_1d[i]'
+    node.getName = lambda: 'pressure_thermal'
+    assert node.evaluatePath('profiles_1d(itime).grid.psi') == \
+        'profiles_1d[itime].grid.psi'
+    assert node.evaluatePath('core_profiles.profiles_1d[i].grid.psi') == \
+        'core_profiles.profiles_1d[0].grid.psi'
+    assert node.evaluateDataPath() == \
+        'core_profiles.profiles_1d[0].pressure_thermal'
+
+
+def test_set_coordinate1_applies_on_a_node_with_integer_indices(qtbot):
+    """The reported failure, end to end: `core_profiles.profiles_1d[i].
+    electrons.density` picking `psi` crashed in `_coordinateValuesOf`
+    because `evaluatePath` concatenated an integer index onto a string.
+    With integer indices, the substitute is checked and applied."""
+    node = buildNodeWithAlternatives()
+    node.parameters_values = {'i': 0}
+    node.resolvePath = lambda path: [0.1, 0.2, 0.3]
+    node.getName = lambda: 'pressure_thermal'
+    # Record the application the way the StubNode tests do: on the
+    # node, not on a list the real node's setCoordinate does not keep.
+    applied = []
+    node.setCoordinate = lambda number, value: applied.append((number, value))
+    handling = makeHandling(node)
+    handling.setCoordinate1('profiles_1d(itime).grid.psi')
+    assert applied == [(1, 'profiles_1d(itime).grid.psi')]
+    assert handling.previews == [True]
+
+
 # ---------------------------------------------------------------------------
 # The runtime menu: default, substitutes, `1..N` -- and a substitute is
 # applied only once the case holds values for it.

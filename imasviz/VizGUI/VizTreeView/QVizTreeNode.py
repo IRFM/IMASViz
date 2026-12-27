@@ -274,7 +274,7 @@ class QVizTreeNode(QTreeWidgetItem):
     def evaluateCoordinate(self, coordinateNumber):
         coordinate = self.evaluateCoordinateVsTime(coordinateNumber)
         if self.time_dependent(self.coordinates[coordinateNumber - 1]):
-            coordinate = coordinate.replace("[itime]", "[" + self.timeValue() + "]")
+            coordinate = coordinate.replace("[itime]", "[" + str(self.timeValue()) + "]")
         return coordinate
 
     def evaluateDataPath(self, itime_value=None):
@@ -285,7 +285,7 @@ class QVizTreeNode(QTreeWidgetItem):
         if itime_value is not None:
             evaluatedPath = evaluatedPath.replace('[itime]', '[' + str(itime_value) + ']')
         for key in self.parameters_values:
-            v = self.parameters_values[key]
+            v = str(self.parameters_values[key])
             evaluatedPath = evaluatedPath.replace('[' + key + ']', '[' + v + ']')
         return evaluatedPath
 
@@ -372,7 +372,12 @@ class QVizTreeNode(QTreeWidgetItem):
         path = self.patchIndices(path)  # replace [i1] by [i], [i2] by [j] and so on
         for i in range(0, self.aos_parents_count):  # loop on all AOSs which contain this path
             index_name = QVizGlobalValues.indices[str(i + 1)]
-            index_value = self.parameters_values[index_name]  # AOS index value for this node
+            # AOS indices are held as integers in some of the producers
+            # (the basket representative, the clone copied by hand) and
+            # as the text the walk wrote in others; both spell the same
+            # index in a path, so the value is normalised to text here,
+            # the one place every path is spelled out.
+            index_value = str(self.parameters_values[index_name])
             s = "[" + index_name + "]"
             aos_valued = path.replace(s, "[" + index_value + "]")
             path = aos_valued
