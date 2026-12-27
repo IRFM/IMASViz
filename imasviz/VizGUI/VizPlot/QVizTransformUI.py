@@ -32,8 +32,7 @@ from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
                                QPushButton, QToolButton, QVBoxLayout, QWidget)
 
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import (NORMALIZE_MODES,
-                                                       OPERATIONS, affineText,
-                                                       composeAffine,
+                                                       OPERATIONS, composeAffine,
                                                        normalizeReference)
 
 
@@ -153,8 +152,11 @@ class QVizTransformStrip(QWidget):
     """What a hand left on the curves under this figure, and the way back off it.
 
     One row per curve whose affine is not the one a freshly drawn curve
-    answers, naming the curve the way its legend does and the affine the way
-    `affineText` spells it, with a *Reset* of its own. The header counts the
+    answers, naming the curve the way its legend does and carrying the two
+    numbers of its affine as fields of their own -- a factor prefixed
+    `×`, then an offset -- with a *Reset* of its own. Either number can be
+    edited where it stands: the edit takes effect on Enter or on leaving the
+    field, and the other number is kept as it stands. The header counts the
     dressed curves and offers *Reset all*. Folded, the header stays and the
     rows go -- the same shape as the slice band, so a figure whose values
     were dressed once does not spend a third of its height saying so.
@@ -242,12 +244,60 @@ class QVizTransformStrip(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         name = QLabel(label, row)
         layout.addWidget(name, 1)
-        layout.addWidget(QLabel(affineText(affine), row))
+
+        factorBox = QDoubleSpinBox(row)
+        factorBox.setPrefix('× ')
+        factorBox.setDecimals(6)
+        factorBox.setRange(-1e12, 1e12)
+        factorBox.setSingleStep(0.1)
+        factorBox.setValue(affine[0])
+        factorBox.editingFinished.connect(
+            lambda curve=curve, box=factorBox:
+            self._commitField(curve, box, 0))
+        layout.addWidget(factorBox)
+
+        layout.addWidget(QLabel('offset', row))
+        offsetBox = QDoubleSpinBox(row)
+        offsetBox.setDecimals(6)
+        offsetBox.setRange(-1e12, 1e12)
+        offsetBox.setSingleStep(1.0)
+        offsetBox.setValue(affine[1])
+        offsetBox.editingFinished.connect(
+            lambda curve=curve, box=offsetBox:
+            self._commitField(curve, box, 1))
+        layout.addWidget(offsetBox)
+
         reset = QPushButton('Reset', row)
         reset.clicked.connect(
             lambda checked=False, curve=curve: self._reset(curve))
         layout.addWidget(reset)
         return row
+
+    def _commitField(self, curve, box, field):
+        """Lay one edited field on the curve, the other kept as it stands.
+
+        `field` is 0 for the factor, 1 for the offset. The affine is read
+        fresh, not from the row that built the box, so an edit lands on the
+        curve's state as it stands. A factor of zero is refused -- the
+        curve would collapse onto a line -- and the box is put back to the
+        value it was edited from. Anything else goes through
+        `setTransform`, the one place an affine is written, which rebuilds
+        this strip: the box is never touched again after the call.
+        """
+        source = self._source() if self._source is not None else None
+        if source is None:
+            self.refresh()
+            return
+        current = source.transformOf(curve)
+        new = list(current)
+        new[field] = float(box.value())
+        if field == 0 and new[0] == 0.0:
+            box.setValue(current[0])
+            return
+        if tuple(new) == current:
+            return
+        if not source.setTransform(curve, new[0], new[1]):
+            self.refresh()
 
     def _reset(self, curve):
         source = self._source() if self._source is not None else None

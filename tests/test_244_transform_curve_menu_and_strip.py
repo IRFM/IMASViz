@@ -21,7 +21,7 @@ the agent's tools use, so a gesture asked here is a gesture asked anywhere.
 import numpy as np
 import pyqtgraph as pg
 import pytest
-from PySide6.QtWidgets import QDialog, QLabel, QWidget
+from PySide6.QtWidgets import QDialog, QDoubleSpinBox, QLabel, QWidget
 
 from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
 from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
@@ -285,6 +285,11 @@ def test_reset_of_one_curve_leaves_the_other_dressed(session, monkeypatch):
     np.testing.assert_allclose(curves[1].yData, raws[1] * 2.0)
 
 
+def spinBoxes(strip):
+    """The editable fields of the strip, factor first, offset second."""
+    return strip.findChildren(QDoubleSpinBox)
+
+
 def test_the_strip_says_what_a_hand_left_and_resets_it(session, monkeypatch):
     frame = figureOf(session, [FIRST, SECOND])
     strip = frame.transformStrip
@@ -297,7 +302,7 @@ def test_the_strip_says_what_a_hand_left_and_resets_it(session, monkeypatch):
     assert strip.summaryLabel.text() == '1 curve transformed'
     labels = [label.text() for label in strip.findChildren(QLabel)]
     assert legendTexts(frame)[0] in labels
-    assert '× 2' in labels
+    assert [box.value() for box in spinBoxes(strip)] == [2.0, 0.0]
 
     # Folded, the header stays and the rows go.
     strip.toggleFold()
@@ -331,7 +336,7 @@ def test_taking_a_dressed_curve_off_takes_its_row_with_it(session, monkeypatch):
     assert strip.summaryLabel.text() == '1 curve transformed'
     labels = [label.text() for label in strip.findChildren(QLabel)]
     assert remaining in labels
-    assert labels.count('× 2') == 1
+    assert [box.value() for box in spinBoxes(strip)] == [2.0, 0.0]
 
     frame.removeCurve()
     assert strip.isHidden()
@@ -349,6 +354,84 @@ def test_a_gui_transform_survives_the_session_helpers(session, monkeypatch):
     fresh = figureOf(session, [FIRST])
     assert replayTransforms(fresh, transforms) == 1
     assert fresh.transformOf(fresh.curves()[0]) == (2.0, 0.0)
+
+
+# ------------------------------------------------------- editing where it stands
+
+def test_a_row_edits_the_factor_and_the_offset_in_place(session, monkeypatch):
+    frame = figureOf(session, [FIRST])
+    strip = frame.transformStrip
+    curve = frame.curves()[0]
+    raw = np.asarray(curve.yData, dtype=float).copy()
+
+    fakeDialog(monkeypatch, 2.0, [QDialog.Accepted])
+    operationOf(openTransformMenu(frame)[1], 'Scale…').trigger()
+    assert frame.transformOf(curve) == (2.0, 0.0)
+
+    factorBox, _offsetBox = spinBoxes(strip)
+    factorBox.setValue(3.5)
+    factorBox.editingFinished.emit()
+    assert frame.transformOf(curve) == (3.5, 0.0)
+    np.testing.assert_allclose(curve.yData, raw * 3.5)
+
+    _factorBox, offsetBox = spinBoxes(strip)
+    offsetBox.setValue(-2.0)
+    offsetBox.editingFinished.emit()
+    assert frame.transformOf(curve) == (3.5, -2.0)
+    np.testing.assert_allclose(curve.yData, raw * 3.5 - 2.0)
+
+
+def test_a_zero_factor_is_refused_and_the_box_put_back(session, monkeypatch):
+    frame = figureOf(session, [FIRST])
+    strip = frame.transformStrip
+    curve = frame.curves()[0]
+
+    fakeDialog(monkeypatch, 2.0, [QDialog.Accepted])
+    operationOf(openTransformMenu(frame)[1], 'Scale…').trigger()
+
+    factorBox, _offsetBox = spinBoxes(strip)
+    factorBox.setValue(0.0)
+    factorBox.editingFinished.emit()
+
+    assert frame.transformOf(curve) == (2.0, 0.0)
+    assert factorBox.value() == 2.0
+
+
+def test_editing_the_factor_back_to_one_takes_the_row_with_it(
+        session, monkeypatch):
+    frame = figureOf(session, [FIRST])
+    strip = frame.transformStrip
+    curve = frame.curves()[0]
+
+    fakeDialog(monkeypatch, 2.0, [QDialog.Accepted])
+    operationOf(openTransformMenu(frame)[1], 'Scale…').trigger()
+    assert not strip.isHidden()
+
+    factorBox, _offsetBox = spinBoxes(strip)
+    factorBox.setValue(1.0)
+    factorBox.editingFinished.emit()
+
+    assert frame.transformOf(curve) == (1.0, 0.0)
+    assert strip.isHidden()
+
+
+def test_a_panel_row_edits_the_factor_and_the_offset_in_place(qapp):
+    panel = QVizPanel(object())
+    panel.plotRaw([0.0, 1.0, 2.0], [1.0, 2.0, 3.0], 'test quantity')
+    curve = panel.curves()[0]
+
+    assert panel.setTransform(curve, 2.0, 0.0)
+    factorBox, _offsetBox = spinBoxes(panel.transformStrip)
+    factorBox.setValue(4.0)
+    factorBox.editingFinished.emit()
+    assert panel.transformOf(curve) == (4.0, 0.0)
+    np.testing.assert_allclose(curve.yData, [4.0, 8.0, 12.0])
+
+    _factorBox, offsetBox = spinBoxes(panel.transformStrip)
+    offsetBox.setValue(-1.0)
+    offsetBox.editingFinished.emit()
+    assert panel.transformOf(curve) == (4.0, -1.0)
+    np.testing.assert_allclose(curve.yData, [3.0, 7.0, 11.0])
 
 
 # ------------------------------------------------------------------ on a panel

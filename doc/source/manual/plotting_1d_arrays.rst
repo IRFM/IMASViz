@@ -816,13 +816,17 @@ beside the values the figure read, so moving a slider or re-reading the
 curve brings the new values under the same factor, and a session saves it
 with the window and puts it back on restore.
 
-Under the figure, a strip lists the curves a hand has dressed, with the
-transform spelled out beside each -- :guilabel:`× 2`, :guilabel:`+ 3`, or
-:guilabel:`× 2 − 3`. It appears as soon as one curve is transformed, and
-disappears when none is. Each row carries its own :guilabel:`Reset`, and
-the header carries a :guilabel:`Reset all`; the strip can also be folded
-to its header alone. Taking a transform off puts the values back exactly
-as the last read left them.
+Under the figure, a strip lists the curves a hand has dressed. Each row
+carries the factor and the offset of the curve's transform as fields of
+their own -- :guilabel:`× 2` with an offset of :guilabel:`0`, say -- and
+either number can be edited where it stands: type a new value and press
+Enter (or leave the field), and the curve is redrawn with the other number
+kept as it stands. A factor of zero is refused, and the field is put back
+to the value it was edited from. The strip appears as soon as one curve
+is transformed, and disappears when none is. Each row carries its own
+:guilabel:`Reset`, and the header carries a :guilabel:`Reset all`; the
+strip can also be folded to its header alone. Taking a transform off puts
+the values back exactly as the last read left them.
 
 The same sub-menu and strip are answered one panel at a time on a
 :guilabel:`Table Plot View` and a :guilabel:`Stacked Plot View`.
