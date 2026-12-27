@@ -193,21 +193,20 @@ class QVizSaveSession:
 
     @staticmethod
     def basketsOf(view):
-        """The baskets of this view's dock, in the order they were made.
+        """The baskets of this view, in the order they were made.
 
-        Asked of the frame's panel, which is where a basket lives -- not
-        of this command. A view built by hand, without a frame, answers
-        no basket, the same as a shot view whose user never made one.
+        Asked of the baskets the view holds (`QVizBaskets.basketData`),
+        which live as roots of the view's own tree -- not of this
+        command. A view built by hand, without baskets, answers no
+        basket, the same as a shot view whose user never made one.
         """
-        panel = getattr(getattr(view, 'parent', None), 'basketPanel', None)
-        if panel is None:
-            return ()
+        from imasviz.VizGUI.VizTreeView.QVizBaskets import basketData
         return [QVizSessionBasket(
             name=name,
             nodes=[QVizSessionBasketNode(path=entry.path,
                                          occurrence=entry.occurrence)
                    for entry in entries])
-            for name, entries in panel.basketData()]
+            for name, entries in basketData(view)]
 
     @staticmethod
     def labelOf(view):

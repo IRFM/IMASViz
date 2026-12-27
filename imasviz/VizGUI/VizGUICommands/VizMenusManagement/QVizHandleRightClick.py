@@ -19,12 +19,16 @@ class QVizHandleRightClick:
           (as right click are currently performed only on signal nodes).
     """
 
-    def execute(self, node, dataTreeView):
+    def execute(self, node, dataTreeView, onMenuBuilt=None):
         """
         Arguments:
             node (QVizTreeNode) : Item (node) from in the QTreeWidget.
             dataTreeView (QVizDataTreeView) : DataTreeView object to which the
             node belongs.
+            onMenuBuilt (callable) : called with the menu once it is built
+            and before it is shown -- the caller adds its own line (a
+            basket entry adds *Remove from basket*) to the menu the node
+            itself offers, without rebuilding it.
         """
 
         self.popupmenu = dataTreeView.popupmenu
@@ -75,5 +79,7 @@ class QVizHandleRightClick:
                 showMenu = True
 
         if showMenu:
+            if onMenuBuilt is not None:
+                onMenuBuilt(self.popupmenu)
             self.popupmenu.exec_(
                 dataTreeView.viewport().mapToGlobal(dataTreeView.pos))

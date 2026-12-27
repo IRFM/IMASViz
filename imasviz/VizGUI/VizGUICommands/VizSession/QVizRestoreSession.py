@@ -227,15 +227,15 @@ class QVizRestoreSession:
         not with the figures: an entry resolves against the view as the
         loads above left it, and a node the file names but the case does
         not hold is said by name and left out, while the basket itself is
-        kept. A view with no frame -- one built by hand -- holds no dock
-        and answers no basket, the same as a shot view whose user never
-        made one.
+        kept. A view with no baskets -- one built by hand -- answers no
+        basket, the same as a shot view whose user never made one.
         """
-        panel = getattr(getattr(view, 'parent', None), 'basketPanel', None)
-        if panel is None or not case.baskets:
+        if not case.baskets:
             return 0
-        from imasviz.VizGUI.VizWidgets.QVizBasketPanel import QVizBasketEntry
-        return panel.restoreBaskets(
+        from imasviz.VizGUI.VizTreeView.QVizBaskets import (QVizBasketEntry,
+                                                             restoreBaskets)
+        return restoreBaskets(
+            view,
             [(basket.name,
               [QVizBasketEntry(node.path, node.occurrence)
                for node in basket.nodes])

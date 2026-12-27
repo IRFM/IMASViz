@@ -7,22 +7,24 @@
 #     Authors L. Fleury, X. Li, D. Penko
 # ****************************************************
 
-"""Baskets of nodes: search the tree by name, keep the pick, put it back.
+"""Baskets of nodes: roots of the tree, entries that stand for real nodes.
 
 A basket stores only the identity of a node -- path and occurrence -- and
 resolves it against the view's `signalsList` whenever a gesture is made.
-That is what makes the tests here possible without a case: a stub view
-with four fake leaves answers the search, the duplicate rule and the
-resolution exactly as the real one does, and the case fixture at the end
-pins the two things a stub cannot: the dock on the frame, and the
+That is what makes most of the tests here possible without a case: a stub
+view (a `QTreeWidget` with four fake leaves) answers the anchoring, the
+clone, the duplicate rule and the resolution exactly as the real one does,
+and the case fixture at the end pins what a stub cannot: the roots in a
+real tree, the left click's documentation and preview, and the
 save/restore round trip through `QVizSaveSession` / `QVizRestoreSession`.
 """
 
 import os
+import sys
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QWidget
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QDialog, QMenu, QTreeWidget, QTreeWidgetItem
 
 from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
 from imasviz.VizGUI.VizConfigurations.QVizConfigurationFile import \
@@ -36,9 +38,15 @@ from imasviz.VizGUI.VizGUICommands.VizSession.QVizRestoreSession \
     import QVizRestoreSession
 from imasviz.VizGUI.VizGUICommands.VizSession.QVizSaveSession \
     import QVizSaveSession
-from imasviz.VizGUI.VizWidgets import QVizBasketPanel as basketUI
-from imasviz.VizGUI.VizWidgets.QVizBasketPanel import (
-    QVizBasket, QVizBasketEntry, QVizBasketPanel)
+from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizPreviewPlot import \
+    QVizPreviewPlot
+from imasviz.VizGUI.VizTreeView import QVizBaskets
+from imasviz.VizGUI.VizTreeView.QVizBaskets import (
+    QVizBasket, QVizBasketEntry, addEntry, basketData, createBasket,
+    matchNodes, removeBasket, removeEntry, renameBasket, resolveNode,
+    restoreBaskets)
+from imasviz.VizGUI.VizWidgets.VizNodeDocumentation.QVizNodeDocumentationPanel \
+    import QVizNodeDocumentationPanel
 from imasviz.VizUtils import QVizPreferences
 
 from conftest import CASE_DATA_DICTIONARY_VERSION, case_uri_or_skip
@@ -52,13 +60,26 @@ THIRD = 'magnetics/bpol_probe(1)/field/data'
 
 
 class _FakeNode:
-    """A leaf as the search answers it: a path, an occurrence, a parametrized path."""
+    """A leaf as the basket answers it: path, occurrence, parametrized path."""
 
     def __init__(self, path, occurrence, parametrized=None):
         self._path = path
         self._occurrence = occurrence
         self._parametrized = parametrized if parametrized is not None \
             else path.replace('(0)', '[i]').replace('(1)', '[i]')
+        self._info = {'Path': path, 'occurrence': occurrence,
+                      'name': path.rsplit('/', 1)[-1].split('(')[0]}
+        self.parametrizedPath = self._parametrized.rsplit('.', 1)[0] \
+            if '.' in self._parametrized else None
+        self.itime_index = None
+        self.aos_parents_count = None
+        self.parameters_values = {}
+        self.parameters_max_values = {}
+        self.coordinates = []
+        self.coordinates_explicitly_time_dependent = {}
+        self.default_coordinates = {}
+        self.coordinate_alternatives = {}
+        self.idsRef = None
 
     def getPath(self):
         return self._path
@@ -69,86 +90,104 @@ class _FakeNode:
     def getParametrizedDataPath(self):
         return self._parametrized
 
+    def getInfoDict(self):
+        return self._info
+
 
 class _FakeDataSource:
     def dataKey(self, node):
         return 'fake::' + node.getPath() + '::' + str(node.getOccurrence())
 
 
-class _FakeView:
-    """The view as a basket answers it: signals, selection, a uri."""
+class _FakeView(QTreeWidget):
+    """The view as a basket answers it: a tree, signals, selection, a uri."""
 
     uri = 'imas:hdf5?case=1'
 
-    def __init__(self, nodes):
+    def __init__(self, nodes, parent=None):
+        super().__init__(parent)
         self.signalsList = nodes
         self.selectedSignalsDict = {}
         self.dataSource = _FakeDataSource()
-
-    def setCurrentItem(self, item):
-        self.current = item
-
-    def scrollToItem(self, item):
-        pass
+        self.baskets = []
+        # The DTVRoot of the real view: a top-level item the baskets
+        # anchor just below.
+        self.DTVRoot = QTreeWidgetItem(self, ['IDSs(imas:hdf5?case=1)'])
 
 
 @pytest.fixture
-def panel(qapp):
-    view = _FakeView([
+def view(qapp):
+    # The clone styling asks the theme colours, which only exist once
+    # the preferences have been built -- as the application does at
+    # start-up, and as the case fixture does for its view.
+    QVizPreferences().build()
+    return _FakeView([
         _FakeNode(FIRST, 0),
         _FakeNode(SECOND, 0),
         _FakeNode(THIRD, 1),
         _FakeNode('equilibrium/time_slice(0)/profiles_1d/f', 0),
     ])
-    parent = QWidget()
-    panel = QVizBasketPanel(view, parent)
-    # The parent must outlive the fixture's frame, or Qt takes the panel
-    # with it: keep it on the panel itself.
-    panel._testParent = parent
-    return panel
 
 
-def test_the_search_filters_live_and_excludes_what_the_basket_holds(panel):
-    widget = panel.createBasket('probes')
-    widget.searchEdit.setText('bpol')
-    assert widget.results.count() == 2
-
-    widget.searchEdit.setText('FLUX')
-    assert widget.results.count() == 1
-
-    panel.addEntry(widget, QVizBasketEntry(SECOND, 0))
-    widget.searchEdit.setText('bpol')
-    assert widget.results.count() == 1
-    assert widget.results.item(0).data(Qt.UserRole) == QVizBasketEntry(THIRD, 1)
+def test_match_nodes_filters_live_and_excludes_what_the_basket_holds(view):
+    nodes = view.signalsList
+    assert [node.getPath() for node in matchNodes(nodes, 'bpol')] == \
+        [SECOND, THIRD]
+    assert [node.getPath() for node in matchNodes(nodes, 'FLUX')] == [FIRST]
+    assert matchNodes(nodes, '  ') == []
+    assert matchNodes(nodes, 'flux_loop[i]') == [nodes[0]]
+    assert [node.getPath() for node in
+            matchNodes(nodes, 'bpol', exclude=[QVizBasketEntry(SECOND, 0)])] \
+        == [THIRD]
 
 
-def test_add_refuses_a_duplicate_and_remove_takes_it_out(panel):
-    widget = panel.createBasket('probes')
+def test_create_basket_anchors_below_the_dtv_root(view):
+    first = createBasket(view, 'probes')
+    second = createBasket(view, 'fields')
+
+    assert view.topLevelItem(0) is view.DTVRoot
+    assert view.topLevelItem(1) is first.root
+    assert view.topLevelItem(2) is second.root
+    assert first.root.parent() is None
+    assert first.root.dataTreeView is view
+    assert view.baskets == [first, second]
+
+
+def test_add_entry_draws_a_clone_and_refuses_duplicates_and_unknown(view):
+    basket = createBasket(view, 'probes')
     entry = QVizBasketEntry(FIRST, 0)
-    assert panel.addEntry(widget, entry)
-    assert not panel.addEntry(widget, entry)
-    assert widget.basket.entries == [entry]
-    assert panel.removeEntry(widget, entry)
-    assert widget.basket.entries == []
-    assert not panel.removeEntry(widget, entry)
+    assert addEntry(view, basket, entry)
+    assert not addEntry(view, basket, entry)
+    assert not addEntry(view, basket, QVizBasketEntry(SECOND, 7))
+    assert basket.entries == [entry]
+
+    clone = basket.root.child(0)
+    assert clone.basketEntry == entry
+    assert clone.basketRoot is basket.root
+    assert clone.getPath() == FIRST
+    assert clone.text(0) == 'magnetics/flux_loop[i]/flux/data'
 
 
-def test_resolve_node_answers_the_live_node_or_none(panel):
+def test_remove_entry_takes_the_clone_out(view):
+    basket = createBasket(view, 'probes')
     entry = QVizBasketEntry(SECOND, 0)
-    assert panel.resolveNode(entry) is panel.view.signalsList[1]
-    assert panel.resolveNode(QVizBasketEntry(SECOND, 7)) is None
-    assert panel.resolveNode(QVizBasketEntry('wall/segmentation', 0)) is None
+    assert addEntry(view, basket, entry)
+    assert basket.root.childCount() == 1
+    assert removeEntry(view, basket, entry)
+    assert basket.entries == []
+    assert basket.root.childCount() == 0
+    assert not removeEntry(view, basket, entry)
 
 
-def test_the_panel_hides_when_its_last_basket_goes(panel):
-    widget = panel.createBasket('probes')
-    assert not panel.isHidden()
-    panel.removeBasket(widget)
-    assert panel.isHidden()
+def test_resolve_node_answers_the_live_node_or_none(view):
+    assert resolveNode(view, QVizBasketEntry(SECOND, 0)) \
+        is view.signalsList[1]
+    assert resolveNode(view, QVizBasketEntry(SECOND, 7)) is None
+    assert resolveNode(view, QVizBasketEntry('wall/segmentation', 0)) is None
 
 
-def test_rename_refuses_a_blank_name_and_keeps_the_old_one(panel, monkeypatch):
-    widget = panel.createBasket('probes')
+def test_rename_refuses_a_blank_name_and_keeps_the_old_one(view, monkeypatch):
+    basket = createBasket(view, 'probes')
 
     class Fake:
         instances = []
@@ -159,8 +198,6 @@ def test_rename_refuses_a_blank_name_and_keeps_the_old_one(panel, monkeypatch):
             Fake.instances.append(self)
 
         def exec(self):
-            # Accepted once, then cancelled: the blank ask is refused, and
-            # the loop asks again before giving up.
             self._asked += 1
             return QDialog.Accepted if self._asked == 1 else QDialog.Rejected
 
@@ -170,11 +207,110 @@ def test_rename_refuses_a_blank_name_and_keeps_the_old_one(panel, monkeypatch):
         def setStatus(self, text):
             self.statuses.append(text)
 
-    monkeypatch.setattr(basketUI, 'QVizBasketNameDialog', Fake)
-    panel.renameBasket(widget)
+    monkeypatch.setattr(QVizBaskets, 'QVizBasketNameDialog', Fake)
+    renameBasket(view, basket)
 
-    assert widget.basket.name == 'probes'
+    assert basket.name == 'probes'
     assert Fake.instances[0].statuses
+
+
+def test_the_search_dialog_filters_live_and_takes_matches_in(view):
+    basket = createBasket(view, 'probes')
+    dialog = QVizBaskets.QVizBasketSearchDialog(view, basket, view)
+    dialog.searchEdit.setText('bpol')
+    assert dialog.results.count() == 2
+
+    dialog.addFromResults(dialog.results.item(0))
+    assert basket.entries == [QVizBasketEntry(SECOND, 0)]
+
+    dialog.searchEdit.setText('bpol')
+    assert dialog.results.count() == 1
+    assert dialog.results.item(0).data(Qt.UserRole) == \
+        QVizBasketEntry(THIRD, 1)
+
+
+def test_entry_right_click_asks_the_menu_of_the_real_node_plus_remove(
+        view, monkeypatch):
+    basket = createBasket(view, 'probes')
+    entry = QVizBasketEntry(FIRST, 0)
+    assert addEntry(view, basket, entry)
+    clone = basket.root.child(0)
+
+    calls = []
+
+    class FakeHandler:
+        def execute(self, node, dataTreeView, onMenuBuilt=None):
+            calls.append((node, dataTreeView, onMenuBuilt))
+
+    import imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizHandleRightClick  # noqa: F401
+    handlerModule = sys.modules[
+        'imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizHandleRightClick']
+    monkeypatch.setattr(handlerModule, 'QVizHandleRightClick', FakeHandler)
+
+    QVizBaskets.entryContextMenu(view, clone, QPoint(0, 0))
+
+    assert len(calls) == 1
+    node, askedView, onMenuBuilt = calls[0]
+    assert node is view.signalsList[0]
+    assert askedView is view
+    menu = QMenu(view)
+    onMenuBuilt(menu)
+    assert menu.actions()[-1].text() == 'Remove from basket'
+    menu.actions()[-1].trigger()
+    assert basket.entries == []
+    assert basket.root.childCount() == 0
+
+
+def test_entry_right_click_on_an_unresolved_node_opens_no_menu(
+        view, monkeypatch):
+    basket = createBasket(view, 'probes')
+    entry = QVizBasketEntry(FIRST, 0)
+    assert addEntry(view, basket, entry)
+    clone = basket.root.child(0)
+    view.signalsList.remove(view.signalsList[0])
+
+    calls = []
+
+    class FakeHandler:
+        def execute(self, node, dataTreeView, onMenuBuilt=None):
+            calls.append(node)
+
+    import imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizHandleRightClick  # noqa: F401
+    handlerModule = sys.modules[
+        'imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizHandleRightClick']
+    monkeypatch.setattr(handlerModule, 'QVizHandleRightClick', FakeHandler)
+
+    QVizBaskets.entryContextMenu(view, clone, QPoint(0, 0))
+    assert calls == []
+
+
+def test_root_right_click_offers_add_rename_remove(view, monkeypatch):
+    basket = createBasket(view, 'probes')
+    captured = []
+
+    class CapturingMenu(QMenu):
+        def exec(self, pos=None):
+            captured.append(self)
+            return 0
+
+    monkeypatch.setattr(QVizBaskets, 'QMenu', CapturingMenu)
+    QVizBaskets.rootContextMenu(view, basket.root, QPoint(0, 0))
+
+    assert [action.text() for action in captured[0].actions()] == \
+        ['Add node…', 'Rename…', 'Remove basket']
+    captured[0].actions()[-1].trigger()
+    assert view.baskets == []
+    assert view.topLevelItemCount() == 1
+
+
+def test_restore_baskets_keeps_the_basket_when_an_entry_is_missing(view):
+    restored = restoreBaskets(view, [
+        ('probes', [QVizBasketEntry(FIRST, 0),
+                    QVizBasketEntry('wall/segmentation', 0),
+                    QVizBasketEntry(SECOND, 0)])])
+    assert restored == 1
+    assert basketData(view) == [('probes', [QVizBasketEntry(FIRST, 0),
+                                            QVizBasketEntry(SECOND, 0)])]
 
 
 # -------------------------------------------------------------- the session file
@@ -281,37 +417,90 @@ def session(qapp):
     return {'view': view, 'api': api, 'frame': frame}
 
 
-def test_the_dock_is_on_the_frame_and_hidden_until_a_basket_exists(session):
-    frame = session['frame']
-    assert frame.dockWidget_baskets.isHidden()
-    assert frame.basketPanel.view is session['view']
+def _realNode(view, path, occurrence):
+    return next(node for node in view.signalsList
+                if node.getPath() == path
+                and node.getOccurrence() == occurrence)
 
-    widget = frame.basketPanel.createBasket('probes')
-    assert not frame.basketPanel.isHidden()
-    assert frame.basketPanel.basketData() == [('probes', [])]
 
-    frame.basketPanel.removeBasket(widget)
-    assert frame.basketPanel.isHidden()
+def test_basket_roots_live_in_the_tree_below_the_dtv_root(session):
+    view = session['view']
+    basket = createBasket(view, 'probes')
+    assert view.topLevelItem(0).text(0).startswith('IDSs(')
+    assert view.topLevelItem(1) is basket.root
+    assert basket.root.parent() is None
+    assert addEntry(view, basket, QVizBasketEntry(FIRST, 0))
+    clone = basket.root.child(0)
+    assert clone.basketEntry == QVizBasketEntry(FIRST, 0)
+    assert clone.getPath() == FIRST
+    assert clone.getParametrizedDataPath() == \
+        _realNode(view, FIRST, 0).getParametrizedDataPath()
+
+
+def test_left_click_on_a_basket_entry_shows_the_real_nodes_documentation_and_preview(
+        session, monkeypatch):
+    view = session['view']
+    basket = createBasket(view, 'probes')
+    assert addEntry(view, basket, QVizBasketEntry(FIRST, 0))
+    clone = basket.root.child(0)
+    realNode = _realNode(view, FIRST, 0)
+
+    documented, previewed = [], []
+    originalShow = QVizNodeDocumentationPanel.showNode
+    monkeypatch.setattr(
+        QVizNodeDocumentationPanel, 'showNode',
+        lambda self, node: (documented.append(node), originalShow(self, node))[1])
+    monkeypatch.setattr(QVizPreviewPlot, 'showNode',
+                        lambda self, node: previewed.append(node))
+
+    view.onLeftClickItem(clone, 0)
+
+    assert view.selectedItem is clone
+    assert view.selectedSignalsDict == {}
+    assert documented == [realNode]
+    assert previewed == [realNode]
+    assert view.ndw.displayedRows()[0].startswith('Node: ')
 
 
 def test_baskets_survive_the_save_and_the_restore(session):
     view = session['view']
-    panel = view.parent.basketPanel
-
-    widget = panel.createBasket('probes')
-    assert panel.addEntry(widget, QVizBasketEntry(FIRST, 0))
-    assert panel.addEntry(widget, QVizBasketEntry(SECOND, 0))
+    # The view is shared by the module's tests: start from no basket,
+    # so the save below answers for the basket this test made alone.
+    for other in list(view.baskets):
+        removeBasket(view, other)
+    basket = createBasket(view, 'probes')
+    assert addEntry(view, basket, QVizBasketEntry(FIRST, 0))
+    assert addEntry(view, basket, QVizBasketEntry(SECOND, 0))
 
     case = QVizSaveSession(session['api']).caseOf(view)
     assert case.baskets == [QVizSessionBasket(
         'probes', [QVizSessionBasketNode(FIRST, 0),
                    QVizSessionBasketNode(SECOND, 0)])]
 
-    for other in list(panel._baskets):
-        panel.removeBasket(other)
-    assert panel.basketData() == []
+    for other in list(view.baskets):
+        removeBasket(view, other)
+    assert basketData(view) == []
 
     restored = QVizRestoreSession(session['api']).restoreBaskets(case, view)
     assert restored == 1
-    assert panel.basketData() == [('probes', [
+    assert basketData(view) == [('probes', [
         QVizBasketEntry(FIRST, 0), QVizBasketEntry(SECOND, 0)])]
+
+
+def test_on_new_basket_creates_a_tree_root(session, monkeypatch):
+    class FakeDialog:
+        def __init__(self, current, parent=None):
+            self._current = current
+
+        def exec(self):
+            return QDialog.Accepted
+
+        def name(self):
+            return 'from menu'
+
+    monkeypatch.setattr(QVizBaskets, 'QVizBasketNameDialog', FakeDialog)
+    basket = session['frame'].onNewBasket()
+
+    assert basket.name == 'from menu'
+    assert basket.root is session['view'].topLevelItem(
+        1 + len(session['view'].baskets) - 1)

@@ -47,6 +47,7 @@ from imasviz.VizGUI.VizTreeView.QVizDataTreeViewBuilder import QVizDataTreeViewB
 from imasviz.VizGUI.VizWidgets.VizNodeDocumentation.QVizNodeDocumentationPanel \
     import QVizNodeDocumentationPanel
 from imasviz.VizGUI.VizTreeView.QVizTreeNode import QVizTreeNode
+from imasviz.VizGUI.VizTreeView import QVizBaskets
 from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
     import QVizLoadOccurrence
 
@@ -116,6 +117,11 @@ class QVizDataTreeView(QTreeWidget):
 
         # List of all nodes which contain a signal (all FLT_1D nodes etc.)
         self.signalsList = []
+
+        # The baskets of this view, in creation order. Each basket's root
+        # is a top-level item of this tree, just below the DTVRoot -- see
+        # QVizBaskets, which owns their lifecycle.
+        self.baskets = []
 
         # Parent of this tree, this is the QVizDataTreeViewFrame
         self.parent = parent
@@ -484,6 +490,36 @@ class QVizDataTreeView(QTreeWidget):
         # (marked with blue fill color in DTV)
         self.setSelectedItem(item=item, mouseButton="LEFT")
 
+        # A basket entry is selected as the entry -- the tree points at
+        # the clone, and nothing is added to the selection of signals --
+        # but what it says about itself is the node it stands for: the
+        # documentation and the preview are asked of the live node the
+        # entry resolves to, exactly as a click on that node would ask
+        # them. A basket root says nothing but its name.
+        basketEntry = getattr(item, 'basketEntry', None)
+        if basketEntry is not None:
+            node = QVizBaskets.resolveNode(self, basketEntry)
+            if node is None:
+                logging.getLogger(self.uri).warning(
+                    'The basket entry "%s" (occurrence %s) is not in the '
+                    'tree: that occurrence is not loaded.'
+                    % (basketEntry.path, basketEntry.occurrence))
+                return
+            if self.ndw is None:
+                logging.getLogger(self.uri).info(
+                    'No node documentation panel in this window: cannot '
+                    'describe the selected node.')
+            else:
+                self.ndw.showNode(node)
+            if (not node.isIDSRoot()) and node.getName() is not None:
+                logging.debug('QVizDataTreeView::onLeftClickItem::calling '
+                              'plotPreviewSignalCommand')
+                QVizSignalHandling(dataTreeView=self,
+                                   treeNode=node).plotPreviewSignalCommand()
+            return
+        if getattr(item, 'basketRecord', None) is not None:
+            return
+
         # Show what this node is in the frame's node documentation panel.
         # A measured consequence of the way this used to work: the lookup by
         # object name missed, the slot raised ValueError, PySide6 printed the
@@ -511,6 +547,23 @@ class QVizDataTreeView(QTreeWidget):
     def contextMenuEvent(self, event):
         """ Custom menu event on the (shift +) right click on the tree item.
         """
+        # A basket is not the tree of the case: an entry answers with the
+        # menu of the node it stands for (plus *Remove from basket*) and
+        # a root with its own add/rename/remove menu, whatever the
+        # modifier keys say.
+        if len(self.selectedItems()) == 1:
+            clicked = self.selectedItems()[0]
+            if getattr(clicked, 'basketEntry', None) is not None:
+                self.setSelectedItem(item=clicked, mouseButton="RIGHT")
+                self.pos = event.pos()
+                QVizBaskets.entryContextMenu(self, clicked, self.pos)
+                return
+            if getattr(clicked, 'basketRecord', None) is not None:
+                self.setSelectedItem(item=clicked, mouseButton="RIGHT")
+                self.pos = event.pos()
+                QVizBaskets.rootContextMenu(self, clicked, self.pos)
+                return
+
         # Get the current state of the modifier keys (SHIFT, CTRL etc.)
         modifiers = QApplication.keyboardModifiers()
         # If shift key is pressed while clicking the right mouse button,
@@ -812,7 +865,6 @@ class QVizDataTreeViewFrame(QMainWindow):
 
         # Set and add dock widgets to QMainWindow
         self.addDockWidgets()
-        self.addBasketDock()
 
         # Set and add menu bar
         self.addMenuBar()
@@ -1092,47 +1144,26 @@ class QVizDataTreeViewFrame(QMainWindow):
                           self.dockWidget_log],
                          [50, 50, 25], Qt.Vertical)
 
-    def addBasketDock(self):
-        """The dock on the left of this shot view, holding its baskets.
-
-        Built once, hidden until the first basket exists: a shot view with
-        no basket spends no width on a panel nobody asked for. The panel
-        is kept on the frame, which is where the session save asks it.
-        """
-        from imasviz.VizGUI.VizWidgets.QVizBasketPanel import QVizBasketPanel
-
-        self.basketPanel = QVizBasketPanel(self.dataTreeView, self)
-        self.dockWidget_baskets = QDockWidget("Baskets", self)
-        self.dockWidget_baskets.setFeatures(QDockWidget.DockWidgetFloatable)
-        self.dockWidget_baskets.setObjectName("DockWidget_Baskets")
-        self.dockWidget_baskets.setWidget(self.basketPanel)
-        self.addDockWidget(Qt.LeftDockWidgetArea, self.dockWidget_baskets)
-        self.dockWidget_baskets.hide()
-
     @Slot()
     def onNewBasket(self):
-        """Create one basket, named by the user, in this shot view's dock.
+        """Create one basket, named by the user, in this shot view's tree.
 
         The name comes from the dialog, defaulting to the next free
-        "Basket N"; a blank name is refused by the dialog itself. The dock
-        comes up with the basket, and stays up until the last one goes.
+        "Basket N"; a blank name is refused by the dialog itself. The
+        basket's root is anchored just below the DTVRoot, in the same
+        tree as the IDS roots.
         """
-        from imasviz.VizGUI.VizWidgets.QVizBasketPanel import \
-            QVizBasketNameDialog
-
-        used = {widget.basket.name for widget in self.basketPanel._baskets}
+        used = {basket.name for basket in self.dataTreeView.baskets}
         number = 1
         while 'Basket %d' % number in used:
             number += 1
-        dialog = QVizBasketNameDialog('Basket %d' % number, self)
+        dialog = QVizBaskets.QVizBasketNameDialog('Basket %d' % number, self)
         while dialog.exec() == QDialog.Accepted:
             name = dialog.name()
             if not name:
                 dialog.setStatus('A basket name must not be blank.')
                 continue
-            self.dockWidget_baskets.show()
-            self.basketPanel.createBasket(name)
-            return self.basketPanel._baskets[-1]
+            return QVizBaskets.createBasket(self.dataTreeView, name)
         return None
 
     @Slot(QMainWindow)

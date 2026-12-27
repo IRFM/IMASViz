@@ -248,27 +248,33 @@ From the shown pop-up menu, select the command
 Baskets of nodes
 ----------------
 
-A basket is a named shortlist of nodes of one shot, kept in a dock on the
-left of the shot view. Unlike a selection -- which is one list, shared by
-every gesture -- a basket is a list of its own, made by searching the tree
-by name, and it stays until its owner takes it out.
+A basket is a named shortlist of nodes of one shot, kept in the same
+tree panel as the IDS roots. Unlike a selection -- which is one list,
+shared by every gesture -- a basket is a list of its own, made by
+searching the tree by name, and it stays until its owner takes it out.
 
 Create a basket from **Actions** -> :guilabel:`New basket...` in the shot
-view's menu bar and give it a name. The dock appears with the first basket
-and hides again when the last one goes. A basket can be folded to its
-header, renamed (double-click its name, or its :guilabel:`Rename` button)
-and removed with :guilabel:`Remove basket`.
+view's menu bar and give it a name. The basket appears as a root of the
+tree, anchored just below the root of the IDS tree and above the IDS
+roots, in the order the baskets were made. It is a list, not a branch of
+the case: it is not a child of the IDS tree root, and it can be folded
+like any other root.
 
-In a basket, type in the search field: the matching nodes of the
-occurrences loaded in this view appear as you type. Choose one -- by
-double-clicking it, or with Enter -- and it joins the list below. Only
-leaves of loaded occurrences are offered; a search never loads an
-occurrence to find a node, and a node already in the basket is taken out
-of the matches. A node can be in several baskets, but only once in each.
+Right-click the basket's root to add, rename or remove it:
+:guilabel:`Add node...` opens a search dialog whose matches -- the
+leaves of the occurrences loaded in this view -- appear as you type;
+choose one by double-clicking it or with Enter, and it joins the basket
+(the dialog stays open for the next one). Only leaves of loaded
+occurrences are offered; a search never loads an occurrence to find a
+node, and a node already in the basket is taken out of the matches. A
+node can be in several baskets, but only once in each.
+:guilabel:`Rename...` asks for a new name, and :guilabel:`Remove basket`
+takes the basket and its entries down.
 
-Each entry behaves like the same node in the tree: clicking it selects
-the node in the tree, and right-clicking it offers the same menu as
-right-clicking the node -- plot, select, preview, documentation -- plus
+Each entry behaves like the same node in the tree. Clicking it selects
+the entry and shows the documentation and the preview of the node it
+stands for. Right-clicking it offers the same menu as right-clicking
+that node -- plot, select, preview, documentation -- plus
 :guilabel:`Remove from basket`. An entry whose occurrence is not loaded
 stays in the list and says so when a gesture is made on it.
 
