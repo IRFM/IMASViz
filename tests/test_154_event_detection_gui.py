@@ -54,16 +54,15 @@ def _frame(qapp):
     return frame
 
 
-def test_the_entry_is_on_the_view_box_menu(qapp):
+def test_the_entry_is_not_offered_on_the_view_box_menu(qapp):
+    # `VizEventDetection` is deactivated: its registration is commented
+    # out, so the frame's view-box menu has no 'Events' sub-menu. The
+    # detection domain logic (`eventMarks`) is still on the frame and is
+    # what the other tests in this file drive.
     frame = _frame(qapp)
     try:
         names = [a.text() for a in frame.pgPlotWidget.getViewBox().menu.actions()]
-        assert 'Events' in names
-        sub = [a.menu() for a in
-               frame.pgPlotWidget.getViewBox().menu.actions()
-               if a.text() == 'Events'][0]
-        words = {a.text() for a in sub.actions()}
-        assert words == {'ELM', 'sawtooth', 'transition L-H', 'Remove the marks'}
+        assert 'Events' not in names
     finally:
         frame.close()
         qapp.processEvents()

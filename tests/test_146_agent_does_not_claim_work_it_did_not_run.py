@@ -38,16 +38,17 @@ Same shape as the rest of ``ask``: refused by name, re-anchored once to
 do the work or read it, refused again on a second ungrounded claim.
 
 The marker family and the window moves were the shapes this guard
-refused by mistake: a phase cut (``find_plasma_phases``) or an event
-detection (``detect_events``) asked with a ``figure_key`` lays its
-marks on a figure that stands, ``clear_event_marks`` takes them off,
+refused by mistake: a phase cut (``find_plasma_phases``) asked with a
+``figure_key`` lays its marks on a figure that stands,
 ``windowed_coupling`` draws its curves on a figure a ``figure_key``
 names, and ``set_image_window`` / ``set_slice_index`` move the window
 of pictures or the slider of a band -- work on the figure -- yet none
 of them was in the table the loop asks when it grounds a claim, so the
 honest "j'ai tracé les marqueurs de phase sur Plot1" after a
 successful cut was refused twice. They are in the table now, and the
-claims they ground stand.
+claims they ground stand. (``detect_events`` and ``clear_event_marks``
+joined them while they were offered; they are deactivated with the
+VizEventDetection plugin and left out with them.)
 
 The other half of the same field run -- three identical Table Plot
 Views from three identical ``plot(mode="table")`` calls -- is the
@@ -566,51 +567,15 @@ def test_phase_markers_laid_on_a_figure_ground_the_claim(qapp):
 
 
 def test_event_marks_laid_on_a_figure_ground_the_claim(qapp):
-    """The same shape for the event marks: `analyze_signal(action=
-    "events")` asked with a `figure_key` lays them on the figure, and
-    the claim stands on the `detect_events` that ran -- the gesture
-    behind the action, not the group name."""
-    core = Core()
-    core._open = {'Plot1'}
-    out = runTurn(core, [
-        LLMResponse(tool_calls=[{
-            'name': 'analyze_signal',
-            'args': {'action': 'events', 'uri': 'imas:hdf5?path=x',
-                     'path': 'magnetics.bpol_probe[0].field.data',
-                     'kind': 'elm', 'figure_key': 'Plot1'}}],
-            content=''),
-        LLMResponse(content='J\'ai tracé les marqueurs des ELM sur '
-                            'Plot1.',
-                    tool_calls=None, finish_reason='stop'),
-    ], 'détecte les ELM et marque-les sur Plot1')
-    assert out['finished'] == [None], \
-        'a detection that marked the figure and an honest claim must ' \
-        'stand: %r' % (out['finished'],)
-    assert 'REFUSAL' not in ' '.join(out['lines'])
-    assert core.calls == ['detect_events'], \
-        'the bookkeeping must read the gesture behind the action'
+    """`analyze_signal(action="events")` is deactivated with the
+    VizEventDetection plugin, so a call of it is no longer resolved to
+    `detect_events`: the loop refuses the unknown action and the model
+    is not offered the gesture behind it."""
+    from imasviz.VizAgent.tools import actionsOf
 
-
-def test_marks_taken_off_ground_the_removal_claimed(qapp):
-    """`clear_event_marks` is work on the figure too: the claim « j'ai
-    retiré les marqueurs » stands on the call that took them off --
-    `retiré` is a change word of the guard's family, and before the
-    fix the gesture was in no set the loop asks."""
-    core = Core()
-    core._open = {'Plot1'}
-    out = runTurn(core, [
-        LLMResponse(tool_calls=[{
-            'name': 'analyze_signal',
-            'args': {'action': 'clear_events', 'figure_key': 'Plot1'}}],
-            content=''),
-        LLMResponse(content='J\'ai retiré les marqueurs de Plot1.',
-                    tool_calls=None, finish_reason='stop'),
-    ], 'retire les marqueurs de Plot1')
-    assert out['finished'] == [None], \
-        'a take-off that ran and an honest claim must stand: %r' \
-        % (out['finished'],)
-    assert 'REFUSAL' not in ' '.join(out['lines'])
-    assert core.calls == ['clear_event_marks']
+    assert 'events' not in actionsOf('analyze_signal')
+    assert 'clear_events' not in actionsOf('analyze_signal')
+    assert 'events_report' not in actionsOf('analyze_signal')
 
 
 def test_a_marker_claim_on_a_figure_the_call_did_not_touch_is_still_refused(qapp):

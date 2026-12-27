@@ -403,17 +403,18 @@ def test_the_three_offers_that_write_a_page_offer_the_word_once():
                           % ', '.join(without)
 
 
-def test_the_rows_of_the_six_actions_declare_the_word():
+def test_the_rows_of_the_five_actions_declare_the_word():
     """The row is what says a call is incomplete or a parameter went to the
     wrong action.
 
     An offer can only declare what every member of its group needs, so for a
     merged group it is the member's row that carries ``comment`` -- and a row
     that leaves it out makes the loop refuse as unknown a call that was
-    perfectly aimed.
+    perfectly aimed. `events_report` is deactivated with the
+    VizEventDetection plugin: its row is gone with its offer.
     """
     for action in ('plot_report', 'case_report', 'case_ids_report',
-                   'events_report', 'windowed_coupling', 'spectrum_report'):
+                   'windowed_coupling', 'spectrum_report'):
         row, required = ACTION_PARAMETERS[action]
         assert 'comment' in row, '%s has no row entry' % action
         assert row['comment']['type'] == ['string', 'null'], \

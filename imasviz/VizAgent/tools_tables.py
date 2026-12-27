@@ -145,15 +145,11 @@ FAMILIES = (
             ('log', 'set_log_scale'),
             ('invert', 'invert_axis'))),
     )),
-    ('the physics of a signal', ('detect_events', 'clear_event_marks',
-                                 'events_report', 'spectrum',
+    ('the physics of a signal', ('spectrum',
                                  'cross_correlation', 'align_signals',
                                  'spectrum_report', 'windowed_coupling',
                                  'derivative'), (
         ('analyze_signal', 'action', (
-            ('events', 'detect_events'),
-            ('clear_events', 'clear_event_marks'),
-            ('events_report', 'events_report'),
             ('spectrum', 'spectrum'),
             ('correlate', 'cross_correlation'),
             ('align', 'align_signals'),
@@ -600,7 +596,7 @@ ACTION_PARAMETERS = {
     # the page prints under its title and labels as what was said rather
     # than what was measured (see `report_document`). No other action of the
     # groups takes it, so a `comment` beside `plot(mode="single")` or
-    # `analyze_signal(action="events")` is refused naming the ask that does.
+    # `analyze_signal(action="spectrum")` is refused naming the ask that does.
     'plot_report': ({
         'figure_key': {'type': 'string'},
         'name': {'type': ['string', 'null']},
@@ -674,42 +670,11 @@ ACTION_PARAMETERS = {
     }, ()),
     # The reads of one leaf's signal. `figure_key` is the parameter the
     # group is named for: several actions take it, for different things
-    # (mark them, take the marks off, put the picture on the page, draw the
-    # coupling or the derivative curve), which is why its description on
-    # the offer spells which action means which.
-    'detect_events': ({
-        'uri': {'type': 'string'},
-        'path': {'type': 'string'},
-        'kind': {'type': 'string', 'enum': ['elm', 'sawtooth', 'lh']},
-        'threshold': {'type': ['number', 'null']},
-        'prominence': {'type': ['number', 'null']},
-        'min_distance': {'type': ['integer', 'number', 'null']},
-        'direction': {'type': ['string', 'null'],
-                      'enum': ['up', 'down', 'both']},
-        'hysteresis': {'type': ['number', 'null']},
-        'along': {'type': ['string', 'null']},
-        'indices': {'type': ['object', 'null']},
-        'figure_key': {'type': ['string', 'null']},
-    }, ('uri', 'path', 'kind')),
-    'clear_event_marks': ({
-        'figure_key': {'type': 'string'},
-    }, ('figure_key',)),
-    'events_report': ({
-        'uri': {'type': 'string'},
-        'path': {'type': 'string'},
-        'kind': {'type': 'string', 'enum': ['elm', 'sawtooth', 'lh']},
-        'threshold': {'type': ['number', 'null']},
-        'prominence': {'type': ['number', 'null']},
-        'min_distance': {'type': ['integer', 'number', 'null']},
-        'direction': {'type': ['string', 'null'],
-                      'enum': ['up', 'down', 'both']},
-        'hysteresis': {'type': ['number', 'null']},
-        'along': {'type': ['string', 'null']},
-        'indices': {'type': ['object', 'null']},
-        'figure_key': {'type': ['string', 'null']},
-        'name': {'type': ['string', 'null']},
-        'comment': {'type': ['string', 'null']},
-    }, ('uri', 'path', 'kind')),
+    # (put the picture on the page, draw the coupling or the derivative
+    # curve), which is why its description on the offer spells which
+    # action means which. The event-detection rows (`detect_events`,
+    # `clear_event_marks`, `events_report`) are deactivated with the
+    # VizEventDetection plugin: their core methods stay, offered nowhere.
     'spectrum': ({
         'uri': {'type': 'string'},
         'path': {'type': 'string'},

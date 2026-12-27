@@ -300,7 +300,9 @@ RegisteredPlugins = {'equilibriumcharts': 'viz_equi.equilibriumcharts',
                      # QVizEquilibriumProfileFigure) stay in the tree, but the line
                      # is not offered anywhere until it is registered again.
                      'VizProfiles_plugin': 'viz_Profiles.VizProfiles_plugin',
-                     'VizEventDetection': 'viz_event_detection.VizEventDetection',
+                     # 'VizEventDetection': 'viz_event_detection.VizEventDetection',
+                     # Deactivated: the plugin and its detection stay in the tree,
+                     # but the line is not offered anywhere until it is registered again.
                      'VizSpectral': 'viz_spectral.VizSpectral',
                      'VizDerivedQuantities': 'viz_derived_quantities.VizDerivedQuantities',
                      'VizPearsonCoupling': 'viz_pearson.VizPearsonCoupling',

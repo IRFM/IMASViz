@@ -252,16 +252,8 @@ the same descriptions. The tools, in the order the faces group them:
        not hold -- naming the rows it does.
    * - the physics of a signal
      - ``analyze_signal``
-     - one tool, and ``action`` says which of the nine reads is meant:
-       ``events`` finds the events of a leaf's series (``elm`` an excursion
-       up, ``sawtooth`` a crash down, ``lh`` a threshold crossing),
-       optionally marked on the window named: one vertical per event on
-       every plot that holds a curve running along a clock, which on a
-       table or a stacked window means **every one of its clock panels**
-       -- a page of quantities is read against one marking; ``clear_events``
-       takes those marks off, each one from the panel it was laid on;
-       ``events_report`` is the same detection as an HTML
-       report. ``spectrum`` is what the series oscillates at -- the dominant
+     - one tool, and ``action`` says which of the six reads is meant:
+       ``spectrum`` is what the series oscillates at -- the dominant
        frequency and period, the leading peaks with their share of the
        power, the share inside a named band; ``correlate`` is how far one
        leaf **lags or leads** another and at what the two oscillate
@@ -287,10 +279,7 @@ the same descriptions. The tools, in the order the faces group them:
        ``curve_stats`` and ``export_curve`` read numbers off the drawn curve.
        The signal is the one
        ``get_signal`` answers, so what is measured and what a figure of the same
-       leaf draws are one read; see :ref:`physical_bricks`. A mark is an
-       instant, so it sits on the axis a curve runs along time: a window whose
-       panels all run along something else is refused with the abscissae it
-       does answer, not sent off to name another window.
+       leaf draws are one read; see :ref:`physical_bricks`.
    * - what a case says
      - ``derived_quantity``
      - one tool for the three numbers a case is judged on, and ``quantity``

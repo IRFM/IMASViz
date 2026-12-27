@@ -877,16 +877,10 @@ TOOLS = [
     # group's, shared with every other tool that takes it.
     #
     # What the sentence no longer has room for, and what the answers say
-    # anyway: an `elm` is an excursion up, a `sawtooth` a crash down, an
-    # `lh` a threshold crossing, and each kind gates itself -- `threshold` /
-    # `prominence` / `min_distance` for the first two, `threshold` /
-    # `direction` / `hysteresis` for the crossing -- a kind refusing a gate
-    # it does not take, by name. The signal detected is the one
-    # ``get_signal`` answers for that leaf, so a detection and a figure of
-    # the same leaf are one read; the marks it puts on a `figure_key` are
-    # capped at 40 and refused when they would be a wall, and "clear_events"
-    # answers how many it took off, being safe when the figure holds none.
-    # A flat or too-short series is refused, and so is a pair of leaves the
+    # anyway: the event actions ("events", "clear_events",
+    # "events_report") are deactivated with the VizEventDetection plugin;
+    # their core methods stay, offered nowhere. A flat or too-short series
+    # is refused, and so is a pair of leaves the
     # case does not hold on one clock or at one length; the lag "correlate"
     # answers comes in samples and in time, with the correlation at the peak
     # and the frequency the two share. A report is self-contained HTML in
@@ -924,8 +918,6 @@ TOOLS = [
     _tool(
         'analyze_signal',
         'What one leaf\'s signal says, and `action` says which ask. '
-        '"events": the events of one `kind`, gated by its parameters. '
-        '"clear_events": those marks off a curve figure. '
         '"spectrum": the dominant frequency, the leading peaks, a band\'s '
         'power. "correlate": how far `path_b` lags `path`, and at what '
         'the two ring. '
@@ -935,13 +927,11 @@ TOOLS = [
         '`method` the read -- "rolling" (a co-moving ramp), '
         '"coherence" (a shared oscillation, a picture). '
         '"derivative": the slope of `path` and its extremes. '
-        '"events_report" / "spectrum_report": the same as a page in '
-        '~/.imasviz/reports. `figure_key` is the window the answer '
-        'goes on.',
+        '"spectrum_report": the same as a page. '
+        '`figure_key` is the window.',
         {'type': 'object', 'properties': {
             'action': {'type': 'string',
-                       'enum': ['events', 'clear_events', 'events_report',
-                                'spectrum', 'correlate', 'align',
+                       'enum': ['spectrum', 'correlate', 'align',
                                 'spectrum_report', 'coupling',
                                 'derivative']},
             'uri': {'type': 'string',
@@ -978,30 +968,6 @@ TOOLS = [
                                          'frequency of the picture, in '
                                          'Hz; left out, the case\'s own '
                                          'span.'},
-            'kind': {'type': 'string',
-                     'enum': ['elm', 'sawtooth', 'lh'],
-                     'description': '"events" and "events_report": which '
-                                    'event; a kind refuses a gate it does '
-                                    'not take'},
-            'threshold': {'type': ['number', 'null'],
-                          'description': 'ELM/sawtooth: value floor. '
-                                         'lh: the level crossed.'},
-            'prominence': {'type': ['number', 'null'],
-                           'description': 'ELM/sawtooth: how far the '
-                                          'excursion must rise off the '
-                                          'baseline.'},
-            'min_distance': {'type': ['integer', 'number', 'null'],
-                             'description': 'ELM/sawtooth: keep the most '
-                                            'prominent of peaks nearer '
-                                            'than this many samples.'},
-            'direction': {'type': ['string', 'null'],
-                          'enum': ['up', 'down', 'both'],
-                          'description': 'lh: L-H (up), H-L (down), or '
-                                         'both.'},
-            'hysteresis': {'type': ['number', 'null'],
-                           'description': 'lh: band the signal must clear '
-                                          'off the level before it '
-                                          're-triggers.'},
             'n_peaks': {'type': ['integer', 'null'],
                         'description': '"spectrum" and "spectrum_report": '
                                        'how many peaks; five left out'},
@@ -1040,9 +1006,8 @@ TOOLS = [
             'figure_key': {'type': ['string', 'null'],
                            'description': SHARED_NOTES['figure_key']},
             'name': {'type': ['string', 'null'],
-                     'description': '"events_report" and "spectrum_report": '
-                                    'the page name; a place, not a name, is '
-                                    'refused.'},
+                     'description': '"spectrum_report": the page name; a '
+                                    'place, not a name, is refused.'},
             'comment': {'type': ['string', 'null'],
                         'description': REPORT_COMMENT_NOTE},
         }, 'required': ['action'], 'additionalProperties': False},
@@ -1069,8 +1034,7 @@ TOOLS = [
     # each in the colour of the signal it came from, so the current
     # plateaus are told apart from the auxiliary. `signal` limits the marks
     # to the one of `signals` it names, so the current curve carries the
-    # current plateaus and not the auxiliary, and `clear_event_marks` then
-    # takes off either every mark or that one signal's. With `name`, the
+    # current plateaus and not the auxiliary. With `name`, the
     # segments, the plateaus and a capture of that figure are written to a
     # report page and its place is in the answer. A `signal` that is not
     # one of `signals`, and a `signal` asked with no `figure_key`, are

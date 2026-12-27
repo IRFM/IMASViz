@@ -180,9 +180,6 @@ What IMASViz ships, and what each one is offered on:
    * - ``VizProfiles_plugin``
      - any IDS root
      - what that IDS holds that can be drawn
-   * - ``VizEventDetection``
-     - a figure
-     - *Événements*: ELM, sawtooth and L-H events marked on the curve on screen
    * - ``VizSpectral``
      - a figure
      - *Spectre*: the peaks of the live curve's spectrum
@@ -690,62 +687,21 @@ IDS with no time base.
 Four questions about the plasma
 -------------------------------
 
-Three of the shipped plugins answer the questions a physicist asks **about the
-signal itself**, rather than about the tree it came from: what events does this
-curve carry, what does it oscillate at, and what does this case say about the
-Greenwald fraction or the beta. Each is offered where its question lives:
+Two of the shipped plugins answer the questions a physicist asks **about the
+signal itself**, rather than about the tree it came from: what does this curve
+oscillate at, and what does this case say about the Greenwald fraction or the
+beta. Each is offered where its question lives:
 
-- the two questions about **the curve on screen** sit on that curve's window --
+- the question about **the curve on screen** sits on that curve's window --
   the right-click menu box of a window of curves;
 - the question about **one case** sits on that shot view's own menu bar.
 
-All three read the numbers the figures already read. The physics is one layer of
+Both read the numbers the figures already read. The physics is one layer of
 this package with no Qt and no case in it -- it takes a time axis, a value axis
 and the parameters of the question -- and both a menu line and a tool of
-:ref:`agentics` ask that layer the same question on the same read. So a mark
-drawn from the right-click menu and a count answered to the agent are the same
-events, found in the same samples. And none of the three invents a number a case
-does not hold: a flat signal, a signal too short, or a leaf the case does not
-carry is a refusal in words, naming what was tried.
-
-Events on a window of curves
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Right-click a window of curves and the sub-menu :guilabel:`Événements` carries
-four lines: :guilabel:`ELM`, :guilabel:`sawtooth`, :guilabel:`transition L-H`
-and :guilabel:`Retirer les marques`.
-
-An ELM is an excursion **up**, a sawtooth a crash **down**, an L-H transition a
-**threshold crossing**. The first two are peaks, gated by their **prominence** --
-how far a peak rises above the nearest lower contour on either side of it -- so
-the ripple under an ELM is not mistaken for a wall of events; the third is a
-crossing, with a hysteresis band so a signal wobbling on the threshold does not
-re-trigger.
-
-The series it runs on is the figure's **live curve** -- the first curve that
-follows the sliders -- read back off what is on the screen. Nothing is re-read
-from the case: what is marked is the curve you are looking at. Each event earns
-one vertical line across the plot, and the window answers how many were posed. A
-window carries **one set of marks**: asking the next kind replaces them, so a
-window shows the ELMs or the sawteeth, not both at once.
-
-Two refusals are worth knowing, because both answer a real state of a curve:
-
-- the figure holds no curve following the sliders (every trace is a kept one), so
-  there is no series to run on;
-- the signal is flat, or too short to carry an event.
-
-And a cap: when a detection answers **more than forty** events the line is
-refused -- more than forty verticals on one window is a wall and not a marking --
-and the answer says so, pointing at the report, which is one row per event
-instead of one line per event. :guilabel:`Retirer les marques` takes the marks
-back off, and says how many it took.
-
-The same three reads are tools, so the agent can mark a figure it drew, or answer
-the count without opening one: ``analyze_signal(action="events")`` (with
-``figure_key`` to mark, or without it to count),
-``analyze_signal(action="clear_events")`` and
-``analyze_signal(action="events_report")``.
+:ref:`agentics` ask that layer the same question on the same read. And neither
+invents a number a case does not hold: a flat signal, a signal too short, or a
+leaf the case does not carry is a refusal in words, naming what was tried.
 
 The spectrum of the live curve
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

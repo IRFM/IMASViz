@@ -83,13 +83,14 @@ SECOND = 'magnetics/bpol_probe(0)/field/data'
 PYQTGRAPH_LINES = ['View All', 'X axis', 'Y axis', 'Mouse Mode']
 ERROR_LINES = ['Show/Hide error bars', 'Show error bars (with slicing)',
                'Show/Hide confidence bands']
-# And the two sub-menus the shipped `FIGURE`-scoped plugins earn on that same box —
-# the event detection of `VizEventDetection`, the spectrum of `VizSpectral`. What
-# each holds inside is pinned where it belongs (test_154, test_160, test_162); they
-# are spelled here because the assertion below freezes the whole box, so a line a
-# plugin adds has to be answered here too — which is how this row went red when the
-# scope `FIGURE` came in: the menu was right, the frozen list was a commit behind.
-BRICK_LINES = ['Events', 'Spectrum']
+# And the one sub-menu the shipped `FIGURE`-scoped plugins earn on that same
+# box — the spectrum of `VizSpectral`. `VizEventDetection` is deactivated, so
+# no 'Events' sub-menu stands beside it. What it holds inside is pinned where
+# it belongs (test_160, test_162); it is spelled here because the assertion
+# below freezes the whole box, so a line a plugin adds has to be answered here
+# too — which is how this row went red when the scope `FIGURE` came in: the
+# menu was right, the frozen list was a commit behind.
+BRICK_LINES = ['Spectrum']
 
 # And the line that writes this window onto a page, hung beside *Configure Plot*
 # and before the bricks: the question it answers is about the window, not about a

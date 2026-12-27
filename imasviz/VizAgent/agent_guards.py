@@ -318,10 +318,11 @@ _CLAIM_NEGATION_RE = re.compile(r'\bnot\b|\bpas\b|\bnever\b')
 # answers the keys it drew as `drawn` for exactly that reading.
 #
 # The marker gestures belong to the draws for the same reason: a phase
-# cut (`find_plasma_phases`) or an event detection (`detect_events`)
-# asked with a `figure_key` lays its marks on a figure that stands --
-# work on that figure, answered as the `figure` the marks went on --
-# and `clear_event_marks` takes them off again. Left out of the table,
+# cut (`find_plasma_phases`) asked with a `figure_key` lays its marks
+# on a figure that stands -- work on that figure, answered as the
+# `figure` the marks went on. (`detect_events` / `clear_event_marks`
+# joined them while they were offered; they are deactivated with the
+# VizEventDetection plugin and left out with them.) Left out of the table,
 # the field run's honest « j'ai tracé les marqueurs de phase sur
 # Plot1 » after a successful `find_plasma_phases(figure_key="Plot1")`
 # met the unperformed-work guard twice: the call had done the work,
@@ -340,7 +341,7 @@ _WORK_GESTURES = frozenset((
     'plot_one', 'plot_slice', 'plot_slices', 'plot_selection',
     'plot_table', 'plot_stacked', 'equilibrium_surfaces',
     'equilibrium_at_time', 'run_plugin', 'find_plasma_phases',
-    'detect_events', 'clear_event_marks', 'windowed_coupling',
+    'windowed_coupling',
     'set_image_window', 'set_slice_index', 'scale_curve', 'shift_curve',
     'normalize_curve', 'reset_curve', 'remove_curve', 'set_axis_range',
     'set_log_scale', 'invert_axis'))

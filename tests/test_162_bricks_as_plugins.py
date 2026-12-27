@@ -13,19 +13,19 @@
 
 """The two FIGURE-scope brick plugins and the mechanism that offers them.
 
-`test_154` pins the detection domain logic and the four lines of the Events
-sub-menu; `test_160` pins the spectral domain logic and the one line of the
-Spectrum sub-menu. This pins the **plugin mechanism** that now builds those
-sub-menus:
+`test_154` pins the detection domain logic; `test_160` pins the spectral
+domain logic and the one line of the Spectrum sub-menu. This pins the
+**plugin mechanism** that builds those sub-menus:
 
 * both plugins declare ``SCOPE = FIGURE`` and ``LABEL`` (the sub-menu title
   the user reads);
-* `figureMenuFor` adds both sub-menus to a real ``QVizCurvePlot``'s
-  view-box menu, and answers how many it added;
+* `figureMenuFor` adds the Spectrum sub-menu to a real ``QVizCurvePlot``'s
+  view-box menu; `VizEventDetection` is deactivated (its registration is
+  commented out), so no 'Events' sub-menu is added, whatever
+  ``Disabled_bricks`` says;
 * a plugin named in ``QVizPreferences.Disabled_bricks`` is absent from the
-  menu, and the other one stays; the frame's domain objects (``eventMarks``,
-  ``spectrumMenu``) are present regardless -- the plugin controls the menu,
-  not the physics;
+  menu; the frame's domain objects (``eventMarks``, ``spectrumMenu``) are
+  present regardless -- the plugin controls the menu, not the physics;
 * the frame is still freed at its refcount after ``del`` (no strong cycle
   from the menu's lambda), which is the T25 invariant that test_58 pins.
 """
@@ -75,17 +75,14 @@ def test_labels_match_the_titles_the_user_reads():
     assert VizSpectral.LABEL == 'Spectrum'
 
 
-def test_figureMenuFor_adds_both_sub_menus(qapp):
-    """Both sub-menus are on the view-box menu after `figureMenuFor` is called."""
+def test_figureMenuFor_adds_the_spectrum_sub_menu_only(qapp):
+    """`VizEventDetection` is deactivated: its registration is commented out,
+    so `figureMenuFor` adds no 'Events' sub-menu. `VizSpectral` stays."""
     frame = _frame(qapp)
     try:
         names = _viewBoxMenuNames(frame)
-        assert 'Events' in names
+        assert 'Events' not in names
         assert 'Spectrum' in names
-        # Four lines in Events (ELM, sawtooth, L-H, clear).
-        ev_menu = [a.menu() for a in frame.pgPlotWidget.getViewBox().menu.actions()
-                   if a.text() == 'Events'][0]
-        assert len(ev_menu.actions()) == 4
         # One line in Spectrum.
         sp_menu = [a.menu() for a in frame.pgPlotWidget.getViewBox().menu.actions()
                    if a.text() == 'Spectrum'][0]
@@ -95,42 +92,32 @@ def test_figureMenuFor_adds_both_sub_menus(qapp):
         qapp.processEvents()
 
 
-def test_a_disabled_plugin_is_absent_from_the_menu(qapp, monkeypatch):
-    """Disabling `VizEventDetection` removes 'Events' from the next frame built.
-
-    The other sub-menu (Spectrum) stays. The domain logic (`eventMarks`) is
+def test_a_deactivated_plugin_is_absent_from_the_menu(qapp):
+    """`VizEventDetection` is deactivated: no 'Events' sub-menu on any frame,
+    whatever `Disabled_bricks` says. The domain logic (`eventMarks`) is
     still on the frame -- the plugin controls the menu, not the physics.
     """
     saved = QVizPreferences.Disabled_bricks
-    # Enable baseline (frame 1) before the disabling, so test_154 still passes.
-    QVizPreferences.Disabled_bricks = frozenset()
-    frame1 = _frame(qapp)
     try:
-        assert 'Events' in _viewBoxMenuNames(frame1)
-    finally:
-        frame1.close()
-        qapp.processEvents()
-
-    try:
-        QVizPreferences.Disabled_bricks = frozenset({'VizEventDetection'})
-        frame2 = _frame(qapp)
+        QVizPreferences.Disabled_bricks = frozenset()
+        frame = _frame(qapp)
         try:
-            names = _viewBoxMenuNames(frame2)
+            names = _viewBoxMenuNames(frame)
             assert 'Events' not in names
             assert 'Spectrum' in names
             # `eventMarks` is still on the frame: the plugin controls the menu,
             # not the domain logic the user can reach programmatically.
-            assert frame2.eventMarks is not None
-            assert frame2.spectrumMenu is not None
+            assert frame.eventMarks is not None
+            assert frame.spectrumMenu is not None
         finally:
-            frame2.close()
+            frame.close()
             qapp.processEvents()
     finally:
         QVizPreferences.Disabled_bricks = saved
 
 
 def test_disabling_spectral_removes_spectre(qapp):
-    """Disabling `VizSpectral` removes 'Spectrum' but not 'Events'."""
+    """Disabling `VizSpectral` removes 'Spectrum'; 'Events' is already gone."""
     saved = QVizPreferences.Disabled_bricks
     try:
         QVizPreferences.Disabled_bricks = frozenset({'VizSpectral'})
@@ -138,7 +125,7 @@ def test_disabling_spectral_removes_spectre(qapp):
         try:
             names = _viewBoxMenuNames(frame)
             assert 'Spectrum' not in names
-            assert 'Events' in names
+            assert 'Events' not in names
         finally:
             frame.close()
             qapp.processEvents()
