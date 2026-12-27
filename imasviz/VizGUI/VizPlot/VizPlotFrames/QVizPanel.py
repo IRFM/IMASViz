@@ -31,7 +31,8 @@ wrong axis.
 import numpy as np
 import pyqtgraph as pg
 
-from PySide6.QtWidgets import QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QLabel, QMenu, QScrollArea, QVBoxLayout, QWidget
 
 from imasviz.VizDataAccess.QVizAxesSpec import QVizAxis
 from imasviz.VizDataAccess.QVizCurveAbscissa import TIME, describe, identityOf
@@ -42,6 +43,7 @@ from imasviz.VizGUI.VizGuiCustomization import QVizStyle
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
+from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
 
 
@@ -89,6 +91,14 @@ class QVizPanel(QWidget):
         # view box's own, so styling one panel cannot reach another.
         self.styling = QVizPlotStyling(self)
         self.styling.addMenuEntry(self.pgPlotWidget.getViewBox().menu)
+        # *Transform curve ▸*: one sub-menu per curve this panel drew, plus
+        # one for every curve at once, rebuilt on every opening. Hung after
+        # *Configure Plot*: the styling of a pen and the dressing of values
+        # are two questions, as they are on a figure of curves.
+        self._transformMenu = QMenu('Transform curve',
+                                    self.pgPlotWidget.getViewBox().menu)
+        self._transformMenu.aboutToShow.connect(self._refillTransformMenu)
+        self.pgPlotWidget.getViewBox().menu.addMenu(self._transformMenu)
         # The words the panel holds instead of a curve, when the read refused
         # the quantity: read by whoever wants to say which panel refused what.
         self.refusalText = None
@@ -109,9 +119,17 @@ class QVizPanel(QWidget):
         # `QVizCurveTransform`.
         self._transforms = {}
 
+        # What a hand left on this panel's curves, under the plot and above
+        # the slice band: hidden until a transform lands, then one row per
+        # dressed curve with its way back off. Refreshed from
+        # `setTransform` / `clearTransform`, the only two places an affine
+        # changes.
+        self.transformStrip = QVizTransformStrip(self)
+
         self.layout = QVBoxLayout(self)
         self.layout.setContentsMargins(0, 0, 0, 0)
         self.layout.addWidget(self.pgPlotWidget)
+        self.layout.addWidget(self.transformStrip)
         self.layout.addWidget(self.sliceControls)
 
     def getPlotAxis(self):
@@ -257,6 +275,9 @@ class QVizPanel(QWidget):
         self.setAxisLabels(treeNode, axesSpec, alongTime)
         self.sliceControls.setSlices(access.slicesFor(treeNode, plotWidget=self,
                                                       as_function_of_time=as_function_of_time))
+        # A re-plot replaces the curves and their transforms: the strip
+        # answers from the new set, not from the one it drew before.
+        self._refreshTransformStrip()
         return len(self._drawnRows)
 
     def _selectRows(self, rows, rowAxis, n_rows):
@@ -323,6 +344,7 @@ class QVizPanel(QWidget):
         self.pgPlotWidget.setLabel('left', quantity)
         self.pgPlotWidget.setLabel('bottom', x_label, units=x_units or '')
         self.sliceControls.setVisible(False)
+        self._refreshTransformStrip()
         return 1
 
     def refresh(self):
@@ -536,6 +558,75 @@ class QVizPanel(QWidget):
 
     # ------------------------- what the curve transforms ask of the panel
 
+    def _refillTransformMenu(self):
+        """One sub-menu per curve this panel drew now, plus one for all of them.
+
+        Rebuilt on every opening, so the lines answer for the curves on
+        screen and not for the ones at the last right click. Each sub-menu
+        binds the curve it names, not its draw-order index: a re-read that
+        redraws the panel would move the index under it. The operations are
+        the four of `QVizCurveTransform`'s head -- scale, shift, normalize,
+        reset -- asked of one curve or of every curve at once; the value is
+        asked in a dialogue, except for reset, which takes the affine off
+        at once.
+        """
+        from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill \
+            import refill as refillMenu
+        refillMenu(self._transformMenu)
+        self._transformMenu.setEnabled(bool(self._curves))
+        if not self._curves:
+            return
+
+        def operations(parent, curves):
+            for operation, label in (('scale', 'Scale…'),
+                                     ('shift', 'Shift…'),
+                                     ('normalize', 'Normalize…')):
+                action = QAction(label, parent)
+                action.triggered.connect(
+                    lambda checked=False, curves=curves, op=operation:
+                    askTransform(self, curves, op))
+                parent.addAction(action)
+            action = QAction('Reset', parent)
+            action.triggered.connect(
+                lambda checked=False, curves=curves:
+                askTransform(self, curves, 'reset'))
+            parent.addAction(action)
+
+        allMenu = QMenu('All curves', self._transformMenu)
+        operations(allMenu, list(self._curves))
+        self._transformMenu.addMenu(allMenu)
+        self._transformMenu.addSeparator()
+        for label, curve in self.transformEntries():
+            subMenu = QMenu(label, self._transformMenu)
+            operations(subMenu, [curve])
+            self._transformMenu.addMenu(subMenu)
+
+    def transformEntries(self):
+        """[(legend label, curve)] for every curve this panel drew, in draw order.
+
+        The strip under the panel spells its rows from these, and the
+        *Transform curve* sub-menu names its sub-menus from them: one
+        spelling, shared by the two places that have to name the same curve.
+        """
+        entries = []
+        for index, curve in enumerate(self.curves()):
+            label = None
+            if index < len(self._legendEntries):
+                text = self._legendEntries[index][0]
+                if text is not None:
+                    label = text.text
+            if not label:
+                label = curve.opts.get('name') or ''
+            if not label and getattr(self, 'treeNode', None) is not None:
+                label = self.displayedPath()
+            entries.append((label, curve))
+        return entries
+
+    def _refreshTransformStrip(self):
+        strip = getattr(self, 'transformStrip', None)
+        if strip is not None:
+            strip.refresh()
+
     def transformOf(self, curve):
         """The (factor, offset) this panel has on that curve, (1, 0) when none."""
         record = self._transforms.get(curve)
@@ -551,6 +642,7 @@ class QVizPanel(QWidget):
             return False
         record.set(factor, offset)
         record.drawInto(curve)
+        self._refreshTransformStrip()
         return True
 
     def clearTransform(self, curve):
@@ -561,6 +653,7 @@ class QVizPanel(QWidget):
         was = record.isTouched()
         record.clear()
         record.drawInto(curve)
+        self._refreshTransformStrip()
         return was
 
     def setAxisLabels(self, treeNode, axesSpec, alongTime):

@@ -101,6 +101,11 @@ REPORT_LINE = THIS_WINDOW
 # frozen here -- its contents are pinned in test_242.
 REMOVE_LINE = 'Remove curve'
 
+# The *Transform curve* sub-menu, hung after *Remove curve* and before
+# *Configure Plot*: its sub-menus are rebuilt on every opening, so only its
+# title is frozen here -- its contents are pinned in test_244.
+TRANSFORM_LINE = 'Transform curve'
+
 # What pyqtgraph leaves a curve drawn without a pen at, measured.
 LIBRARY_DEFAULT = (200, 200, 200)
 HAND = (255, 0, 0)
@@ -183,6 +188,7 @@ def test_the_menu_carries_the_line_the_manual_documents(session):
 
     assert ENTRY not in PYQTGRAPH_LINES + ERROR_LINES
     assert menuLines(frame) == PYQTGRAPH_LINES + ERROR_LINES + [REMOVE_LINE,
+                                                                TRANSFORM_LINE,
                                                                 ENTRY,
                                                                 REPORT_LINE] \
         + BRICK_LINES

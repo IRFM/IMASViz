@@ -93,9 +93,12 @@ are available in the right-click menu.
    named below -- :guilabel:`Show/Hide error bars`,
    :guilabel:`Show error bars (with slicing)`,
    :guilabel:`Show/Hide confidence bands` and :guilabel:`Configure Plot` --
-   and a :guilabel:`Remove curve` sub-menu, which lists each curve of the
+   a :guilabel:`Remove curve` sub-menu, which lists each curve of the
    figure by the name its legend gives it, so one curve can be taken off
-   without touching the others (see :ref:`removing_a_curve`) --
+   without touching the others (see :ref:`removing_a_curve`) -- and a
+   :guilabel:`Transform curve` sub-menu, which scales, shifts or
+   normalises one curve, or every curve at once (see
+   :ref:`transforming_a_curve`) --
    because the figure that drew the curve is the one holding it -- and two
    **sub-menus**, :guilabel:`Événements` and :guilabel:`Spectre`, which answer a
    question about the curve on screen rather than about the window that holds it
@@ -790,6 +793,39 @@ transform off takes it off the bars and the band with it. An offset costs the tw
 extents nothing, because adding to a value adds to neither side of its error, and
 a factor under zero leaves each side on its own side of the curve.
  
+
+.. _transforming_a_curve:
+
+Dressing the values of a curve
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The :guilabel:`Transform curve` sub-menu of the right-click menu dresses
+the values a curve displays: :guilabel:`Scale...` multiplies them by a
+factor, :guilabel:`Shift...` adds an offset, and :guilabel:`Normalize...`
+divides them by a reference of their own -- the largest sample, the first
+sample, or the mean, as the dialogue asks. Each operation is offered for
+every curve of the figure at once (:guilabel:`All curves`) or for one curve,
+named by the name its legend gives it, and each composes on the transform
+the curve already carries: scaling a curve that was shifted scales the
+shift too, and a normalisation divides by the reference of the values as
+they stand. A reference that is zero or not a number is refused, and the
+dialogue stays open for another ask.
+
+A transform is a property of the window, not of the quantity: it is kept
+beside the values the figure read, so moving a slider or re-reading the
+curve brings the new values under the same factor, and a session saves it
+with the window and puts it back on restore.
+
+Under the figure, a strip lists the curves a hand has dressed, with the
+transform spelled out beside each -- :guilabel:`× 2`, :guilabel:`+ 3`, or
+:guilabel:`× 2 − 3`. It appears as soon as one curve is transformed, and
+disappears when none is. Each row carries its own :guilabel:`Reset`, and
+the header carries a :guilabel:`Reset all`; the strip can also be folded
+to its header alone. Taking a transform off puts the values back exactly
+as the last read left them.
+
+The same sub-menu and strip are answered one panel at a time on a
+:guilabel:`Table Plot View` and a :guilabel:`Stacked Plot View`.
 
 MultiPlot features
 ------------------

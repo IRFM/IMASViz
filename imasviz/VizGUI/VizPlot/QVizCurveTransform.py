@@ -123,6 +123,76 @@ class QVizCurveTransform(object):
             self.factor, self.offset, len(self.raw))
 
 
+# ------------------------------------------------------------ composing a hand's ask
+# The rules of the head of this file, as one function the gestures that ask a
+# hand -- the agent's tools, the right-click menu -- compose through, so the
+# order a scale, a shift and a division land in is answered in one place.
+
+OPERATIONS = ('scale', 'shift', 'normalize')
+NORMALIZE_MODES = ('max', 'first', 'mean')
+
+
+def composeAffine(affine, operation, value):
+    """The affine after `operation` with `value`, on top of the one a trace carries.
+
+    `scale` multiplies the factor *and* the offset -- a shift already on the
+    curve is scaled too -- `shift` adds to the offset, and `normalize` divides
+    both by the reference `value`. Anything else is refused by name.
+    """
+    factor, offset = affine
+    if operation == 'scale':
+        return (factor * float(value), offset * float(value))
+    if operation == 'shift':
+        return (factor, offset + float(value))
+    if operation == 'normalize':
+        return (factor / float(value), offset / float(value))
+    raise ValueError('The operation is %r: scale, shift or normalize.' % (operation,))
+
+
+def normalizeReference(values, mode='max'):
+    """The reference a normalize divides by, read off the values as they stand.
+
+    `max` is the largest sample, `first` the sample at index 0, `mean` the
+    mean -- the same three the agent's `normalize_curve` offers. A reference
+    that is zero or not a number is refused by name: dividing by it would
+    paint a picture full of `inf` or `nan`, not a normalised curve.
+    """
+    if mode not in NORMALIZE_MODES:
+        raise ValueError('The mode is %r: max, first or mean.' % (mode,))
+    values = np.asarray(values, dtype=float)
+    if values.size == 0 or not np.isfinite(values).any():
+        raise ValueError('The values hold no finite sample to normalise by.')
+    if mode == 'max':
+        reference = float(np.nanmax(values))
+    elif mode == 'first':
+        reference = float(values.reshape(-1)[0])
+    else:
+        reference = float(np.nanmean(values))
+    if not (np.isfinite(reference) and reference != 0.0):
+        raise ValueError(
+            'The reference in the %s mode is %r: zero or not a number, so '
+            'the division is undefined.' % (mode, reference))
+    return reference
+
+
+def affineText(affine):
+    """The affine as a reader spells it, for the strip under a figure.
+
+    `× 2` when only a factor is on the curve, `+ 3` when only a shift, and
+    `× 2 + 3` when both -- the words the band shows beside the curve they
+    dress, in the same `%g` spelling the rest of the frame uses.
+    """
+    factor, offset = affine
+    if factor == 1.0 and offset == 0.0:
+        return 'as drawn'
+    if offset == 0.0:
+        return '× %g' % factor
+    if factor == 1.0:
+        return ('+ %g' % offset) if offset > 0 else ('− %g' % -offset)
+    return ('× %g + %g' % (factor, offset)) if offset > 0 \
+        else ('× %g − %g' % (factor, -offset))
+
+
 # --------------------------------------------------- what a session asks of a window
 # A session writes what a hand left on a window in the words the window itself
 # uses for it, and it walks the window the way `QVizPlotStyling` walks it: a figure

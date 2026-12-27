@@ -72,6 +72,7 @@ from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
 from imasviz.VizGUI.VizPlot.QVizEventMarks import QVizEventMarks
 from imasviz.VizGUI.VizPlot.QVizSpectrumMenu import QVizSpectrumMenu
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
+from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
 
 
@@ -220,6 +221,14 @@ class QVizCurvePlot(QWidget):
                                  self.pgPlotWidget.getViewBox().menu)
         self._removeMenu.aboutToShow.connect(self._refillRemoveMenu)
         self.pgPlotWidget.getViewBox().menu.addMenu(self._removeMenu)
+        # *Transform curve ▸*: one sub-menu per curve, named by its legend,
+        # plus one for every curve at once. Rebuilt on every opening, like
+        # *Remove curve*, and hung after it, before *Configure Plot* -- the
+        # styling of a pen and the dressing of values are two questions.
+        self._transformMenu = QMenu('Transform curve',
+                                    self.pgPlotWidget.getViewBox().menu)
+        self._transformMenu.aboutToShow.connect(self._refillTransformMenu)
+        self.pgPlotWidget.getViewBox().menu.addMenu(self._transformMenu)
         # The other line the manual documents on a plot display, *Configure Plot*.
         # The dialogue has been in the package since T32 and only the plots of the
         # Profiles plugin offered it, because its three questions were answered in
@@ -261,9 +270,17 @@ class QVizCurvePlot(QWidget):
         # together so the three cannot drift apart.
         self._updateKeepBox()
 
+        # What a hand left on the curves, under the plot and above the
+        # slice band: hidden until a transform lands, then one row per
+        # dressed curve with its way back off. Refreshed from
+        # `setTransform` / `clearTransform`, the only two places an affine
+        # changes.
+        self.transformStrip = QVizTransformStrip(self)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.pgPlotWidget)
+        layout.addWidget(self.transformStrip)
         layout.addWidget(self.sliceControls)
         layout.addWidget(self.keepCurveBox)
 
@@ -685,6 +702,10 @@ class QVizCurvePlot(QWidget):
         # spelled from the legends that are left.
         self._relabelLegends()
         self._updateKeepBox()
+        # A dressed curve that is taken off must leave the strip with it:
+        # the strip answers from the traces still held, and a row for a
+        # curve that is gone would offer a Reset for nothing.
+        self._refreshTransformStrip()
         return len(self._curves)
 
     def setApi(self, api):
@@ -722,6 +743,51 @@ class QVizCurvePlot(QWidget):
             action = QAction('Remove all curves', self._removeMenu)
             action.triggered.connect(self._removeAllCurves)
             self._removeMenu.addAction(action)
+
+    def _refillTransformMenu(self):
+        """One sub-menu per curve the figure holds now, plus one for all of them.
+
+        Rebuilt on every opening, so the lines answer for the curves on
+        screen and not for the ones at the last right click. Each sub-menu
+        binds the curve it names, not its draw-order index: a curve added
+        between the opening and the click would move the index under it.
+        The operations are the four of `QVizCurveTransform`'s head -- scale,
+        shift, normalize, reset -- asked of one curve or of every curve at
+        once; the value is asked in a dialogue, except for reset, which
+        takes the affine off at once.
+        """
+        from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill \
+            import refill as refillMenu
+        refillMenu(self._transformMenu)
+        self._transformMenu.setEnabled(bool(self._curves))
+        if not self._curves:
+            return
+
+        def operations(parent, curves):
+            for operation, label in (('scale', 'Scale…'),
+                                     ('shift', 'Shift…'),
+                                     ('normalize', 'Normalize…')):
+                action = QAction(label, parent)
+                action.triggered.connect(
+                    lambda checked=False, curves=curves, op=operation:
+                    askTransform(self, curves, op))
+                parent.addAction(action)
+            action = QAction('Reset', parent)
+            action.triggered.connect(
+                lambda checked=False, curves=curves:
+                askTransform(self, curves, 'reset'))
+            parent.addAction(action)
+
+        allMenu = QMenu('All curves', self._transformMenu)
+        operations(allMenu, [trace.curve for trace in self._curves])
+        self._transformMenu.addMenu(allMenu)
+        self._transformMenu.addSeparator()
+        for trace in self._curves:
+            label = getattr(trace.legend, 'text', None) \
+                or self.labelOf(trace, trace.fixed)
+            subMenu = QMenu(label, self._transformMenu)
+            operations(subMenu, [trace.curve])
+            self._transformMenu.addMenu(subMenu)
 
     def _removeTrace(self, trace):
         """Take one trace off, resolved by identity, as the menu bound it."""
@@ -818,6 +884,22 @@ class QVizCurvePlot(QWidget):
 
     # ------------------------- what the curve transforms ask of the window
 
+    def transformEntries(self):
+        """[(legend label, curve)] for every curve the figure holds, in draw order.
+
+        The strip under the figure spells its rows from these, and the
+        *Transform curve* sub-menu names its sub-menus from them: one
+        spelling, shared by the two places that have to name the same curve.
+        """
+        return [(getattr(trace.legend, 'text', None)
+                 or self.labelOf(trace, trace.fixed), trace.curve)
+                for trace in self._curves]
+
+    def _refreshTransformStrip(self):
+        strip = getattr(self, 'transformStrip', None)
+        if strip is not None:
+            strip.refresh()
+
     def transformOf(self, curve):
         """The (factor, offset) this figure has on that curve, (1, 0) when none.
 
@@ -847,6 +929,7 @@ class QVizCurvePlot(QWidget):
                 # again -- the same redraw `refresh` already asks when a slider
                 # re-reads the curve under them.
                 self.errors.refresh()
+                self._refreshTransformStrip()
                 return True
         return False
 
@@ -865,6 +948,7 @@ class QVizCurvePlot(QWidget):
                 trace.transform.clear()
                 trace.transform.drawInto(trace.curve)
                 self.errors.refresh()
+                self._refreshTransformStrip()
                 return was
         return False
 
