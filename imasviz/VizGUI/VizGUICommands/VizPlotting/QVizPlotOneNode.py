@@ -201,6 +201,8 @@ class QVizPlotOneNode(QVizAbstractCommand):
         figureKey = self.api.FigureKeyFor(figureType, self.figureKey)
         frame = frameClass(title=figureKey)
         frame.figureKey = figureKey
+        if isinstance(frame, QVizCurvePlot):
+            frame.setApi(self.api)
         self.api.figureframes[figureKey] = frame
         self.builtFigure = True
         return frame

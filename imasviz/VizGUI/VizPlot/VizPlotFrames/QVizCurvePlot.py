@@ -49,11 +49,14 @@ and the axis labels both come out of that one answer.
 """
 
 import logging
+import weakref
+
 import numpy as np
 
 import pyqtgraph as pg
 
-from PySide6.QtWidgets import QCheckBox, QVBoxLayout, QWidget
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QCheckBox, QMenu, QVBoxLayout, QWidget
 
 from imasviz.VizDataAccess.QVizAxesSpec import QVizAxesSpec, QVizAxis
 from imasviz.VizDataAccess.QVizCurveAbscissa import abscissae
@@ -202,6 +205,21 @@ class QVizCurvePlot(QWidget):
         # -- which on this Qt stack is a segfault, not a leak. See QVizCurveErrors.
         self.errors = QVizCurveErrors(self.pgPlotWidget.getViewBox(), self)
         self.errors.addMenuEntries(self.pgPlotWidget.getViewBox().menu)
+        # The api this figure is registered in, held weakly -- the same shape
+        # `QVizClosableWindow` asks for, because a strong reference back would
+        # make the frame die in the cyclic collector. Only the bookkeeping
+        # of a removal asks it: `figToNodes` is what a session is saved
+        # from, so a curve the user took off must leave that record too.
+        self._api = None
+        # *Remove curve ▸*: one line per curve the figure holds, named by
+        # its legend. The list is rebuilt on every opening -- a curve added
+        # since the last right click has to be there, and one removed has
+        # to be gone -- and `refillMenu` takes the sub-menus out with the
+        # actions, which `QMenu.clear()` does not.
+        self._removeMenu = QMenu('Remove curve',
+                                 self.pgPlotWidget.getViewBox().menu)
+        self._removeMenu.aboutToShow.connect(self._refillRemoveMenu)
+        self.pgPlotWidget.getViewBox().menu.addMenu(self._removeMenu)
         # The other line the manual documents on a plot display, *Configure Plot*.
         # The dialogue has been in the package since T32 and only the plots of the
         # Profiles plugin offered it, because its three questions were answered in
@@ -651,8 +669,91 @@ class QVizCurvePlot(QWidget):
             self.pgPlotWidget.removeItem(trace.curve)
             if trace in self._kept:
                 self._kept.remove(trace)
+        # Bars and bands hang from the curves they were drawn over; a
+        # removed curve's decorations must not outlive it, and `refresh`
+        # redraws only what the curves still held answer for.
+        self.errors.refresh()
+        self._forgetFromBookkeeping(targets)
         self._updateKeepBox()
         return len(self._curves)
+
+    def setApi(self, api):
+        """The api this figure is registered in, for the removal bookkeeping.
+
+        Held weakly, set by the command that registers the figure, beside
+        the `figureKey` it sets there. A figure built by hand answers
+        nothing and its removals simply leave no bookkeeping to update.
+        """
+        self._api = weakref.ref(api) if api is not None else None
+
+    def _refillRemoveMenu(self):
+        """One line per curve the figure holds now, named by its legend.
+
+        Rebuilt on every opening, so the lines answer for the curves on
+        screen and not for the ones at the last right click. The line is
+        bound to the trace, not to its draw-order index: a curve added
+        between the opening and the click would move the index under it.
+        """
+        # Imported here, like `figureMenuFor` above: the menus package
+        # pulls the plotting commands in, and those pull this frame in.
+        from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMenuRefill \
+            import refill as refillMenu
+        refillMenu(self._removeMenu)
+        self._removeMenu.setEnabled(bool(self._curves))
+        for trace in self._curves:
+            label = getattr(trace.legend, 'text', None) \
+                or self.labelOf(trace, trace.fixed)
+            action = QAction(label, self._removeMenu)
+            action.triggered.connect(
+                lambda checked=False, trace=trace: self._removeTrace(trace))
+            self._removeMenu.addAction(action)
+        if self._curves:
+            self._removeMenu.addSeparator()
+            action = QAction('Remove all curves', self._removeMenu)
+            action.triggered.connect(self._removeAllCurves)
+            self._removeMenu.addAction(action)
+
+    def _removeTrace(self, trace):
+        """Take one trace off, resolved by identity, as the menu bound it."""
+        for index, held in enumerate(self._curves):
+            if held is trace:
+                self.removeCurve(index)
+                return
+
+    def _removeAllCurves(self):
+        if self._curves:
+            self.removeCurve()
+
+    def _forgetFromBookkeeping(self, removed):
+        """Take a removed quantity out of `figToNodes`, when it is the last.
+
+        A session is saved from `figToNodes`, not from the traces, so a
+        curve the user removed would come back on a restore if the record
+        kept it. The record is keyed by node, and one node can draw
+        several traces, so the entry goes only when no held trace comes
+        from that node any more.
+        """
+        api = self._api() if self._api is not None else None
+        figureKey = getattr(self, 'figureKey', None)
+        if api is None or not figureKey:
+            return
+        dic = api.figToNodes.get(figureKey)
+        if not dic:
+            return
+        still = {key for trace in self._curves
+                 for key in [self._bookkeepingKey(trace)] if key is not None}
+        for trace in removed:
+            key = self._bookkeepingKey(trace)
+            if key is not None and key not in still:
+                dic.pop(key, None)
+        if not dic:
+            api.figToNodes.pop(figureKey, None)
+
+    @staticmethod
+    def _bookkeepingKey(trace):
+        """The `figToNodes` key of one trace, or None when it has no source."""
+        source = trace.treeNode.getDataSource()
+        return source.dataKey(trace.treeNode) if source is not None else None
 
     def traces(self):
         return list(self._curves)

@@ -96,6 +96,11 @@ BRICK_LINES = ['Events', 'Spectrum']
 # plugin. Frozen here because the assertion below freezes the whole box.
 REPORT_LINE = THIS_WINDOW
 
+# The *Remove curve* sub-menu, hung after the error lines and before *Configure
+# Plot*: the lines it lists are rebuilt on every opening, so only its title is
+# frozen here -- its contents are pinned in test_242.
+REMOVE_LINE = 'Remove curve'
+
 # What pyqtgraph leaves a curve drawn without a pen at, measured.
 LIBRARY_DEFAULT = (200, 200, 200)
 HAND = (255, 0, 0)
@@ -177,7 +182,8 @@ def test_the_menu_carries_the_line_the_manual_documents(session):
     frame = figureOf(session, [FIRST])
 
     assert ENTRY not in PYQTGRAPH_LINES + ERROR_LINES
-    assert menuLines(frame) == PYQTGRAPH_LINES + ERROR_LINES + [ENTRY,
+    assert menuLines(frame) == PYQTGRAPH_LINES + ERROR_LINES + [REMOVE_LINE,
+                                                                ENTRY,
                                                                 REPORT_LINE] \
         + BRICK_LINES
 

@@ -189,6 +189,8 @@ class QVizPlotAsSlices(QVizAbstractCommand):
         figureKey = self.api.GetNextKeyForFigure(figureType)
         frame = frameClass(title=figureKey)
         frame.figureKey = figureKey
+        if isinstance(frame, QVizCurvePlot):
+            frame.setApi(self.api)
         self.api.figureframes[figureKey] = frame
         self.figures.append(frame)
         return frame

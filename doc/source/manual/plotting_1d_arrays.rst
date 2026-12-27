@@ -93,6 +93,9 @@ are available in the right-click menu.
    named below -- :guilabel:`Show/Hide error bars`,
    :guilabel:`Show error bars (with slicing)`,
    :guilabel:`Show/Hide confidence bands` and :guilabel:`Configure Plot` --
+   and a :guilabel:`Remove curve` sub-menu, which lists each curve of the
+   figure by the name its legend gives it, so one curve can be taken off
+   without touching the others (see :ref:`removing_a_curve`) --
    because the figure that drew the curve is the one holding it -- and two
    **sub-menus**, :guilabel:`Événements` and :guilabel:`Spectre`, which answer a
    question about the curve on screen rather than about the window that holds it
@@ -749,6 +752,23 @@ where N is a value asked to the user.
 
 'Show/Hide confidence bands' displays confidence bands as shown in
 the image below.
+
+.. _removing_a_curve:
+
+Taking a curve off a figure
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The :guilabel:`Remove curve` sub-menu of the right-click menu lists each
+curve of the figure by the name its legend gives it. Choosing one takes
+that curve -- and its legend entry, its error bars and its confidence
+band -- off the figure, leaving the other curves, their sliders and the
+window itself untouched; the window stays open even when its last curve
+goes, ready for the next quantity. :guilabel:`Remove all curves` takes
+them all off at once. A curve taken off this way is also forgotten by
+the figure's bookkeeping, so a session saved afterwards does not bring
+it back on a restore. Curves drawn from explicit values (``plot`` with
+``mode="values"``) are not listed: the sub-menu answers for the
+quantities of the case only.
 
   .. figure:: images/confidence_bands.png
      :align: center
