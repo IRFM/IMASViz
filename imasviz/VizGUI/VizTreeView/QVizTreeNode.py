@@ -624,13 +624,31 @@ class QVizTreeNode(QTreeWidgetItem):
             return QColor(QVizStyle.TOKENS['dark']['accent'])
         return colour
 
+    def _noDataColourForTheme(self):
+        """The colour this node is painted with when it holds no data.
+
+        The light theme wears ``GlobalColors.BLACK``, which answers about
+        21:1 on the white tree ground. The dark theme wears the palette's
+        ``ink-faint`` (``#8494a0``) instead: black on the dark tree ground
+        (``#181d22``) sits at about 1.2:1, so an empty IDS was invisible
+        rather than discreet. ``ink-faint`` answers about 4.5:1 on that
+        ground -- readable -- and stays well under the accent (about 9.6:1)
+        the filled nodes wear, so an empty IDS still reads as quieter
+        than a filled one. The rule is asked of ``QVizStyle``, the one
+        place the theme is written, beside ``_dataColourForTheme``.
+        """
+        from imasviz.VizGUI.VizGuiCustomization import QVizStyle
+        if QVizStyle.name() == 'dark':
+            return QColor(QVizStyle.TOKENS['dark']['ink-faint'])
+        return GlobalColors.BLACK
+
     def setStyleForIDS(self, containsData):
         if containsData:
             self.setForeground(0, self._dataColourForTheme())
             if not self._boldSuppressedByTheme():
                 self.setFontBold()
         else:
-            self.setForeground(0, GlobalColors.BLACK)
+            self.setForeground(0, self._noDataColourForTheme())
 
     def setStyleWhenContainingData(self):
         self.setForeground(0, self._dataColourForTheme())
@@ -643,7 +661,7 @@ class QVizTreeNode(QTreeWidgetItem):
             self.setFontBold()
 
     def setStyleForWhenNotContainingData(self):
-        self.setForeground(0, GlobalColors.BLACK)
+        self.setForeground(0, self._noDataColourForTheme())
 
     def setStyleForAOSContainingData(self):
         self.setForeground(0, self._dataColourForTheme())
@@ -652,7 +670,7 @@ class QVizTreeNode(QTreeWidgetItem):
         self.setForeground(0, self._dataColourForTheme())
 
     def setStyleForAOSNotContainingData(self):
-        self.setForeground(0, GlobalColors.BLACK)
+        self.setForeground(0, self._noDataColourForTheme())
 
     def setStyleWhenSelected(self):
         self.setForeground(0, QVizPreferences.SelectionColor)
