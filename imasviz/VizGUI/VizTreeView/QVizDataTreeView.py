@@ -12,7 +12,7 @@ import imas
 from functools import partial
 from PySide6.QtCore import Qt, Slot, QMetaObject
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QDockWidget, QMenuBar, QMenu
+from PySide6.QtWidgets import QDialog, QDockWidget, QMenuBar, QMenu
 from PySide6.QtWidgets import QMainWindow, QTreeWidget, QTreeWidgetItem, \
     QWidget, QGridLayout, QPlainTextEdit
 from PySide6.QtWidgets import QApplication
@@ -812,6 +812,7 @@ class QVizDataTreeViewFrame(QMainWindow):
 
         # Set and add dock widgets to QMainWindow
         self.addDockWidgets()
+        self.addBasketDock()
 
         # Set and add menu bar
         self.addMenuBar()
@@ -883,6 +884,13 @@ class QVizDataTreeViewFrame(QMainWindow):
         action_toggleTensorsFilter.setChecked(self.showOnlyTensorsRankGe1)
         action_toggleTensorsFilter.triggered.connect(self.dataTreeView.onToggleTensorsFilter)
         actions.addAction(action_toggleTensorsFilter)
+
+        #-----------------------------------------------------------------------
+        # Set new menu item for creating a basket of nodes, searched for by
+        # name and kept in the dock on the left of this shot view.
+        action_onNewBasket = QAction('New basket...', self)
+        action_onNewBasket.triggered.connect(self.onNewBasket)
+        actions.addAction(action_onNewBasket)
 
         #-----------------------------------------------------------------------
 
@@ -1083,6 +1091,49 @@ class QVizDataTreeViewFrame(QMainWindow):
                           self.dockWidget_ndw,
                           self.dockWidget_log],
                          [50, 50, 25], Qt.Vertical)
+
+    def addBasketDock(self):
+        """The dock on the left of this shot view, holding its baskets.
+
+        Built once, hidden until the first basket exists: a shot view with
+        no basket spends no width on a panel nobody asked for. The panel
+        is kept on the frame, which is where the session save asks it.
+        """
+        from imasviz.VizGUI.VizWidgets.QVizBasketPanel import QVizBasketPanel
+
+        self.basketPanel = QVizBasketPanel(self.dataTreeView, self)
+        self.dockWidget_baskets = QDockWidget("Baskets", self)
+        self.dockWidget_baskets.setFeatures(QDockWidget.DockWidgetFloatable)
+        self.dockWidget_baskets.setObjectName("DockWidget_Baskets")
+        self.dockWidget_baskets.setWidget(self.basketPanel)
+        self.addDockWidget(Qt.LeftDockWidgetArea, self.dockWidget_baskets)
+        self.dockWidget_baskets.hide()
+
+    @Slot()
+    def onNewBasket(self):
+        """Create one basket, named by the user, in this shot view's dock.
+
+        The name comes from the dialog, defaulting to the next free
+        "Basket N"; a blank name is refused by the dialog itself. The dock
+        comes up with the basket, and stays up until the last one goes.
+        """
+        from imasviz.VizGUI.VizWidgets.QVizBasketPanel import \
+            QVizBasketNameDialog
+
+        used = {widget.basket.name for widget in self.basketPanel._baskets}
+        number = 1
+        while 'Basket %d' % number in used:
+            number += 1
+        dialog = QVizBasketNameDialog('Basket %d' % number, self)
+        while dialog.exec() == QDialog.Accepted:
+            name = dialog.name()
+            if not name:
+                dialog.setStatus('A basket name must not be blank.')
+                continue
+            self.dockWidget_baskets.show()
+            self.basketPanel.createBasket(name)
+            return self.basketPanel._baskets[-1]
+        return None
 
     @Slot(QMainWindow)
     def onShowConfigurations(self, parent):

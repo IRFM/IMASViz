@@ -224,14 +224,36 @@ a slider moved after the restore re-spells the *other* curves, not this
 one. A curve nobody renamed writes no ``<Legend>``, and a file that names
 an empty one is refused: a legend that says nothing is not a name.
 
-Versions 1 to 7 are all read, and writing produces 7. A version 1 file simply
+Version 8, and what it adds
+---------------------------
+
+A session of version 7 came back with its windows, its scales and its
+renamed legends -- and with the baskets gone. A basket is the shortlist a
+user built by searching the tree, and it belongs to the *case*, not to a
+window: it stands in the dock of the shot view, and it is restored only
+once the occurrences its entries name are loaded. So version 8 writes, under
+the ``<Case>`` the basket belongs to:
+
+* ``<Basket name="..."/>`` -- one per basket, in the order the dock held
+  them, each holding one ``<Node path="..." occurrence="N"/>`` per entry,
+  in the order the user took them in.
+
+An entry is an identity, not a copy of a node: the restore resolves it
+against the view as it stands, so a basket comes back only as far as the
+case holds the nodes it names, and a node missing under another data
+dictionary is said by name and left out, not guessed at. A case with no
+basket writes no ``<Basket>``, and a file that names an empty name is
+refused: a basket that says nothing is not a basket.
+
+Versions 1 to 8 are all read, and writing produces 8. A version 1 file simply
 has no state element, which is the same as the user having set nothing; a version
 2 file has no ``<PluginWindow>``, which is the same as having no plugin window
 open; a version 3 file has no ``<Style>``, which is the same as nobody having
 styled anything; a version 4 file has no ``<ColourScale>``, which is the same as
 a picture drawn with the colours it opens with; a version 5 file has no
 ``<Transform>``, which is the same as a curve nobody scaled; a version 6 file
-has no ``<Legend>``, which is the same as a legend nobody renamed.
+has no ``<Legend>``, which is the same as a legend nobody renamed; a version 7
+file has no ``<Basket>``, which is the same as a shot view with no basket.
 
 One version, and a refusal rather than a guess: ``version`` is checked, and an
 element this module does not know is named in a ``ValueError``. Ignoring what it
@@ -307,14 +329,25 @@ QVizSessionFigure = namedtuple(
     # with.
     defaults=(None, None, None, None, (), None))
 
+# One basket of one shot view, and the entries it held, in the order the
+# user took them in. The basket belongs to its `<Case>` because it stands in
+# that view's dock and its entries resolve against that view's tree. An
+# entry is an identity -- path and occurrence -- and nothing more: the
+# restore resolves it against the view as it stands, so a basket comes
+# back only as far as the case holds the nodes it names.
+QVizSessionBasket = namedtuple('QVizSessionBasket', 'name nodes')
+QVizSessionBasketNode = namedtuple('QVizSessionBasketNode', 'path occurrence')
+
 QVizSessionCase = namedtuple('QVizSessionCase',
                              'uri dd_version label loads expanded selection '
-                             'pluginWindows',
+                             'pluginWindows baskets',
                              # A case of a version 2 file names no plugin window,
                              # and that is the same answer as a screen with none
                              # open -- so the field is absent rather than empty
-                             # by hand at every call site.
-                             defaults=((),))
+                             # by hand at every call site. A case of a version 7
+                             # file names no basket, which is the same answer
+                             # as a shot view with no basket.
+                             defaults=((), ()))
 # The window a plugin drew, and the gesture that drew it: which entry of which
 # plugin, clicked on which IDS of which case, with which occurrence answered.
 # Not a `<Figure>`: it holds no quantity this session chose -- the plugin chose
@@ -331,8 +364,8 @@ QVizSessionPluginWindow = namedtuple('QVizSessionPluginWindow',
                                      defaults=(None,))
 
 ROOT = 'IMASVizSession'
-VERSION = '7'
-# All seven are read. A version 1 file holds no `<Cursors>`, `<View>`, `<Errors>`
+VERSION = '8'
+# All eight are read. A version 1 file holds no `<Cursors>`, `<View>`, `<Errors>`
 # or `<Window>`, which is the same answer as a user who set nothing on those
 # windows; a version 2 file holds no `<PluginWindow>`, which is the same answer
 # as a screen with no plugin window open; a version 3 file holds no `<Style>`,
@@ -340,9 +373,10 @@ VERSION = '7'
 # `<ColourScale>`, which is the same answer as a picture drawn with the colours it
 # opens with; a version 5 file holds no `<Transform>`, which is the same answer as
 # a curve at the scale the case holds; a version 6 file holds no `<Legend>`,
-# which is the same answer as a legend nobody renamed. None is guessed at:
-# what a version does not name comes back as the drawing leaves it.
-READABLE_VERSIONS = ('1', '2', '3', '4', '5', '6', '7')
+# which is the same answer as a legend nobody renamed; a version 7 file holds no
+# `<Basket>`, which is the same answer as a shot view with no basket. None is
+# guessed at: what a version does not name comes back as the drawing leaves it.
+READABLE_VERSIONS = ('1', '2', '3', '4', '5', '6', '7', '8')
 
 # The name of the session the application writes when it closes and offers when
 # it starts. A name, not a path: where it lives is the folder's business, and the
@@ -580,6 +614,13 @@ class QVizSessionFile:
                 # leave it out.
                 if window.time is not None:
                     child.set('time', str(window.time))
+            for basket in case.baskets:
+                child = ET.SubElement(element, 'Basket')
+                child.set('name', basket.name)
+                for node in basket.nodes:
+                    entry = ET.SubElement(child, 'Node')
+                    entry.set('path', node.path)
+                    entry.set('occurrence', str(node.occurrence))
         for figure in self.figures:
             element = ET.SubElement(root, 'Figure')
             element.set('key', figure.key)
@@ -796,7 +837,8 @@ class QVizSessionFile:
 
 def _caseOf(element, path):
     _knownChildren(element,
-                   ('Load', 'Expanded', 'Selection', 'PluginWindow'), path)
+                   ('Load', 'Expanded', 'Selection', 'PluginWindow', 'Basket'),
+                   path)
     uri = _attribute(element, 'uri', path, 'Case')
     return QVizSessionCase(
         uri=uri,
@@ -808,7 +850,46 @@ def _caseOf(element, path):
         selection=[_selectionOf(child, path)
                    for child in element.findall('Selection')],
         pluginWindows=[_pluginWindowOf(child, path)
-                       for child in element.findall('PluginWindow')])
+                       for child in element.findall('PluginWindow')],
+        baskets=[_basketOf(child, path) for child in element.findall('Basket')])
+
+
+def _basketOf(element, path):
+    """One basket of a case, and the entries it held.
+
+    A basket with no name is refused, the way an empty `<Legend>` is: it is
+    the only word the user has for the list, and a file that does not name
+    it cannot put it back as the same basket. Unknown children are refused
+    for the reason every other element is: a `<Basket>` holding something
+    this reader does not know is a file that silently stops describing the
+    session it was written for.
+    """
+    name = element.get('name')
+    if name is None or not name.strip():
+        raise ValueError('"%s" holds a <Basket> naming no name: a basket '
+                         'says what it is called, and an unnamed one is not '
+                         'a basket.' % path)
+    _knownChildren(element, ('Node',), path)
+    return QVizSessionBasket(
+        name=name,
+        nodes=[_basketNodeOf(child, path) for child in element.findall('Node')])
+
+
+def _basketNodeOf(element, path):
+    """One entry of a basket: a path and an occurrence.
+
+    Both are required, the occurrence even when it is 0: a path alone
+    names a quantity in every occurrence of its IDS, and the restore has
+    no way to know which one the user took in.
+    """
+    _attribute(element, 'path', path, 'Node')
+    occurrence = _integer(element, 'occurrence', None, path)
+    if occurrence is None:
+        raise ValueError('"%s" holds a <Node path="%s"> naming no occurrence: '
+                         'a basket entry says which occurrence it names.'
+                         % (path, element.get('path')))
+    return QVizSessionBasketNode(path=element.get('path'),
+                                 occurrence=occurrence)
 
 
 def _loadOf(element, path):

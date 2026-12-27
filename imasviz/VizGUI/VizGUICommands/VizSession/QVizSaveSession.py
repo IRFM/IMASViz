@@ -85,6 +85,7 @@ from imasviz.VizGUI.VizConfigurations.QVizSessionFile import (
     QVizSessionSelection, QVizSessionFigure, QVizSessionQuantity,
     QVizSessionCursor, QVizSessionCursors, QVizSessionView, QVizSessionErrors,
     QVizSessionWindow, QVizSessionPluginWindow,
+    QVizSessionBasket, QVizSessionBasketNode,
     QVizSessionCurveStyle, QVizSessionTextStyle, QVizSessionColourScale,
     QVizSessionTransform, QVizSessionLegendName,
     CURVE, IMAGE, TABLE, STACKED, ALL, ONE_IN_TEN as ONE_IN_TEN_WORD,
@@ -187,7 +188,26 @@ class QVizSaveSession:
                                loads=self.loadsOf(view),
                                expanded=self.expandedOf(view),
                                selection=self.selectionOf(view),
-                               pluginWindows=pluginWindows)
+                               pluginWindows=pluginWindows,
+                               baskets=self.basketsOf(view))
+
+    @staticmethod
+    def basketsOf(view):
+        """The baskets of this view's dock, in the order they were made.
+
+        Asked of the frame's panel, which is where a basket lives -- not
+        of this command. A view built by hand, without a frame, answers
+        no basket, the same as a shot view whose user never made one.
+        """
+        panel = getattr(getattr(view, 'parent', None), 'basketPanel', None)
+        if panel is None:
+            return ()
+        return [QVizSessionBasket(
+            name=name,
+            nodes=[QVizSessionBasketNode(path=entry.path,
+                                         occurrence=entry.occurrence)
+                   for entry in entries])
+            for name, entries in panel.basketData()]
 
     @staticmethod
     def labelOf(view):

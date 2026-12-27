@@ -149,6 +149,7 @@ class QVizRestoreSession:
             self.load(view, load)
         for expanded in case.expanded:
             self.expand(view, expanded)
+        self.restoreBaskets(case, view)
         return view
 
     def refuseAnotherDictionary(self, case, view):
@@ -218,6 +219,27 @@ class QVizRestoreSession:
             node.setExpanded(True)
         except RuntimeError:
             pass
+
+    def restoreBaskets(self, case, view):
+        """Put the baskets of one case back, once its occurrences are loaded.
+
+        The baskets belong to the shot view, so they are replayed here and
+        not with the figures: an entry resolves against the view as the
+        loads above left it, and a node the file names but the case does
+        not hold is said by name and left out, while the basket itself is
+        kept. A view with no frame -- one built by hand -- holds no dock
+        and answers no basket, the same as a shot view whose user never
+        made one.
+        """
+        panel = getattr(getattr(view, 'parent', None), 'basketPanel', None)
+        if panel is None or not case.baskets:
+            return 0
+        from imasviz.VizGUI.VizWidgets.QVizBasketPanel import QVizBasketEntry
+        return panel.restoreBaskets(
+            [(basket.name,
+              [QVizBasketEntry(node.path, node.occurrence)
+               for node in basket.nodes])
+             for basket in case.baskets])
 
     # --------------------------------------------------------------- figures
     def restoreFigure(self, figure, views):

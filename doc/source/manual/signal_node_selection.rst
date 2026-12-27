@@ -243,6 +243,38 @@ From the shown pop-up menu, select the command
    selection, and the label of every node it held goes back to its unselected
    colour.
 
+.. _baskets_of_nodes:
+
+Baskets of nodes
+----------------
+
+A basket is a named shortlist of nodes of one shot, kept in a dock on the
+left of the shot view. Unlike a selection -- which is one list, shared by
+every gesture -- a basket is a list of its own, made by searching the tree
+by name, and it stays until its owner takes it out.
+
+Create a basket from **Actions** -> :guilabel:`New basket...` in the shot
+view's menu bar and give it a name. The dock appears with the first basket
+and hides again when the last one goes. A basket can be folded to its
+header, renamed (double-click its name, or its :guilabel:`Rename` button)
+and removed with :guilabel:`Remove basket`.
+
+In a basket, type in the search field: the matching nodes of the
+occurrences loaded in this view appear as you type. Choose one -- by
+double-clicking it, or with Enter -- and it joins the list below. Only
+leaves of loaded occurrences are offered; a search never loads an
+occurrence to find a node, and a node already in the basket is taken out
+of the matches. A node can be in several baskets, but only once in each.
+
+Each entry behaves like the same node in the tree: clicking it selects
+the node in the tree, and right-clicking it offers the same menu as
+right-clicking the node -- plot, select, preview, documentation -- plus
+:guilabel:`Remove from basket`. An entry whose occurrence is not loaded
+stays in the list and says so when a gesture is made on it.
+
+Baskets are part of the session: a saved session restores them, once the
+case's occurrences are loaded, with the entries the case still holds.
+
 
 
 
