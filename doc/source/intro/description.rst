@@ -31,18 +31,8 @@ manual's section :ref:`agentics` is the authoritative description; the README
 at the root of the repository carries the installation words of the stack.
 
 For additional support or if any issues are found with IMASViz please contact
-the developers via e-mail or submit a ticket on
-`JIRA ITER Webpage <https://jira.iter.org>`_.
-
-While submitting the ticket please use the options listed below
-
-+--------------+-------------------------+
-| **Field**    | **Required Option**     |
-+==============+=========================+
-| Project      | IMAS (IMAS)             |
-+--------------+-------------------------+
-| Components   | VIZ                     |
-+--------------+-------------------------+
+the developers via e-mail or report the issue on the
+`GitHub Issues page <https://github.com/IRFM/IMASViz/issues>`_.
 
 Developers:
 

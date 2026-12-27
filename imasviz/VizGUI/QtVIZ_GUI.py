@@ -741,7 +741,7 @@ def main():
     QVizStyle.applyToApplication(app)
     window = QVizMainWindow()
     logging.getLogger('logPanel').info("Welcome to Viz!")
-    logging.getLogger('logPanel').info("Please report any issue to ITER JIRA: https://jira.iter.org/")
+    logging.getLogger('logPanel').info("Please report any issue to https://github.com/IRFM/IMASViz/issues")
 
     window.show()
     # Asked once the windows are on screen, so what the restore embeds lands in an
