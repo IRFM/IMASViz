@@ -18,23 +18,32 @@ child of it: the basket is a list, not a branch of the case. Each entry is a
 gesture on an entry resolves it against `view.signalsList` at the moment it
 is made, so a redraw of the tree does not strand it.
 
+An entry names a **tensor**, not an instance of it: `a[i].b[j].q` is one
+entry, however many elements the arrays `a` and `b` hold, so the identity of
+an entry is its path with every array index taken out, plus its occurrence.
+The representative a gesture acts on is the tensor at zero -- every array of
+structures at index 0 -- which is what the documentation, the preview and
+the sliders of an explored tensor all start from.
+
 The search answers from `view.signalsList` -- the leaves of the occurrences
 loaded in this view, and nothing else: no load is triggered to find a node,
 and a folder or an array of structures is not a leaf to put in a basket.
 Matching is a case-insensitive substring over the path and the parametrized
-data path, and the matches already in the basket are taken out of the
-results so a node is not added twice.
+data path, one row per tensor, and the matches already in the basket are
+taken out of the results so a node is not added twice.
 
 A basket is created and named from the shot view's *Actions* menu, and
 renamed or removed from the right-click menu of its root. A left click on an
 entry selects the entry and shows the documentation and the preview of the
-node it stands for; a right click offers the same menu the node itself
-offers, plus *Remove from basket*. Baskets are part of the session: the save
-asks `basketData(view)` and the restore replays `restoreBaskets(view, ...)`
+tensor at zero; a right click offers the same menu the node itself offers,
+plus *Explore this tensor* -- the arrays under sliders, opened at zero --
+and *Remove from basket*. Baskets are part of the session: the save asks
+`basketData(view)` and the restore replays `restoreBaskets(view, ...)`
 once the case's occurrences are loaded.
 """
 
 import logging
+import re
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
@@ -45,12 +54,32 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout,
 from imasviz.VizGUI.VizTreeView.QVizTreeNode import QVizTreeNode
 
 
+# An array-of-structures index in a concrete path: every `(N)` is one
+# element of an array, never a leaf dimension. Taking them all out is what
+# turns an instance into the tensor it belongs to.
+_ARRAY_INDEX = re.compile(r'\(\d+\)')
+
+
+def tensorKey(path, occurrence):
+    """The identity of the tensor a concrete path names, with its occurrence.
+
+    `magnetics/flux_loop(0)/flux/data` and `magnetics/flux_loop(3)/flux/data`
+    are two instances of one tensor, so they answer the same key: the path
+    with every array index taken out, plus the occurrence. A path with no
+    index answers for itself, which is what makes a leaf outside any array
+    of structures its own tensor.
+    """
+    return (_ARRAY_INDEX.sub('[]', path or ''), occurrence)
+
+
 class QVizBasketEntry:
     """The identity of one node in a basket: a path and an occurrence.
 
-    Equality and hashing are by that identity alone, which is what makes
-    the duplicate check in `QVizBasket.add` answer for the node, not for
-    the spelling of the row that named it.
+    `path` is the concrete path of the instance that named the entry, kept
+    so a session file still writes what it always wrote. Equality and
+    hashing are by the tensor that path names (`tensorKey`), which is what
+    makes the duplicate check in `QVizBasket.add` answer for the tensor,
+    not for the instance the search happened to offer.
     """
 
     __slots__ = ('path', 'occurrence')
@@ -61,7 +90,7 @@ class QVizBasketEntry:
 
     @property
     def key(self):
-        return (self.path, self.occurrence)
+        return tensorKey(self.path, self.occurrence)
 
     def __eq__(self, other):
         return isinstance(other, QVizBasketEntry) and self.key == other.key
@@ -106,17 +135,71 @@ class QVizBasket:
 # ------------------------------------------------------------------- resolving
 
 def resolveNode(view, entry):
-    """The live node of `entry` in this view, or None when it is not shown.
+    """The live node of `entry`'s tensor in this view, or None when not shown.
 
-    Scanned from `signalsList`, the same list the search answers from: a
-    node that is not there -- its occurrence unloaded, or the tree
-    rebuilt -- is not a node a gesture can act on.
+    Scanned from `signalsList`, the same list the search answers from, by
+    tensor identity rather than by the instance that named the entry: the
+    first instance of the tensor in tree order answers, and a tensor whose
+    occurrence is not loaded -- or whose tree was rebuilt -- is not a node
+    a gesture can act on.
     """
     for node in view.signalsList:
-        if node.getPath() == entry.path \
-                and node.getOccurrence() == entry.occurrence:
+        if tensorKey(node.getPath(), node.getOccurrence()) == entry.key:
             return node
     return None
+
+
+def _cloneOf(node, parent=None):
+    """A copy of `node` that answers like it, carrying its own indices.
+
+    The walk's attributes (the parametrized path, the coordinates, the
+    AOS parameters) are copied over, not shared, so a gesture on the
+    copy never moves the original -- and the caller may then move the
+    copy's indices freely. `parent` is the tree item the copy hangs
+    under, or None for a detached representative a gesture reads.
+    """
+    label = node.getParametrizedDataPath() or node.getPath() or ''
+    clone = QVizTreeNode(parent, [label], node.getInfoDict().copy()) \
+        if parent is not None else QVizTreeNode()
+    if parent is None:
+        clone.infoDict = node.getInfoDict().copy()
+        clone.setText(0, label)
+    clone.parametrizedPath = node.parametrizedPath
+    clone.itime_index = node.itime_index
+    clone.aos_parents_count = node.aos_parents_count
+    clone.parameters_values = dict(node.parameters_values)
+    clone.parameters_max_values = dict(node.parameters_max_values)
+    clone.coordinates = list(node.coordinates)
+    clone.coordinates_explicitly_time_dependent = \
+        dict(node.coordinates_explicitly_time_dependent)
+    clone.default_coordinates = dict(node.default_coordinates)
+    clone.coordinate_alternatives = dict(node.coordinate_alternatives)
+    clone.dataTreeView = getattr(node, 'dataTreeView', None)
+    clone.idsRef = getattr(node, 'idsRef', None)
+    return clone
+
+
+def zeroedNode(node):
+    """The tensor of `node`, at zero: every array of structures at index 0.
+
+    A detached copy of the node with every AOS index taken to zero -- the
+    `parameters_values` the read and the axes read, and the `(N)` of the
+    concrete `Path`, which is what the documentation panel reads through.
+    The leaf's own coordinates are left as they are: they are not
+    instances of anything. The copy is never hung in a tree; it exists
+    for one gesture, so the documentation, the preview and the sliders
+    of an explored tensor all start from the same place.
+    """
+    clone = _cloneOf(node)
+    _zeroInPlace(clone)
+    return clone
+
+
+def _zeroInPlace(clone):
+    """Take every array-of-structures index of `clone` to zero, in place."""
+    clone.parameters_values = {name: 0 for name in clone.parameters_values}
+    if clone.infoDict.get('Path'):
+        clone.infoDict['Path'] = _ARRAY_INDEX.sub('(0)', clone.infoDict['Path'])
 
 
 def basketForRoot(view, root):
@@ -128,24 +211,29 @@ def basketForRoot(view, root):
 
 
 def matchNodes(nodes, text, exclude=()):
-    """The nodes of `nodes` whose path or parametrized path contains `text`.
+    """The tensors of `nodes` whose path or parametrized path contains `text`.
 
     Case-insensitive, over the path and the parametrized data path -- the
-    two spellings a user types. Nodes whose entry is in `exclude` are
-    taken out: adding one again is refused, so offering it is a promise
-    that breaks. A blank text matches nothing.
+    two spellings a user types. One row per tensor: the instances of a
+    tensor held by arrays of structures are the same offer, and the first
+    instance in the list answers for all of them. Nodes whose tensor is
+    in `exclude` are taken out: adding it again is refused, so offering
+    it is a promise that breaks. A blank text matches nothing.
     """
     text = text.strip().lower()
     if not text:
         return []
+    excluded = {entry.key for entry in exclude}
+    seen = set()
     matched = []
     for node in nodes:
-        entry = QVizBasketEntry(node.getPath(), node.getOccurrence())
-        if entry in exclude:
+        key = tensorKey(node.getPath(), node.getOccurrence())
+        if key in excluded or key in seen:
             continue
         path = node.getPath() or ''
         parametrized = node.getParametrizedDataPath() or ''
         if text in path.lower() or text in parametrized.lower():
+            seen.add(key)
             matched.append(node)
     return matched
 
@@ -207,11 +295,11 @@ def renameBasket(view, basket):
 def addEntry(view, basket, entry):
     """Take `entry` into `basket`, drawing its clone under the root.
 
-    The clone is a `QVizTreeNode` built on a copy of the real node's
-    `infoDict`, so it answers for the same identity -- path, occurrence,
-    name -- and carries `basketEntry`, the identity to resolve back to the
-    live node at gesture time. A node the view does not show, or one the
-    basket already holds, is refused by name in the log of the case.
+    The clone is a copy of the real node, zeroed, so it answers for the
+    tensor -- path, occurrence, name -- and carries `basketEntry`, the
+    identity to resolve back to the live node at gesture time. A tensor
+    the view does not show, or one the basket already holds, is refused
+    by name in the log of the case.
     """
     if entry in basket.entries:
         logging.getLogger(view.uri).warning(
@@ -226,24 +314,12 @@ def addEntry(view, basket, entry):
             % (entry.path, entry.occurrence))
         return False
     display = node.getParametrizedDataPath() or node.getPath()
-    clone = QVizTreeNode(basket.root, [display], node.getInfoDict().copy())
-    # The three-argument form carries the infoDict only; the walk's
-    # attributes (the parametrized path, the coordinates, the AOS
-    # parameters) are what make the clone answer like the node it
-    # stands for, so they are copied over -- copied, not shared, so
-    # a gesture on one never moves the other.
-    clone.parametrizedPath = node.parametrizedPath
-    clone.itime_index = node.itime_index
-    clone.aos_parents_count = node.aos_parents_count
-    clone.parameters_values = dict(node.parameters_values)
-    clone.parameters_max_values = dict(node.parameters_max_values)
-    clone.coordinates = list(node.coordinates)
-    clone.coordinates_explicitly_time_dependent = \
-        dict(node.coordinates_explicitly_time_dependent)
-    clone.default_coordinates = dict(node.default_coordinates)
-    clone.coordinate_alternatives = dict(node.coordinate_alternatives)
-    clone.dataTreeView = view
-    clone.idsRef = node.idsRef
+    clone = _cloneOf(node, basket.root)
+    clone.setText(0, display)
+    # The clone stands for the tensor, not for the instance that named
+    # it, so its indices are zeroed like the representative every
+    # gesture acts on.
+    _zeroInPlace(clone)
     clone.basketEntry = entry
     clone.basketRoot = basket.root
     basket.entries.append(entry)
@@ -324,14 +400,17 @@ def restoreBaskets(view, data):
 # ------------------------------------------------------------------- gestures
 
 def entryContextMenu(view, item, pos):
-    """The right-click menu of a basket entry: the node's own, plus a way out.
+    """The right-click menu of a basket entry: the node's own, plus two lines.
 
-    The real node is resolved first, and the menu is built from it by
-    `QVizHandleRightClick` itself -- the same gate, the same
-    `buildContextMenu`, the same plot commands a right click on the node
-    in the tree offers. The only line added is *Remove from basket*,
-    appended by the `onMenuBuilt` callback before the menu is shown. A
-    node the view does not show is said by name in the log of the case.
+    The tensor is resolved first and zeroed, and the menu is built from
+    that representative by `QVizHandleRightClick` itself -- the same
+    gate, the same `buildContextMenu`, the same plot commands a right
+    click on the node in the tree offers, starting from index 0. Two
+    lines are added by the `onMenuBuilt` callback before the menu is
+    shown: *Explore this tensor*, the arrays under sliders opened at
+    zero (the entry the tree only offers under the tensor filter, which
+    a basket does not wait for), and *Remove from basket*. A tensor the
+    view does not show is said by name in the log of the case.
     """
     entry = item.basketEntry
     node = resolveNode(view, entry)
@@ -344,8 +423,13 @@ def entryContextMenu(view, item, pos):
     basket = basketForRoot(view, item.basketRoot)
     if basket is None:
         return
+    representative = zeroedNode(node)
 
-    def appendRemove(menu):
+    def appendExploreAndRemove(menu):
+        from imasviz.VizGUI.VizGUICommands.VizMenusManagement. \
+            QVizSignalHandling import QVizSignalHandling
+        QVizSignalHandling(dataTreeView=view,
+                           treeNode=representative).menuExploreThisTensor(menu)
         menu.addSeparator()
         action = QAction('Remove from basket', menu)
         action.triggered.connect(
@@ -354,7 +438,8 @@ def entryContextMenu(view, item, pos):
 
     from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizHandleRightClick \
         import QVizHandleRightClick
-    QVizHandleRightClick().execute(node, view, onMenuBuilt=appendRemove)
+    QVizHandleRightClick().execute(representative, view,
+                                   onMenuBuilt=appendExploreAndRemove)
 
 
 def rootContextMenu(view, root, pos):

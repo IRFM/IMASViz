@@ -62,24 +62,26 @@ THIRD = 'magnetics/bpol_probe(1)/field/data'
 class _FakeNode:
     """A leaf as the basket answers it: path, occurrence, parametrized path."""
 
-    def __init__(self, path, occurrence, parametrized=None):
+    def __init__(self, path, occurrence, parametrized=None, parameters=None):
         self._path = path
         self._occurrence = occurrence
         self._parametrized = parametrized if parametrized is not None \
-            else path.replace('(0)', '[i]').replace('(1)', '[i]')
+            else path.replace('(0)', '[i]').replace('(1)', '[i]') \
+                     .replace('(2)', '[i]').replace('(3)', '[i]')
         self._info = {'Path': path, 'occurrence': occurrence,
                       'name': path.rsplit('/', 1)[-1].split('(')[0]}
         self.parametrizedPath = self._parametrized.rsplit('.', 1)[0] \
             if '.' in self._parametrized else None
         self.itime_index = None
         self.aos_parents_count = None
-        self.parameters_values = {}
+        self.parameters_values = dict(parameters or {})
         self.parameters_max_values = {}
         self.coordinates = []
         self.coordinates_explicitly_time_dependent = {}
         self.default_coordinates = {}
         self.coordinate_alternatives = {}
         self.idsRef = None
+        self.dataTreeView = None
 
     def getPath(self):
         return self._path
@@ -122,10 +124,14 @@ def view(qapp):
     # start-up, and as the case fixture does for its view.
     QVizPreferences().build()
     return _FakeView([
-        _FakeNode(FIRST, 0),
-        _FakeNode(SECOND, 0),
-        _FakeNode(THIRD, 1),
-        _FakeNode('equilibrium/time_slice(0)/profiles_1d/f', 0),
+        _FakeNode(FIRST, 0, parameters={'i': 0}),
+        _FakeNode(SECOND, 0, parameters={'i': 0}),
+        _FakeNode(THIRD, 1, parameters={'i': 1}),
+        _FakeNode('equilibrium/time_slice(0)/profiles_1d/f', 0,
+                  parameters={'i': 0}),
+        # Further instances of tensors already listed: the same offers.
+        _FakeNode('magnetics/flux_loop(3)/flux/data', 0, parameters={'i': 3}),
+        _FakeNode('magnetics/bpol_probe(2)/field/data', 0, parameters={'i': 2}),
     ])
 
 
@@ -136,9 +142,16 @@ def test_match_nodes_filters_live_and_excludes_what_the_basket_holds(view):
     assert [node.getPath() for node in matchNodes(nodes, 'FLUX')] == [FIRST]
     assert matchNodes(nodes, '  ') == []
     assert matchNodes(nodes, 'flux_loop[i]') == [nodes[0]]
+    # One row per tensor: flux_loop(3) is flux_loop(0)'s tensor.
+    assert [node.getPath() for node in matchNodes(nodes, 'flux_loop')] == [FIRST]
     assert [node.getPath() for node in
             matchNodes(nodes, 'bpol', exclude=[QVizBasketEntry(SECOND, 0)])] \
         == [THIRD]
+    # Excluding one instance excludes its whole tensor.
+    assert [node.getPath() for node in
+            matchNodes(nodes, 'flux_loop',
+                       exclude=[QVizBasketEntry(
+                           'magnetics/flux_loop(3)/flux/data', 0)])] == []
 
 
 def test_create_basket_anchors_below_the_dtv_root(view):
@@ -155,17 +168,35 @@ def test_create_basket_anchors_below_the_dtv_root(view):
 
 def test_add_entry_draws_a_clone_and_refuses_duplicates_and_unknown(view):
     basket = createBasket(view, 'probes')
-    entry = QVizBasketEntry(FIRST, 0)
+    # The instance that names the entry does not matter: flux_loop(3)
+    # is flux_loop(0)'s tensor, and the clone stands for it at zero.
+    entry = QVizBasketEntry('magnetics/flux_loop(3)/flux/data', 0)
     assert addEntry(view, basket, entry)
-    assert not addEntry(view, basket, entry)
+    assert not addEntry(view, basket, QVizBasketEntry(FIRST, 0))
     assert not addEntry(view, basket, QVizBasketEntry(SECOND, 7))
     assert basket.entries == [entry]
+    assert basket.root.childCount() == 1
 
     clone = basket.root.child(0)
     assert clone.basketEntry == entry
     assert clone.basketRoot is basket.root
     assert clone.getPath() == FIRST
+    assert clone.parameters_values == {'i': 0}
     assert clone.text(0) == 'magnetics/flux_loop[i]/flux/data'
+
+
+def test_zeroed_node_takes_every_index_to_zero(view):
+    node = _FakeNode('calorimetry/group(2)/component(3)/power', 0,
+                     parametrized='calorimetry.group[i].component[j].power',
+                     parameters={'i': 2, 'j': 3})
+    zeroed = QVizBaskets.zeroedNode(node)
+
+    assert zeroed is not node
+    assert zeroed.getPath() == 'calorimetry/group(0)/component(0)/power'
+    assert zeroed.parameters_values == {'i': 0, 'j': 0}
+    assert zeroed.getParametrizedDataPath() == node.getParametrizedDataPath()
+    assert node.getPath() == 'calorimetry/group(2)/component(3)/power'
+    assert node.parameters_values == {'i': 2, 'j': 3}
 
 
 def test_remove_entry_takes_the_clone_out(view):
@@ -182,6 +213,9 @@ def test_remove_entry_takes_the_clone_out(view):
 def test_resolve_node_answers_the_live_node_or_none(view):
     assert resolveNode(view, QVizBasketEntry(SECOND, 0)) \
         is view.signalsList[1]
+    # Any instance of the tensor resolves to its first instance.
+    assert resolveNode(view, QVizBasketEntry(
+        'magnetics/flux_loop(3)/flux/data', 0)) is view.signalsList[0]
     assert resolveNode(view, QVizBasketEntry(SECOND, 7)) is None
     assert resolveNode(view, QVizBasketEntry('wall/segmentation', 0)) is None
 
@@ -219,7 +253,10 @@ def test_the_search_dialog_filters_live_and_takes_matches_in(view):
     dialog = QVizBaskets.QVizBasketSearchDialog(view, basket, view)
     dialog.searchEdit.setText('bpol')
     assert dialog.results.count() == 2
+    dialog.searchEdit.setText('flux_loop')
+    assert dialog.results.count() == 1
 
+    dialog.searchEdit.setText('bpol')
     dialog.addFromResults(dialog.results.item(0))
     assert basket.entries == [QVizBasketEntry(SECOND, 0)]
 
@@ -247,14 +284,34 @@ def test_entry_right_click_asks_the_menu_of_the_real_node_plus_remove(
         'imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizHandleRightClick']
     monkeypatch.setattr(handlerModule, 'QVizHandleRightClick', FakeHandler)
 
+    explored = []
+
+    class FakeHandling:
+        def __init__(self, dataTreeView=None, treeNode=None):
+            self.dataTreeView = dataTreeView
+            self.treeNode = treeNode
+
+        def menuExploreThisTensor(self, menu):
+            explored.append((self.dataTreeView, self.treeNode, menu))
+
+    import imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizSignalHandling  # noqa: F401
+    handlingModule = sys.modules[
+        'imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizSignalHandling']
+    monkeypatch.setattr(handlingModule, 'QVizSignalHandling', FakeHandling)
+
     QVizBaskets.entryContextMenu(view, clone, QPoint(0, 0))
 
     assert len(calls) == 1
     node, askedView, onMenuBuilt = calls[0]
-    assert node is view.signalsList[0]
+    # The menu is built from the tensor at zero, not from the instance
+    # the tree happens to stand on.
+    assert node is not view.signalsList[0]
+    assert node.getPath() == FIRST
+    assert node.parameters_values == {'i': 0}
     assert askedView is view
     menu = QMenu(view)
     onMenuBuilt(menu)
+    assert explored == [(view, node, menu)]
     assert menu.actions()[-1].text() == 'Remove from basket'
     menu.actions()[-1].trigger()
     assert basket.entries == []
@@ -267,7 +324,11 @@ def test_entry_right_click_on_an_unresolved_node_opens_no_menu(
     entry = QVizBasketEntry(FIRST, 0)
     assert addEntry(view, basket, entry)
     clone = basket.root.child(0)
-    view.signalsList.remove(view.signalsList[0])
+    # Every instance of the tensor: one remaining instance still
+    # resolves, which is the point of resolving by tensor.
+    view.signalsList[:] = [
+        node for node in view.signalsList
+        if not node.getPath().startswith('magnetics/flux_loop(')]
 
     calls = []
 
@@ -437,13 +498,19 @@ def test_basket_roots_live_in_the_tree_below_the_dtv_root(session):
         _realNode(view, FIRST, 0).getParametrizedDataPath()
 
 
-def test_left_click_on_a_basket_entry_shows_the_real_nodes_documentation_and_preview(
+def test_left_click_on_a_basket_entry_shows_the_tensor_at_zero(
         session, monkeypatch):
     view = session['view']
+    instance = next(
+        (node for node in view.signalsList
+         if node.getPath() == 'magnetics/flux_loop(3)/flux/data'
+         and node.getOccurrence() == 0), None)
+    if instance is None:
+        pytest.skip('flux_loop(3) is not in this case')
     basket = createBasket(view, 'probes')
-    assert addEntry(view, basket, QVizBasketEntry(FIRST, 0))
+    assert addEntry(view, basket,
+                    QVizBasketEntry('magnetics/flux_loop(3)/flux/data', 0))
     clone = basket.root.child(0)
-    realNode = _realNode(view, FIRST, 0)
 
     documented, previewed = [], []
     originalShow = QVizNodeDocumentationPanel.showNode
@@ -457,8 +524,14 @@ def test_left_click_on_a_basket_entry_shows_the_real_nodes_documentation_and_pre
 
     assert view.selectedItem is clone
     assert view.selectedSignalsDict == {}
-    assert documented == [realNode]
-    assert previewed == [realNode]
+    # Documentation and preview both read the tensor at zero, not the
+    # instance that named the entry.
+    assert len(documented) == 1 and len(previewed) == 1
+    assert previewed[0] is documented[0]
+    assert documented[0] is not instance
+    assert documented[0].getPath() == FIRST
+    assert documented[0].parameters_values
+    assert all(value == 0 for value in documented[0].parameters_values.values())
     assert view.ndw.displayedRows()[0].startswith('Node: ')
 
 
@@ -471,6 +544,9 @@ def test_baskets_survive_the_save_and_the_restore(session):
     basket = createBasket(view, 'probes')
     assert addEntry(view, basket, QVizBasketEntry(FIRST, 0))
     assert addEntry(view, basket, QVizBasketEntry(SECOND, 0))
+    # Another instance of the same tensor is the same entry.
+    assert not addEntry(view, basket,
+                        QVizBasketEntry('magnetics/flux_loop(3)/flux/data', 0))
 
     case = QVizSaveSession(session['api']).caseOf(view)
     assert case.baskets == [QVizSessionBasket(

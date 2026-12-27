@@ -271,12 +271,17 @@ node can be in several baskets, but only once in each.
 :guilabel:`Rename...` asks for a new name, and :guilabel:`Remove basket`
 takes the basket and its entries down.
 
-Each entry behaves like the same node in the tree. Clicking it selects
-the entry and shows the documentation and the preview of the node it
-stands for. Right-clicking it offers the same menu as right-clicking
-that node -- plot, select, preview, documentation -- plus
-:guilabel:`Remove from basket`. An entry whose occurrence is not loaded
-stays in the list and says so when a gesture is made on it.
+An entry names a **tensor**, not one of its instances: `a[i].b[j].q`
+joins the basket once, however many elements `a` and `b` hold, and the
+entry stands for the tensor at zero -- every array of structures at
+index 0. Clicking it selects the entry and shows the documentation and
+the preview of that representative. Right-clicking it offers the same
+menu as right-clicking that node -- plot, select, preview,
+documentation -- plus :guilabel:`Explore this tensor`, which draws the
+tensor on a figure of curves with a slider per array of structures,
+opened at zero, and :guilabel:`Remove from basket`. An entry whose
+occurrence is not loaded stays in the list and says so when a gesture
+is made on it.
 
 Baskets are part of the session: a saved session restores them, once the
 case's occurrences are loaded, with the entries the case still holds.

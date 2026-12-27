@@ -492,10 +492,10 @@ class QVizDataTreeView(QTreeWidget):
 
         # A basket entry is selected as the entry -- the tree points at
         # the clone, and nothing is added to the selection of signals --
-        # but what it says about itself is the node it stands for: the
-        # documentation and the preview are asked of the live node the
-        # entry resolves to, exactly as a click on that node would ask
-        # them. A basket root says nothing but its name.
+        # but what it says about itself is the tensor it stands for, at
+        # zero: the documentation and the preview are asked of the
+        # representative the entry resolves to, with every array of
+        # structures at index 0. A basket root says nothing but its name.
         basketEntry = getattr(item, 'basketEntry', None)
         if basketEntry is not None:
             node = QVizBaskets.resolveNode(self, basketEntry)
@@ -505,17 +505,19 @@ class QVizDataTreeView(QTreeWidget):
                     'tree: that occurrence is not loaded.'
                     % (basketEntry.path, basketEntry.occurrence))
                 return
+            representative = QVizBaskets.zeroedNode(node)
             if self.ndw is None:
                 logging.getLogger(self.uri).info(
                     'No node documentation panel in this window: cannot '
                     'describe the selected node.')
             else:
-                self.ndw.showNode(node)
-            if (not node.isIDSRoot()) and node.getName() is not None:
+                self.ndw.showNode(representative)
+            if (not representative.isIDSRoot()) \
+                    and representative.getName() is not None:
                 logging.debug('QVizDataTreeView::onLeftClickItem::calling '
                               'plotPreviewSignalCommand')
                 QVizSignalHandling(dataTreeView=self,
-                                   treeNode=node).plotPreviewSignalCommand()
+                                   treeNode=representative).plotPreviewSignalCommand()
             return
         if getattr(item, 'basketRecord', None) is not None:
             return
