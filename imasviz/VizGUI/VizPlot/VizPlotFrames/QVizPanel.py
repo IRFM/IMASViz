@@ -218,7 +218,7 @@ class QVizPanel(QWidget):
         # name, and once there is no slider to say where, the index is the only
         # answer. The title carries the path alone, because the words after it
         # belong to the curves it names.
-        self.pgPlotWidget.setTitle(self._pathLabel())
+        self.pgPlotWidget.setTitle(self._titledPath())
         label = self._curveLabel()
         # The axis the rows walk, named: a two-axis leaf (a band over time)
         # draws one curve per element of the non-time axis, and the legend of
@@ -374,7 +374,7 @@ class QVizPanel(QWidget):
         """
         if self._plan is None:
             return
-        self.pgPlotWidget.setTitle(self._pathLabel())
+        self.pgPlotWidget.setTitle(self._titledPath())
         label = self._curveLabel()
         for text, suffix in self._legendEntries:
             if text is not None:
@@ -421,6 +421,39 @@ class QVizPanel(QWidget):
         return elementLabel(self.treeNode, self._pinnedAxes(),
                             self.sliceControls.indices())
 
+    def _casePrefix(self):
+        """The case of this panel, leading its title and legend, when the window mixes cases.
+
+        The distinct URIs of the window's panels decide, the same rule a
+        curve figure's legends follow: one case (or none, for a panel drawn
+        from raw values) spells nothing, two or more spell their short
+        label -- `caseLabel`, the one the window title uses -- ahead of the
+        path. The frame re-spells every panel when a panel joins or leaves,
+        so the prefix answers for the window as it stands, not as it was
+        when this panel was drawn.
+        """
+        uris = set()
+        for panel in self._frame.panels():
+            node = getattr(panel, 'treeNode', None)
+            uri = getattr(node.getDataSource(), 'uri', None) \
+                if node is not None else None
+            if uri:
+                uris.add(uri)
+        if len(uris) < 2:
+            return ''
+        uri = getattr(self.treeNode.getDataSource(), 'uri', None)
+        if not uri:
+            return ''
+        # Imported here, like `titleWithCases` does: the data source's
+        # import chain feeds this module's neighbours, and the two must
+        # not look at each other at import time.
+        from imasviz.VizDataSource.QVizIMASDataSource import caseLabel
+        return caseLabel(uri) + ' — '
+
+    def _titledPath(self):
+        """The path as the title and the legend carry it, case prefix included."""
+        return self._casePrefix() + self._pathLabel()
+
     def _curveLabel(self):
         """The legend of one curve: that path, and the time at a time-based array.
 
@@ -429,7 +462,7 @@ class QVizPanel(QWidget):
         was taken; the value at that element is what makes them two comparisons
         rather than one drawn twice.
         """
-        label = self._pathLabel()
+        label = self._titledPath()
         for axis in self._pinnedAxes():
             if axis.origin == QVizAxis.AOS and axis.is_time:
                 value = self._timeValue(axis)

@@ -457,6 +457,14 @@ same picture:
   ``...profiles_1d.pressure (psi=30)``. One rule covers both spellings: the
   label says the index that nothing on the figure carries on a control of its
   own.
+
+  When a figure mixes quantities from two or more cases -- two shots, say --
+  each legend is prefixed with the short label of the case its curve came
+  from, ``west 54924.0 — magnetics...``, so two curves of the same path
+  from different shots are two legends and not one name twice. A figure
+  drawn from a single case spells no case in its legends. The same rule
+  prefixes the title of each panel of a Table Plot View and a Stacked
+  Plot View. The window title still names every case the figure serves.
 * the **tensor** — :guilabel:`Explore this tensor along <axis>`, in the pop-up
   menu itself, just under the two entries that draw a single curve
   (:guilabel:`Plot as function of time`, and :guilabel:`Plot as function of psi`

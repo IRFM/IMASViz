@@ -19,8 +19,8 @@ from imasviz.VizDataSource.QVizDBEntryRegistry import QVizDBEntryRegistry
 def caseLabel(uri):
     """Short human readable name for the case a source points to.
 
-    Used in curve legends, where the whole IMAS URI used to be embedded and made
-    the legend unreadable. Both URI spellings are understood: the parameter form
+    Used in window titles and, when a figure mixes cases, leading the legend
+    (or panel title) of each trace. Both URI spellings are understood: the parameter form
     (database=…;shot=…;run=…) and the path form (…/<db>/<dd>/<shot>/<run>).
     Falls back to the URI itself when neither can be read, so nothing is lost.
 

@@ -476,6 +476,10 @@ class QVizCurvePlot(QWidget):
         # happened to be there when they were clicked. `refresh` draws only if
         # something is drawn, so on the ordinary case this changes nothing.
         self.errors.refresh()
+        # The legends were spelled before these rows joined the figure,
+        # when the case mix did not include them: re-spell them now, so a
+        # curve from a second case prefixes every legend at once.
+        self._relabelLegends()
         # The box answers from how many live curves are on screen, so it must be
         # re-asked after this call's own curves are laid down -- a second curve
         # added here is exactly the case that must grey it out.
@@ -562,6 +566,9 @@ class QVizCurvePlot(QWidget):
         # plot item while the figure forgets it keeps drawing a trace nobody can
         # move or name any more.
         self.pgPlotWidget.removeItem(trace.curve)
+        # Taking the kept curve back may leave the figure with one case
+        # left: the prefixes the mix spelled have to come off with it.
+        self._relabelLegends()
         self._updateKeepBox()
         return len(self._kept)
 
@@ -674,6 +681,9 @@ class QVizCurvePlot(QWidget):
         # redraws only what the curves still held answer for.
         self.errors.refresh()
         self._forgetFromBookkeeping(targets)
+        # The figure may be one case again: strip the prefixes the mix
+        # spelled from the legends that are left.
+        self._relabelLegends()
         self._updateKeepBox()
         return len(self._curves)
 
@@ -1011,9 +1021,66 @@ class QVizCurvePlot(QWidget):
         trace pins on its own: the row the caller named, or a curve frozen under
         another's sliders. An index the figure itself carries on a control is
         not spelled here, because the control's row says it.
+
+        When the figure mixes curves from two or more cases, the case of
+        this trace leads the label -- `west 54924.0 — magnetics...` -- so
+        two curves of the same path from different shots are two legends
+        and not one name twice. A figure of one case spells no case at
+        all: the prefix answers for a mix, not for every curve.
         """
-        return elementLabel(trace.treeNode, trace.pinned, slices,
-                            trace.fixed) + trace.suffix
+        return self._casePrefixFor(trace.treeNode) + \
+            elementLabel(trace.treeNode, trace.pinned, slices,
+                         trace.fixed) + trace.suffix
+
+    def _casePrefixFor(self, treeNode):
+        """The case of one trace, leading its legend, when the figure mixes cases.
+
+        The distinct URIs of the figure's node traces decide: one case
+        (or none, for a figure of free curves) spells nothing, two or
+        more spell their short label -- `caseLabel`, the one the window
+        title uses -- ahead of the path. A trace whose source carries no
+        URI gets no prefix even in a mixed figure: nothing names its case.
+        """
+        uris = set()
+        for trace in self._curves:
+            uri = getattr(trace.treeNode.getDataSource(), 'uri', None)
+            if uri:
+                uris.add(uri)
+        if len(uris) < 2:
+            return ''
+        uri = getattr(treeNode.getDataSource(), 'uri', None)
+        if not uri:
+            return ''
+        # Imported here, like `titleWithCases` does: the data source's
+        # import chain feeds this module's neighbours, and the two must
+        # not look at each other at import time.
+        from imasviz.VizDataSource.QVizIMASDataSource import caseLabel
+        return caseLabel(uri) + ' — '
+
+    def _labelSlices(self, trace):
+        """Where this trace stands, for spelling its legend.
+
+        A frozen trace stands where it was frozen (`fixed`); a live one
+        stands where the figure's controls stand now -- the same split
+        `refresh` and `keepCurve` spell their legends with.
+        """
+        return trace.fixed if trace.isFrozen() \
+            else self._readSlices(trace.fixed, trace.movable)
+
+    def _relabelLegends(self):
+        """Re-spell every legend from where its trace stands now.
+
+        The case mix is a property of the figure, not of the trace that
+        just arrived: adding a curve from a second case prefixes every
+        legend, and taking the last curve of a case back leaves the rest
+        unprefixed again. `plot` sets its own legend text from the label
+        it read before the trace joined, so it calls this once the rows
+        are down, as `removeCurve` and `dropKeptCurve` do on the way out.
+        """
+        for trace in self._curves:
+            if trace.legend is not None:
+                trace.legend.setText(self.labelOf(trace,
+                                                  self._labelSlices(trace)))
 
     def legendLabelFor(self, name):
         """The legend label pyqtgraph just made for one curve, or None.

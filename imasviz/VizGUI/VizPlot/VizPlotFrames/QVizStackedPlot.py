@@ -146,6 +146,7 @@ class QVizStackedPlot(QWidget):
         self.grid.addWidget(panel, len(self._panels) - 1, 0)
         self.applyLinkPolicy()
         self.applyXLabelsPolicy()
+        self._refreshCasePrefixes()
         return drawn
 
     def plotRaw(self, x, y, name, name_units='', x_label='', x_units=''):
@@ -230,6 +231,20 @@ class QVizStackedPlot(QWidget):
             self.grid.addWidget(panel, index, 0)
         self.applyLinkPolicy()
         self.applyXLabelsPolicy()
+        self._refreshCasePrefixes()
+
+    def _refreshCasePrefixes(self):
+        """Re-spell every panel's title and legend for the window's case mix.
+
+        A panel joining from a second case prefixes every title, and one
+        leaving may leave the window with one case again: the prefix is a
+        property of the window, so it is re-asked of every panel, not of
+        the one that just arrived. `sayWhereItStands` spells from the
+        controls, so a panel whose controls moved keeps its element; a
+        refusal panel has no plan and says nothing here.
+        """
+        for panel in self._panels:
+            panel.sayWhereItStands()
 
     def setSignalData(self, treeNode, signalData):
         """Record the selection entry a panel answers for.
