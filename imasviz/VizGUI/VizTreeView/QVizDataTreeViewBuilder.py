@@ -150,13 +150,15 @@ class QVizDataTreeViewBuilder:
         elif dataElement.get('data_type') in ['FLT_0D', 'STR_0D', 'INT_0D', 'CPX_0D',
                                               'flt_type', 'str_type', 'int_type', 'cpx_type']:
             itemDataDict['0D_content'] = dataElement.get('content')
-            if dataElement.text is not None:
-                tag = ''
-                if dataElement.tag is not None:
-                    tag = dataElement.tag
-                itemNodeName = self.addUnitsAndDataTypeToItemNodeName(tag + '=' + dataElement.text, dataElement)
+            # A 0D node shows its name alone: the value is what the `value=`
+            # child says, so the label carries no `name=value=path` spelling
+            # and no units or data-type suffix. The synthetic `name` child the
+            # walk hangs on a leaf carries no `content` attribute and keeps
+            # its current label.
+            if dataElement.tag is not None and 'content' in dataElement.attrib:
+                itemNodeName = dataElement.get('name') or dataElement.tag.split('=', 1)[0]
                 viewerNode = QVizTreeNode(parentNode, [itemNodeName], itemDataDict, extra_attributes) # Add tree item
-
+                QVizTreeNode(viewerNode, ['value=' + (dataElement.get('content') or '')])
             elif dataElement.tag is not None:
                 itemNodeName = self.addUnitsAndDataTypeToItemNodeName(dataElement.tag, dataElement)
                 viewerNode = QVizTreeNode(parentNode, [itemNodeName], itemDataDict, extra_attributes) # Add tree item
