@@ -254,6 +254,39 @@ def test_slices_traces_are_drawn_with_different_pens(core):
         'a slice must not wear the default grey: %r' % pens
 
 
+def test_slices_stacked_by_into_figure_key_are_named_apart(core):
+    """Two `plot_slice` calls into the same figure by `into_figure_key`
+    keep their instants in the legend: the trace name carries the slice
+    it shows, as `plot_slices` names its traces, instead of the bare
+    leaf path -- the same name twice, with the instant only in the
+    window title, which the last call overwrites."""
+    node = _filled_node(core)
+    if node is None:
+        pytest.skip('the filled leaf is not in the tree: %r' % FILLED)
+    view = core._viewForUri(CASE_URI)
+    tbase = core._timeBase(view, node)
+    if tbase is None or tbase.size < 2:
+        pytest.skip('no time base on the filled leaf')
+    first, second = float(tbase[0]), float(tbase[tbase.size // 2])
+    if first == second:
+        pytest.skip('time base has no two distinct instants')
+    answer = core.plot_slice(CASE_URI, FILLED, first)
+    key = answer['figure']
+    stacked = core.plot_slice(CASE_URI, FILLED, second,
+                              into_figure_key=key)
+    assert stacked['figure'] == key, stacked
+    frame = core.api.figureframes[key]
+    items = frame.pgPlotWidget.getPlotItem().listDataItems()
+    assert len(items) == 2, 'two slices on one figure: %r' % items
+    names = [item.name() for item in items]
+    assert len(set(names)) == 2, 'traces must be named apart: %r' % names
+    assert all(' t=' in name for name in names), names
+    assert any(name.endswith('t=%g s' % answer['time_slice_time'])
+               for name in names), names
+    assert any(name.endswith('t=%g s' % stacked['time_slice_time'])
+               for name in names), names
+
+
 def test_a_slice_drawn_on_its_own_figure_wears_a_house_pen(core):
     """The singular mode draws one trace, and that trace wears the palette's
     first colour on a fresh figure -- not the default grey a pen-less plot

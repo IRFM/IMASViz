@@ -55,7 +55,7 @@ This release transforms IMASViz from a standalone plotter into an interactive, a
 
 A **one-shot mode** is also available to execute a prompt headlessly (no display required), saving both the generated plots and the session transcript directly to disk.
 
-* **Flexible Multi-Axis Plotting.** Plot any quantity along the axis that matters: time, or the leaf's native coordinate (e.g., equilibrium pressure profile as a function of ψ). You can slice data at any instant using `plot` in slice mode, and overlay multiple slices on the same figure with each curve's index preserved in the legend via `into_figure_key`—as documented in `AGENT_HELP.md` at the repository root.
+* **Flexible Multi-Axis Plotting.** Plot any quantity along the axis that matters: time, or the leaf's native coordinate (e.g., equilibrium pressure profile as a function of ψ). You can slice data at any instant using `plot` in slice mode, and overlay multiple slices on the same figure with each curve's instant preserved in the legend via `into_figure_key`—as documented in `AGENT_HELP.md` at the repository root.
 
 * **Persistent Analysis Cache.** Compute-heavy operations (leaf spectra, events, correlations, physics cuts, and campaign trends) now store their results in a persistent cache at `$HOME/.imasviz/cache`. Results are keyed by computation, turning repeat requests into instant reads rather than recomputations. The agent can inspect cached entries using `inspect_cache`.  * *Backend:* Powered by `py-lmdb` (`pip install --user lmdb`), installed automatically on first run by the launchers. Sessions started outside the launchers will still run gracefully without it—logging the absence without blocking computations.
 

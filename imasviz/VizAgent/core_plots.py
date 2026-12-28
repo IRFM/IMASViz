@@ -605,11 +605,20 @@ class PlotOps:
         # widget, not the frame's own bookkeeping, because the traces a
         # slice draws are not QVizTrace -- they are static reads, not
         # curves a slider can follow -- and are not in frame.curves().
+        # The trace is named for the slice it shows, as `plot_slices`
+        # names its traces: stacked through `into_figure_key`, two
+        # slices of one leaf must not carry the same legend entry, with
+        # the instant only in the window title -- the last call's.
+        import re
+        leaf_short = leaf.split('.', 1)[1] if '.' in leaf else leaf
+        leaf_short = re.sub(r'\[[^\]]*\]', '', leaf_short)
         from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
         existing = len(frame.pgPlotWidget.getPlotItem().listDataItems())
-        frame.pgPlotWidget.plot(x, y, name=leaf, pen=penFor(existing))
+        frame.pgPlotWidget.plot(
+            x, y, name='%s @ t=%g s' % (leaf_short, slice_t),
+            pen=penFor(existing))
         frame.pgPlotWidget.setLabel('bottom', 'coordinate')
-        frame.pgPlotWidget.setLabel('left', leaf)
+        frame.pgPlotWidget.setLabel('left', leaf_short)
         frame.pgPlotWidget.setTitle(
             'slice of %s at t=%g (%s)' % (leaf, slice_t, interpolation))
 
