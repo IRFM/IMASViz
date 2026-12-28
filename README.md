@@ -1,3 +1,7 @@
+<p align="center">
+  <img width="300" alt="Logo IMASViz" src="https://github.com/user-attachments/assets/fa0c0e0f-6f9b-4072-9fc4-6dd056aa56cf" />
+</p>
+
 # IMASViz
 
 **IMASViz** is a visualization tool developed within
