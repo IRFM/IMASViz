@@ -71,6 +71,13 @@ class FigureTypes:
     # *Windows* menu, its *Delete* sub-menu, the sessions and the screenshots
     # reach it like any other.
     PEARSONPLOTTYPE = "PearsonView:"
+    # The GGD grid fields of the `edge_profiles` IDS (`viz_edge_profiles.
+    # edgeprofiles`): one field of one slice, drawn on the poloidal grid.
+    # It is not drawn through the axes model either -- the picture is the
+    # IDS object's own grid, read per slice -- so, like its equilibrium
+    # siblings, it keeps its own prefix. The *Windows* menu and its *Delete*
+    # sub-menu reach it in the same way.
+    EDGEPROFILESPLOTTYPE = "EdgeProfilesView:"
     # The agent panel is a window like the others: it is registered in
     # `figureframes`, so the *Windows* menu and its *Delete* sub-menu reach it.
     # It is not a figure (it draws no curves), so it keeps its own prefix.
@@ -107,6 +114,7 @@ class FigureTypes:
                   ('EquiProfile', 'Figure', EQUIPROFILE),
                   ('Coupling', 'Figure', COUPLINGPLOTTYPE),
                   ('Pearson', 'Figure', PEARSONPLOTTYPE),
+                  ('EdgeProfiles', 'Figure', EDGEPROFILESPLOTTYPE),
                   ('Agent', 'Agent', AGENTTYPE),
                   ('Notes', 'Notes', NOTESTYPE),
                   ('Reports', 'Report', REPORTVIEWTYPE))
