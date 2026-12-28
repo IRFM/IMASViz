@@ -209,6 +209,7 @@ class FakeAxesNode:
         self._timeIndex = timeIndex
         self._alongTime = alongTime
         self.coordinates = list(coordinates)
+        self.coordinate_alternatives = {}
         self.parameters_values = dict(indices or {})
         self.parameters_max_values = dict(lengths or {})
         # The real node carries the dictionary's default per coordinate; the
@@ -246,6 +247,16 @@ class FakeAxesNode:
 
     def getCoordinateUnits(self, coordinateNumber):
         return self._coordinateUnits.get(coordinateNumber)
+
+    def getCoordinateAlternatives(self, coordinateNumber):
+        """The substitutes the dictionary named for one coordinate.
+
+        The real node harvests them from the walk; a stub carries none
+        unless a test says otherwise, so the menu offers the dictionary
+        coordinate and `1..N` alone.
+        """
+        return list(self.coordinate_alternatives.get(coordinateNumber - 1)
+                    or ())
 
     def getInfoDict(self):
         return self._infoDict
