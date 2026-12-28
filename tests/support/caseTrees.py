@@ -135,9 +135,8 @@ def nodeAsTheBuilderBuildsIt(element, idsName, idsInstance, treeView, path=None)
 
     itemDataDict = {'IDSName': idsName, 'occurrence': 0, 'Tag': element.tag,
                     'isSignal': 1, 'isIDSRoot': 0, 'isSelected': 0}
-    nameChild = element.find('name')
-    if nameChild is not None:
-        itemDataDict['dataName'] = nameChild.text
+    if element.get('dataName') is not None:
+        itemDataDict['dataName'] = element.get('dataName')
     if 'name' in element.attrib:
         itemDataDict['name'] = element.attrib['name']
     if element.get('data_type') in ('FLT_0D', 'STR_0D', 'INT_0D', 'CPX_0D',

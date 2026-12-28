@@ -552,9 +552,12 @@ class QVizIDSViewParser(QThread):
                 element.set('coordinate' + number + '_same_as',
                             QVizGlobalOperations.makeIMASPath(str(sameAs[dimension])))
 
-        nameNode = ET.SubElement(element, 'name')
-        nameNode.set('data_type', 'STR_0D')
-        nameNode.text = self.renderPath(pathText + '.' + name)
+        # The data name the view evaluates against the IDS instance it holds
+        # (see renderPath) travels on the leaf itself, as an attribute. It
+        # used to live in a synthetic 'name' child, which the builder then
+        # built as a second leaf of its own -- `name (STR_0D)` under every
+        # quantity of the tree.
+        element.set('dataName', self.renderPath(pathText + '.' + name))
 
         parametrizedPath = pathText
         if itimeIndex != -1:

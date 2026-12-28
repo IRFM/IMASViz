@@ -58,14 +58,9 @@ class QVizDataTreeViewBuilder:
         itemDataDict['homogeneous_time'] = ids_root_occ.getHomogeneousTime()
 
         name = dataElement.text
-        dataElementName = dataElement.find('name')
 
-        if dataElementName is not None:
-            itemDataDict['dataName'] = dataElementName.text  # set by QVizIDSViewParser (IMAS data full path)
-
-        if name is None:
-            if dataElementName is not None:
-                name = dataElementName.text
+        if dataElement.get('dataName') is not None:
+            itemDataDict['dataName'] = dataElement.get('dataName')  # set by QVizIDSViewParser (IMAS data full path)
 
         viewerNode = None
         isArray = 0
@@ -150,13 +145,13 @@ class QVizDataTreeViewBuilder:
         elif dataElement.get('data_type') in ['FLT_0D', 'STR_0D', 'INT_0D', 'CPX_0D',
                                               'flt_type', 'str_type', 'int_type', 'cpx_type']:
             itemDataDict['0D_content'] = dataElement.get('content')
-            # A 0D node shows its name alone: the value is what the `value=`
-            # child says, so the label carries no `name=value=path` spelling
-            # and no units or data-type suffix. The synthetic `name` child the
-            # walk hangs on a leaf carries no `content` attribute and keeps
-            # its current label.
+            # A 0D node shows its name and its data type, like a field of
+            # rank >= 1: the value is what the `value=` child says, so the
+            # label carries no `name=value=path` spelling and no units.
             if dataElement.tag is not None and 'content' in dataElement.attrib:
                 itemNodeName = dataElement.get('name') or dataElement.tag.split('=', 1)[0]
+                if dataElement.get('data_type') is not None:
+                    itemNodeName += ' ' + '(' + str(dataElement.get('data_type')) + ')'
                 viewerNode = QVizTreeNode(parentNode, [itemNodeName], itemDataDict, extra_attributes) # Add tree item
                 QVizTreeNode(viewerNode, ['value=' + (dataElement.get('content') or '')])
             elif dataElement.tag is not None:

@@ -486,10 +486,15 @@ def test_a_real_scalar_the_case_leaves_empty_says_empty(panel, case, realView):
 
 
 @pytest.mark.ui
-@pytest.mark.case
-def test_a_real_scalar_the_case_does_not_fill_says_so(panel, case, realView):
-    panel.showNode(realNode(case, realView,
-                            'equilibrium/ids_properties/source/name'))
+def test_a_scalar_without_a_content_says_no_value_stored(panel):
+    # The walk never omits the `content` attribute of a 0D leaf now --
+    # `scalarContent` answers '' when the case holds nothing -- so a leaf
+    # whose `0D_content` is None is not one the tree builds: the leaf this
+    # test used to read, `equilibrium/ids_properties/source/name`, was the
+    # synthetic `name` (STR_0D) child the walk hung on every leaf, which
+    # the tree shows no more (see test_249). The sentence is still pinned
+    # on the stub shape that can carry it.
+    panel.showNode(FakeDocItem(content=None, dataType='FLT_0D'))
 
     assert rowWith(panel, 'Value: ') == \
         'Value: no value stored in the opened case'

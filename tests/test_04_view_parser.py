@@ -25,10 +25,13 @@ from imasviz.VizDataAccess.QVizIDSViewParser import (cleanDocumentation,
 
 from support.fakes import FakeTreeView
 
-# (IDS, Ignore_GGD, shadow tree node count) measured on the generated parser.
-LEGACY_NODE_COUNTS = [('tf', 0, 77),
-                      ('pulse_schedule', 0, 7196),
-                      ('equilibrium', 1, 7203)]
+# (IDS, Ignore_GGD, shadow tree node count) measured on the reflection based
+# walk. The counts fell by one per leaf since the walk stopped hanging a
+# synthetic `name` (STR_0D) child on every leaf -- that child is a leaf of
+# the tree of its own (see test_249).
+LEGACY_NODE_COUNTS = [('tf', 0, 42),
+                      ('pulse_schedule', 0, 3940),
+                      ('equilibrium', 1, 3685)]
 
 
 def countNodes(element):
@@ -128,7 +131,7 @@ def test_every_element_carries_its_data_path_as_text(dataSource, qapp):
     assert [element for element in elements if not element.text] == [root]
 
     for element in elements:
-        if element is root or element.tag == 'name':
+        if element is root:
             continue
         assert element.text.startswith('tf.'), (element.tag, element.text)
 
@@ -150,7 +153,7 @@ def test_the_dictionary_is_descended_once_per_coordinate(dataSource, qapp):
     parser.dataSource = dataSource
     root, _ = parser.loadIDS('equilibrium', 0)
 
-    assert countNodes(root) == 7203
+    assert countNodes(root) == 3685
     assert parser.metadataDescents <= 64, parser.metadataDescents
 
 

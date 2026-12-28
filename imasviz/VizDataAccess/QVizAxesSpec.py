@@ -53,9 +53,10 @@ def leafRank(element):
     must not be treated as a scalar. buildLeaf records the enclosing count, the
     leaf type records its own.
 
-    Only a real data leaf carries that count: buildLeaf also appends a
-    synthetic STR_0D 'name' child for the label, which would otherwise be
-    counted as a rank 0 quantity -- on equilibrium alone that is 3 518 ghosts.
+    Only a real data leaf carries that count: buildLeaf used to append a
+    synthetic STR_0D 'name' child for the label, which was counted as a
+    rank 0 quantity -- on equilibrium alone that was 3 518 ghosts. The
+    child is gone; the guard stands for any element that is not a leaf.
     """
     enclosing = element.get('aos_parents_count')
     if enclosing is None:

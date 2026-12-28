@@ -79,7 +79,7 @@ def test_the_tree_node_carries_the_lifecycle_status_of_its_dictionary_node(case,
     obsolescent = None
     for element in case['trees']['tf'].iter():
         if element.get('lifecycle_status') == 'obsolescent' and \
-                element.find('name') is not None:
+                element.get('parametrizedPath') is not None:
             obsolescent = element
             break
     assert obsolescent is not None, 'no obsolescent node in this IDS'
