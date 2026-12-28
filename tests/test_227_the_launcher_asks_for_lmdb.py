@@ -24,9 +24,18 @@ The three scenarios are driven with a stand-in ``python`` on the PATH — the
 one the launcher calls — so no real package is installed or refused, and the
 exec line is reached as a line the stand-in echoes (``APP-STARTED``): the
 pre-flight is in front of the application, not inside it.
+
+The stand-in is also the interpreter the launcher *picks*: it imports
+``imas``, so the launcher takes it before ``uv`` — a stand-in ``uv`` on the
+same PATH answers every call by naming itself, and no scenario may see it.
+That is the point of the selection: ``uv run python`` answers with a fresh
+interpreter of its own, carrying neither the IMAS stack nor the user-site
+packages (the reported ``lmdb is missing`` on a node where ``lmdb`` was
+installed for the module's ``python3``).
 """
 
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -36,12 +45,16 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 LAUNCHER = REPO / 'launch.sh'
 
-# A python that answers `-c 'import lmdb'` from a marker file (touched by the
-# `-m pip install` call), fails every other `-m` (the pip install), and
-# announces the exec line when it is reached with a script path.
+# A python that imports imas (so the launcher picks it), answers
+# `-c 'import lmdb'` from a marker file (touched by the `-m pip install`
+# call), fails every other `-m` (the pip install), and announces the exec
+# line when it is reached with a script path.
 FAKE_PYTHON = """#!/usr/bin/env bash
 case "$1" in
   -c)
+    if [ "${2:-}" = 'import imas' ]; then exit 0; fi
+    # an empty program succeeds, as it does on a real python
+    if [ -z "${2:-}" ]; then exit 0; fi
     [ -f "$LMDB_MARKER" ] && exit 0
     exit 1
     ;;
@@ -57,20 +70,51 @@ case "$1" in
 esac
 """
 
+# A uv that names itself only when asked to *run* an interpreter: the
+# stand-in python imports imas, so it must be picked before `uv run` is
+# considered. `uv pip install` is a legitimate second installer when the
+# interpreter's own pip is absent, so it answers like the pip did.
+FAKE_UV = """#!/usr/bin/env bash
+case "$1" in
+  run)
+    echo "UV-TAKEN"
+    exit 1
+    ;;
+  pip)
+    exit "${FAKE_PIP_EXIT}"
+    ;;
+esac
+"""
+
 
 def _run_launcher(tmp_path, lmdb_present, pip_exit=0):
-    """One run of the launcher with the stand-in python on the PATH."""
+    """One run of the launcher with stand-in python and uv on the PATH.
+
+    The PATH is sanitised to the stand-ins alone: a real ``python3`` or
+    ``uv`` on the host's PATH would otherwise win the interpreter race
+    before the stand-in is asked.
+    """
     assert LAUNCHER.is_file()
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir(exist_ok=True)
-    fake = bin_dir / 'python'
-    fake.write_text(FAKE_PYTHON)
-    fake.chmod(fake.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    for name, body in (('python', FAKE_PYTHON), ('uv', FAKE_UV)):
+        fake = bin_dir / name
+        fake.write_text(body)
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    # The sanitised PATH holds no bash: the launcher and the stand-ins
+    # are all `#!/usr/bin/env bash`, and the test runs `bash launch.sh`.
+    shutil.copy(shutil.which('bash'), bin_dir / 'bash')
+    # And no coreutils: the launcher locates the repo with dirname/pwd.
+    # Those are the real ones, by name, so a stand-in python still wins
+    # only where a python is asked for.
+    for tool in ('dirname', 'pwd', 'touch'):
+        shutil.copy(shutil.which(tool), bin_dir / tool)
     marker = tmp_path / 'lmdb_installed'
     if lmdb_present:
         marker.touch()
     env = dict(os.environ)
-    env['PATH'] = '%s%s' % (bin_dir, os.pathsep + env.get('PATH', ''))
+    env['PATH'] = str(bin_dir)
+    env.pop('VIRTUAL_ENV', None)
     env['LMDB_MARKER'] = str(marker)
     env['FAKE_PIP_EXIT'] = str(pip_exit)
     return subprocess.run(['bash', str(LAUNCHER)], env=env, cwd=str(tmp_path),
@@ -92,6 +136,7 @@ def test_a_node_that_will_not_take_it_is_refused_by_name(tmp_path):
     refused = _run_launcher(tmp_path, lmdb_present=False, pip_exit=1)
     assert refused.returncode == 1
     assert 'APP-STARTED' not in refused.stdout
+    assert 'UV-TAKEN' not in refused.stdout
     assert 'lmdb is required' in refused.stderr
     assert 'pip install --user lmdb' in refused.stderr
     assert 'start IMASViz again' in refused.stderr
@@ -102,6 +147,7 @@ def test_a_node_with_lmdb_starts_straight_away(tmp_path):
     started = _run_launcher(tmp_path, lmdb_present=True)
     assert started.returncode == 0, started.stderr
     assert 'APP-STARTED' in started.stdout
+    assert 'UV-TAKEN' not in started.stdout
     assert 'lmdb is missing' not in started.stdout
     assert 'installing' not in started.stdout
 

@@ -12,6 +12,7 @@
 set -euo pipefail
 
 # --- modules (intel stack) -------------------------------------------------
+module load ach-modules
 module load PySide6/6.6.2-GCCcore-13.2.0
 module load IMAS-Python/2.3.0-intel-2023b
 module load PyQtGraph/0.13.7-intel-2023b

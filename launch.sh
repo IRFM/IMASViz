@@ -8,9 +8,10 @@
 # common environment, and hands off to the GUI. The Python/IMAS module stack
 # is the caller's job -- on a node with environment modules,
 # `scripts/{,iter,west}/run_imasviz.sh` loads it and delegates here; on a node
-# where the stack is already on the path, run this file directly. `uv` is used
-# when it is there, and is not required: without it the interpreter is taken
-# from `VIRTUAL_ENV`, then from `python3` (see below).
+# where the stack is already on the path, run this file directly. The interpreter is picked by what it can import,
+# not by which tool is on the path: an explicit `VIRTUAL_ENV` wins, then the
+# first of `python3`/`python` that imports `imas`, and `uv` is only the
+# fallback for a bare node with no module stack (see below).
 #
 # The application settles VIZ_HOME from its own position when it is not
 # exported (QVizGlobalValues), so a fresh clone runs with no environment of
@@ -38,23 +39,38 @@ export PYTHONPATH="$VIZ_HOME${PYTHONPATH:+:$PYTHONPATH}"
 
 # --- the interpreter ---------------------------------------------------------
 # Everything below goes through "$PY", so the lmdb check and the final exec
-# follow the same interpreter. With `uv` present, `uv run` finds the nearest
-# .venv walking up from the repository (this node keeps it in /root/.venv)
-# and runs its python. Without `uv`, an explicit VIRTUAL_ENV wins, then the
-# system python: on an ITER node the module stack puts imas/PySide6 on
-# python3's path, and no uv is expected there.
-if command -v uv >/dev/null 2>&1; then
-    PY=(uv run python)
-elif [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
+# follow the same interpreter. The interpreter is picked by what it can
+# import, not by which tool is on the path: `uv run python` would answer
+# with a fresh interpreter of its own (a 3.13 here), which carries neither
+# the IMAS stack — built for the module's python3.11 — nor the packages
+# installed in the user site. An explicit VIRTUAL_ENV wins, then the first
+# of python3/python that imports imas — the module stack's interpreter on a
+# node with modules. Only when no interpreter on the path imports imas is
+# `uv run python` tried, for a bare node with no module stack.
+if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
     PY=("$VIRTUAL_ENV/bin/python")
-elif command -v python3 >/dev/null 2>&1; then
-    PY=(python3)
 else
-    PY=(python)
+    PY=()
+    for cand in python3 python; do
+        if command -v "$cand" >/dev/null 2>&1 \
+                && "$cand" -c 'import imas' >/dev/null 2>&1; then
+            PY=("$cand")
+            break
+        fi
+    done
+    if [ ${#PY[@]} -eq 0 ] && command -v uv >/dev/null 2>&1; then
+        PY=(uv run python)
+    fi
+    if [ ${#PY[@]} -eq 0 ] && command -v python3 >/dev/null 2>&1; then
+        PY=(python3)
+    elif [ ${#PY[@]} -eq 0 ] && command -v python >/dev/null 2>&1; then
+        PY=(python)
+    fi
 fi
-if ! "${PY[@]}" -c '' >/dev/null 2>&1; then
-    echo "IMASViz: no usable Python interpreter found (looked for uv," >&2
-    echo "         \$VIRTUAL_ENV, python3, then python)." >&2
+if [ ${#PY[@]} -eq 0 ] || ! "${PY[@]}" -c '' >/dev/null 2>&1; then
+    echo "IMASViz: no usable Python interpreter found (looked for" >&2
+    echo "         \$VIRTUAL_ENV, a python3/python importing imas," >&2
+    echo "         uv, then python3/python)." >&2
     exit 1
 fi
 
