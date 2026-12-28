@@ -37,6 +37,7 @@ import pytest
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QMdiArea, QWidget
 
+from imasviz.VizDataAccess.QVizTensorDataAccess import QVizTensorDataAccess
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizSignalHandling \
     import QVizSignalHandling
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot import QVizCurvePlot
@@ -398,6 +399,43 @@ def test_a_quantity_holding_nothing_says_so(qapp, panel, view):
 
     assert result.kind() == NOTHING
     assert 'matrix' in result.reason()
+
+
+def test_a_coordinate_read_against_different_length_values_is_refused(qapp, panel, view,
+                                                                      monkeypatch):
+    # Measured on a live click: the coordinate came back as one value against
+    # 1792 values, and pyqtgraph raised `Exception: X and Y arrays must be
+    # the same shape` through the click slot -- a traceback, and the previous
+    # thumbnail still on screen. The panel now refuses by name instead.
+    def mismatched(self, treeNode, plotWidget=None, as_function_of_time=None, **kwargs):
+        return (np.array([np.array([0.])]),
+                np.array([np.array([1., 2., 3., 4.])]))
+
+    monkeypatch.setattr(QVizTensorDataAccess, 'GetSignal', mismatched)
+    result = click(view, panel, _profile())
+
+    assert result.kind() == NOTHING
+    assert 'electron_density' in result.reason()
+    assert '(1,)' in result.reason() and '(4,)' in result.reason()
+    assert panel.curve() == (None, None)
+
+
+def test_a_read_failing_some_other_way_is_refused_not_raised(qapp, panel, view,
+                                                             monkeypatch):
+    # A failure that is not a ValueError from the read -- an index out of
+    # range in a coordinate, a shape the access did not expect -- used to
+    # escape through the click slot as a bare traceback.
+    def failing(self, treeNode, plotWidget=None, as_function_of_time=None, **kwargs):
+        raise RuntimeError('coordinate array out of range')
+
+    monkeypatch.setattr(QVizTensorDataAccess, 'GetSignal', failing)
+    result = click(view, panel, _profile())
+
+    assert result.kind() == NOTHING
+    assert 'electron_density' in result.reason()
+    assert 'RuntimeError' in result.reason()
+    assert 'coordinate array out of range' in result.reason()
+    assert panel.curve() == (None, None)
 
 
 def test_a_matrix_of_nothing_but_non_numbers_refuses_the_picture(qapp, panel, view):

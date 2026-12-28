@@ -146,6 +146,13 @@ class QVizPreviewPlot(QWidget):
             # The read says what it refused and why; for a preview that is the
             # reason, and the panel is where the user is looking for it.
             return self._refuse(str(error))
+        except Exception as error:
+            # A read that fails some other way -- an index out of range in a
+            # coordinate, a shape the access did not expect -- is still an
+            # answer about this node, not a traceback through the click. The
+            # panel is where the user is looking for it.
+            return self._refuse('"%s" could not be read: %s: %s'
+                                % (plotting.path(), type(error).__name__, error))
 
         self._sayWhatWasPinned(plotting.axes, drawn=ownAxes, alongTime=alongTime)
 
@@ -191,7 +198,16 @@ class QVizPreviewPlot(QWidget):
         if x.size == 0 or y.size == 0 or y.shape[0] == 0 or y.shape[-1] == 0:
             return self._refuse('"%s" holds no values along that axis.'
                                 % (treeNode.getName() or ''))
-        self.curvePlot.plot(np.asarray(x[0]), np.asarray(y[0]))
+        xs, ys = np.asarray(x[0]), np.asarray(y[0])
+        if xs.shape != ys.shape:
+            # A coordinate read under a different index than the values it
+            # accompanies answers a different length: pyqtgraph would raise a
+            # bare `Exception` through the click slot, so the mismatch is
+            # refused here by name instead.
+            return self._refuse('"%s" was read as a coordinate of %s against '
+                                'values of %s: the two do not line up.'
+                                % (treeNode.getName() or '', xs.shape, ys.shape))
+        self.curvePlot.plot(xs, ys)
         if alongTime:
             self.curvePlot.setLabel('bottom', 'time', units='s')
         else:
