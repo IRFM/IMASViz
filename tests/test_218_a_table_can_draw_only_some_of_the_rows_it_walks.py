@@ -87,6 +87,26 @@ class StubNode:
     def getUnits(self):
         return 'W'
 
+    def getDataSource(self):
+        # The case prefix reads a source's uri through the node; no case
+        # stands behind a stub, so there is none to spell.
+        return None
+
+
+class StubPanelFrame:
+    """The frame a panel is drawn into: the panel itself, nothing else.
+
+    `QVizPanel._casePrefix` asks `self._frame.panels()` for the window's
+    cases; a panel drawn on its own is a window of one, whose prefix is
+    empty whatever the node answers.
+    """
+
+    def __init__(self, panel):
+        self._panel = panel
+
+    def panels(self):
+        return [self._panel]
+
 
 class StubAccess:
     """The read the panel asks: a leaf whose rows walk one band coordinate,
@@ -113,8 +133,9 @@ class StubAccess:
 
 def restricted_panel(**plot_kwargs):
     """A real panel on the stub read, drawn as asked."""
-    panel = QVizPanel(object())
+    panel = QVizPanel(None)
     panel.accessFor = lambda node: StubAccess()
+    panel._frame = StubPanelFrame(panel)
     return panel
 
 

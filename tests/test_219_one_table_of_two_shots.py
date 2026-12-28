@@ -83,6 +83,12 @@ class StubNode:
     def getData(self):
         return None
 
+    def getDataSource(self):
+        # The case prefix reads a source's uri through the node. A stub
+        # stands for a node of the view it is handed to, and that view's
+        # uri is what the prefix asks for -- answered by the view's owner.
+        return None
+
 
 class StubAccess:
     """The read the panel asks: the `hard_x_rays` field shape of test_217 --
