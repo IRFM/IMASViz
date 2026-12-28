@@ -199,9 +199,12 @@ def test_the_figure_answers_the_three_lines_the_manual_names(session):
     texts = [action.text() for action
              in frame.pgPlotWidget.getViewBox().menu.actions()
              if action.text()]
+    # Only `Spectrum` stands: the `Events` sub-menu comes from
+    # VizEventDetection, deactivated in RegisteredPlugins (the plugin and
+    # its detection stay in the tree, the line is offered nowhere).
     assert texts == (PYQTGRAPH_LINES + DOCUMENTED_LINES + CURVE_SUBMENUS
                      + [STYLING_LINE, REPORT_LINE,
-                        'Events', 'Spectrum']), texts
+                        'Spectrum']), texts
     assert [line for line in DOCUMENTED_LINES if line not in texts] == []
 
 

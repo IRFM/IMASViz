@@ -749,7 +749,10 @@ def test_the_report_line_is_hung_beside_styling_and_before_the_bricks(qapp):
              in frame.pgPlotWidget.getViewBox().menu.actions() if action.text()]
     assert THIS_WINDOW in texts
     assert texts.index(THIS_WINDOW) == texts.index('Configure Plot') + 1
-    assert texts.index('Events') > texts.index(THIS_WINDOW)
+    # The bricks come after the window's own asks: only `Spectrum` stands,
+    # the `Events` sub-menu coming from VizEventDetection, deactivated in
+    # RegisteredPlugins.
+    assert texts.index('Spectrum') > texts.index(THIS_WINDOW)
     frame.close()
     qapp.processEvents()
 
