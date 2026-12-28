@@ -122,6 +122,12 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
         self._slice = None
         self._drawings = None
         self._points = None
+        # The colourbar of the slice drawn, kept so the next `_paint` can
+        # take it down: `fig.colorbar` makes a new Axes on every call and
+        # `axes.clear()` does not touch it, so one left standing is a
+        # second palette beside the first and a main axes that shrinks by
+        # one palette on every repaint.
+        self._colorbar = None
 
         try:
             times = self.read.times()
@@ -219,6 +225,9 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
 
     def _paint(self):
         """Draw the cached slice: quads filled, lines coloured, points scattered."""
+        if self._colorbar is not None:
+            self._colorbar.remove()
+            self._colorbar = None
         self.axes.clear()
         self.axes.set_xlabel('R [m]')
         self.axes.set_ylabel('Z [m]')
@@ -288,7 +297,8 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
             for collection in self.axes.collections:
                 collection.set_clim(finite.min(), finite.max())
             if self.axes.collections:
-                self.fig.colorbar(self.axes.collections[-1], ax=self.axes)
+                self._colorbar = self.fig.colorbar(self.axes.collections[-1],
+                                                   ax=self.axes)
         self.canvas.draw()
 
     # --------------------------------------------------------------- controls

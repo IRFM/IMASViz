@@ -399,6 +399,30 @@ def test_the_slider_moves_the_drawn_slice(session):
     assert 't = 0.001' in session.frame.axes.get_title()
 
 
+def test_the_colourbar_does_not_duplicate_when_the_slider_moves(session):
+    # `fig.colorbar` makes a new Axes on every call and `axes.clear()` does
+    # not touch it: before the fix, each slider step added one more palette
+    # on the right and shrunk the main axes by one. Walk the slider several
+    # times and the window must still hold exactly one colourbar and the
+    # same main axes it opened with.
+    frame = session.frame
+    frame.resize(900, 700)
+    session.qapp.processEvents()
+    frame.canvas.draw()
+    first_position = frame.axes.get_position()
+    assert len(frame.fig.axes) == 2, 'one main axes, one colourbar'
+    for index in (1, 2, 3, SLICES - 1, 0):
+        frame.slider_time.setValue(index)
+        session.qapp.processEvents()
+        assert len(frame.fig.axes) == 2, index
+        position = frame.axes.get_position()
+        assert position == first_position or all(
+            abs(a - b) < 1e-9 for a, b in zip(position.bounds,
+                                              first_position.bounds)), index
+    assert frame._colorbar is not None
+    assert frame._colorbar.ax in frame.fig.axes
+
+
 def test_the_text_box_draws_the_nearest_slice(session):
     session.frame.textbox.setText('4.5')
     session.frame._on_text_enter()
