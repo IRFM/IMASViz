@@ -1071,11 +1071,13 @@ def test_a_view_asks_its_plugins_once_across_its_menus(qtbot):
     first = QVizPluginMenu().catalogOf(view)
     second = QVizPluginMenu().catalogOf(view)
     assert first is second is view.pluginCatalog
-    # VizEventDetection is deactivated: its registration is commented out,
-    # so it is not in the catalog.
+    # VizEventDetection and equilibriumprofile are deactivated: their
+    # registrations are commented out, so neither is in the catalog.
+    # `edgeprofiles` joined the catalog with its own plugin.
     assert sorted(name for name, _ in first.plugins()) == \
         ['VizDerivedQuantities', 'VizPearsonCoupling', 'VizProfiles_plugin',
-         'VizSpectral', 'equilibriumcharts', 'equilibriumsurfaces']
+         'VizSpectral', 'edgeprofiles', 'equilibriumcharts',
+         'equilibriumsurfaces']
     equilibrium = view.IDSRoots['equilibrium']
     for _ in range(3):
         menu = QMenu()

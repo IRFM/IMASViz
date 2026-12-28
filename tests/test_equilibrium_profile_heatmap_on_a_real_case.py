@@ -298,6 +298,8 @@ def test_a_replay_is_not_a_redraw_and_still_refuses_a_held_key(session):
 # The session: the same window, under the same key and the same quantity
 # --------------------------------------------------------------------------
 
+@pytest.mark.skip(reason='equilibriumprofile is deactivated: its registration '
+                         'is commented out in RegisteredPlugins, sources kept')
 def test_a_session_puts_the_window_back_under_its_key(session, tmp_path):
     from imasviz.VizGUI.VizConfigurations.QVizSessionFile import QVizSessionFile
     from imasviz.VizGUI.VizGUICommands.VizSession.QVizSaveSession import QVizSaveSession
@@ -349,6 +351,8 @@ def test_an_answer_naming_an_unheld_occurrence_is_refused(session):
         'a refusal opened a window anyway'
 
 
+@pytest.mark.skip(reason='equilibriumprofile is deactivated: its registration '
+                         'is commented out in RegisteredPlugins, sources kept')
 def test_a_click_on_an_occurrence_entry_draws_that_occurrence(session):
     """Right-clicking `occurrence 1` of the tree draws occurrence 1.
 
