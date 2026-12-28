@@ -2,6 +2,10 @@
   <img width="300" alt="Logo IMASViz" src="https://github.com/user-attachments/assets/fa0c0e0f-6f9b-4072-9fc4-6dd056aa56cf" />
 </p>
 
+<p align="center">
+  <a href="https://IRFM.github.io/IMASViz/"><img alt="Documentation" src="https://img.shields.io/badge/Documentation-IMASViz-blue" /></a>
+</p>
+
 # IMASViz
 
 **IMASViz** is a visualization tool developed within
@@ -189,7 +193,7 @@ Or, if the stack is already on your path, drive the entry point directly:
 
 ### Installing and browsing IMASViz documentation
 
-**IMASViz documentation** can be generated to multiple formats, e.g. **HTML**, **PDF**...
+The HTML manual is published on **GitHub Pages**: <https://IRFM.github.io/IMASViz/> — built from `main` by [`.github/workflows/docs.yml`](.github/workflows/docs.yml), no installation needed. It can also be generated locally to multiple formats, e.g. **HTML**, **PDF**...
 
 In $VIZ_HOME directory execute:
 

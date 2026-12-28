@@ -1,0 +1,56 @@
+# Build the Sphinx manual and publish it on GitHub Pages.
+#
+# The manual needs Sphinx alone -- the theme is Sphinx's own `basic`
+# and `doc/source/_static/imasviz.css` dresses it, see README.md,
+# "Requirements". No IMAS stack is required here, and none of the
+# manual's pages walk the code (no autodoc), so this job stays light.
+#
+# The build runs on every pull request as a check (with -W, so a
+# warning fails it -- the manual builds with zero warnings); the
+# artifact is published only from `main`, so the public URL never
+# carries a half-finished branch.
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Sphinx
+        run: pip install sphinx
+      - name: Build the HTML manual
+        run: make -C doc html SPHINXOPTS="-W --keep-going"
+      - name: Upload the built manual
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: doc/build/html
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
