@@ -65,7 +65,7 @@ class QVizTensorDataAccess:
 
     def GetSignal(self, treeNode, plotWidget=None, as_function_of_time=None,
                   coordinate_index=0, time_index=None, slices=None,
-                  abscissa=None, max_points=None):
+                  abscissa=None, max_points=None, window=None):
         """The quantity, read whole and reduced to what this plot draws.
 
         slices is {axis key: index}: the index to read each axis the plot does
@@ -85,6 +85,19 @@ class QVizTensorDataAccess:
         picture keeps its peaks and kinks where a stride would drop
         them; a two-dimensional answer (a picture) is never reduced, and
         a sample that is not finite leaves the answer whole.
+
+        window is (x0, x1) on the abscissa, for a curve along a time
+        base only -- whether the curve walks a dynamic array or draws
+        along the leaf's own time coordinate: the read then takes only
+        the native samples inside the window, through
+        `DBEntry.get_sample` on the native time base (see
+        `_windowedExtractor`), instead of walking the whole history
+        and reducing it. That is the zoom re-read: the LTTB cap
+        above leaves as many samples as the viewport is wide over the
+        whole history, so zooming in shows a thinning curve; a windowed
+        read spends the same budget on the window alone. A window on
+        any other read is ignored -- a profile at one instant has no
+        window to take.
         """
         axesSpec, timeAxis, alongTime, _ = \
             self.plan(treeNode, plotWidget, as_function_of_time, abscissa)
@@ -105,10 +118,10 @@ class QVizTensorDataAccess:
         if alongTime:
             return self._curveAlongTime(treeNode, axesSpec, extractor, timeAxis,
                                         coordinate_index, slices, plotWidget,
-                                        max_points)
+                                        max_points, window=window)
         return self._sliceAtTime(treeNode, axesSpec, extractor, plotWidget,
                                  coordinate_index, time_index, slices,
-                                 max_points)
+                                 max_points, window=window)
 
     def plan(self, treeNode, plotWidget=None, as_function_of_time=None,
              abscissa=None):
@@ -344,12 +357,14 @@ class QVizTensorDataAccess:
 
     def _curveAlongTime(self, treeNode, axesSpec, extractor, timeAxis,
                         coordinate_index, slices=None, plotWidget=None,
-                        max_points=None):
+                        max_points=None, window=None):
         """The quantity read along the dynamic array, one point per time slice.
 
         The leaf's own axes are read at coordinate_index, which is what the
         current path does by appending [coordinate_index] to each slice path.
         """
+        if window is not None:
+            extractor = self._windowedExtractor(treeNode, axesSpec, window)
         aosIndices = self._fixedIndices(axesSpec, timeIndex=None, timeAxis=timeAxis,
                                         slices=slices)
         tensor = extractor.extract(axesSpec, aosIndices)
@@ -363,6 +378,65 @@ class QVizTensorDataAccess:
             return np.array([np.asarray([])]), np.array([np.asarray([])])
         return self._downsampleCurve(tensor.timeAxisValues(), values,
                                      plotWidget, max_points)
+
+    def _windowedExtractor(self, treeNode, axesSpec, window, aosIndices=None):
+        """An extractor over only the native samples inside `window`.
+
+        `DBEntry.get_sample` is asked with an explicit time base -- the
+        native times the cached IDS holds inside the window -- and
+        `LINEAR_INTERP`: interpolating at the knots returns the native
+        values, so the read is windowed, not resampled. That is the
+        only mode this stack answers: without `dtime` the Access Layer
+        refuses with "Missing interpmode", and a uniform `dtime`
+        (mode 2) interpolates the whole IDS -- 31 s measured on
+        `equilibrium` occurrence 0, where the explicit base answers in
+        0,0 s. The sample is asked lazy, so only the path the extractor
+        walks is read, and it is never cached: it is a window of one
+        figure, not an occurrence.
+
+        The sample reports `homogeneous_time = 1` whatever the case
+        holds, so the extractor reads its time base from `IDS.time` --
+        the base just asked for -- and never from the per-element
+        times, which the backend leaves at -9e40 on a sampled IDS.
+
+        A refusal is raised by name: a window with fewer than two
+        native samples, a case nobody holds open, or a `get_sample`
+        the entry refuses. The frame keeps the curve it drew.
+        """
+        from imas import ids_defs
+        x0, x1 = float(window[0]), float(window[1])
+        if not x0 < x1:
+            raise ValueError('The zoom window [%g, %g] is empty or inverted.'
+                             % (x0, x1))
+        base = QVizTensorExtractor(treeNode.getIDSRef()).plottedTimeBase(
+            axesSpec, aosIndices)
+        if base is None or len(base) == 0:
+            raise ValueError('No native time base to window %r on.'
+                             % (self._pathOf(treeNode),))
+        native = np.asarray([value for value in base
+                             if x0 <= float(value) <= x1], dtype=float)
+        if native.size < 2:
+            raise ValueError('The zoom window [%g, %g] holds %d native '
+                             'sample(s) of %r: nothing to draw denser.'
+                             % (x0, x1, native.size, self._pathOf(treeNode)))
+        entry = getattr(self.dataSource, 'db_entry', None)
+        if entry is None:
+            raise ValueError('The case %s is not open: cannot window %r.'
+                             % (getattr(self.dataSource, 'uri', None),
+                                self._pathOf(treeNode)))
+        idsName = treeNode.getIDSName()
+        occurrence = int(treeNode.getOccurrence() or 0)
+        try:
+            sample = entry.get_sample(idsName, 0.0, 0.0, dtime=native,
+                                      interpolation_method=ids_defs.LINEAR_INTERP,
+                                      occurrence=occurrence, lazy=True)
+        except Exception as error:
+            raise ValueError('Cannot window %s occurrence %d of %s on '
+                             '[%g, %g]: %s: %s'
+                             % (idsName, occurrence,
+                                getattr(self.dataSource, 'uri', None),
+                                x0, x1, type(error).__name__, error)) from error
+        return QVizTensorExtractor(sample)
 
     def _downsampleCurve(self, x, y, plotWidget, max_points):
         """The (x, y) pair of a one-dimensional answer, capped by LTTB.
@@ -434,13 +508,16 @@ class QVizTensorDataAccess:
 
     def _sliceAtTime(self, treeNode, axesSpec, extractor, plotWidget,
                      coordinate_index, time_index, slices=None,
-                     max_points=None):
+                     max_points=None, window=None):
         """One slice of the quantity, taken at the index the plot is on.
 
         Every array of structures is read at the index the tree carries (the
         dynamic one at time_index), so what is left is the leaf's own dimension
         or dimensions -- which is also why the leaf axes below are the value
-        axes in order.
+        axes in order. A window, when the caller asks one, is taken on the
+        leaf's own time coordinate, as `_curveAlongTime` takes it on the
+        dynamic array: the extractor is rebuilt over the native samples
+        inside it before anything is read.
         """
         timeAxis = self._timeAxis(axesSpec)
         # The labels are built below from the time index, so they have to be
@@ -448,10 +525,12 @@ class QVizTensorDataAccess:
         # '[0]' is the drift this path exists to remove.
         time_index = self._effectiveTimeIndex(axesSpec, timeAxis, time_index,
                                               slices)
-        tensor = extractor.extract(
-            axesSpec,
-            self._fixedIndices(axesSpec, timeIndex=time_index, timeAxis=timeAxis,
-                               slices=slices))
+        aosIndices = self._fixedIndices(axesSpec, timeIndex=time_index,
+                                        timeAxis=timeAxis, slices=slices)
+        if window is not None:
+            extractor = self._windowedExtractor(treeNode, axesSpec, window,
+                                                aosIndices=aosIndices)
+        tensor = extractor.extract(axesSpec, aosIndices)
         leafAxes = [position for position, axis in enumerate(axesSpec.axes)
                     if axis.origin == QVizAxis.LEAF]
 

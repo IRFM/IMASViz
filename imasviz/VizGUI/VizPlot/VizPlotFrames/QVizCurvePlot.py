@@ -59,7 +59,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QCheckBox, QMenu, QVBoxLayout, QWidget
 
 from imasviz.VizDataAccess.QVizAxesSpec import QVizAxesSpec, QVizAxis
-from imasviz.VizDataAccess.QVizCurveAbscissa import abscissae
+from imasviz.VizDataAccess.QVizCurveAbscissa import TIME, abscissae
 from imasviz.VizDataAccess.QVizCurveAbscissa import arraysLeftOut
 from imasviz.VizDataAccess.QVizCurveAbscissa import choose as chooseAbscissa
 from imasviz.VizDataAccess.QVizCurveAbscissa import describe as describeAbscissa
@@ -73,6 +73,7 @@ from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizEventMarks import QVizEventMarks
 from imasviz.VizGUI.VizPlot.QVizSpectrumMenu import QVizSpectrumMenu
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
+from imasviz.VizGUI.VizPlot.QVizZoomReload import ZoomReload, zoomDecision
 from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
 
@@ -120,6 +121,10 @@ class QVizTrace:
         self.suffix = suffix
         self.legend = legend
         self._transform = transform
+        # Whether the values under the transform came from a windowed
+        # `get_sample` read (a zoom) rather than the whole history: a
+        # zoom back out past the window has to read the whole again.
+        self.windowed = False
 
     @property
     def transform(self):
@@ -279,6 +284,12 @@ class QVizCurvePlot(QWidget):
         # move, so the controls and the numbers cannot be out of date with
         # respect to each other.
         self.sliceControls.changed.connect(self.refresh)
+        # A zoom on a time curve re-reads the window it shows, through
+        # `get_sample`, once the range has stood still: the LTTB cap
+        # left one sample per pixel over the whole history, and a
+        # zoomed view would otherwise spread those thinning samples.
+        # See QVizZoomReload.
+        self.zoomReload = ZoomReload(self, self._reloadZoomed)
 
         self.keepCurveBox = QCheckBox('Keep this curve', self)
         self.keepCurveBox.toggled.connect(self._onKeepCurve)
@@ -549,6 +560,7 @@ class QVizCurvePlot(QWidget):
                 # carries: a row moved is another element of the array, not a
                 # reason to forget that a hand divided this curve by its peak.
                 trace.transform.read(x[0], y[trace.row])
+                trace.windowed = False
             else:
                 trace.transform.read([], [])
             trace.transform.drawInto(trace.curve)
@@ -560,6 +572,49 @@ class QVizCurvePlot(QWidget):
         # left over the slice the curve no longer draws is not stale, it is wrong.
         self.errors.refresh()
         return self.sliceControls.indices()
+
+    def _reloadZoomed(self):
+        """Re-read the time curves on the window the view is showing.
+
+        Asked by `ZoomReload` once a range change has stood still.
+        Each trace along time is decided on its own drawn span:
+        nothing when the view still shows most of it, a windowed
+        `get_sample` read when it shows a fraction, the whole
+        history again when a windowed read is zoomed back out. A
+        frozen curve is re-read too -- freezing stops it following
+        the sliders, not the zoom. A refusal keeps the curve as
+        drawn, as a slider refusal does.
+        """
+        if not self._curves:
+            return
+        view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
+        changed = False
+        for trace in self._curves:
+            if trace.abscissa != TIME:
+                continue
+            kind, window = zoomDecision(trace.transform.x, view_range,
+                                        trace.windowed)
+            if kind == 'noop':
+                continue
+            slices = self._readSlices(trace.fixed, trace.movable)
+            try:
+                x, y = self.accessFor(trace.treeNode).GetSignal(
+                    treeNode=trace.treeNode, plotWidget=self,
+                    as_function_of_time=trace.asFunctionOfTime, slices=slices,
+                    abscissa=trace.abscissa,
+                    window=window if kind == 'window' else None)
+            except ValueError as e:
+                logging.getLogger(self.logChannel()).error(str(e))
+                continue
+            if y.shape[0] > trace.row and x.shape[0] > 0:
+                trace.transform.read(x[0], y[trace.row])
+                trace.windowed = (kind == 'window')
+                trace.transform.drawInto(trace.curve)
+                changed = True
+            else:
+                trace.transform.read([], [])
+        if changed:
+            self.errors.refresh()
 
     def keepCurve(self):
         """Freeze the curve the sliders drive, at the indices it stands on.

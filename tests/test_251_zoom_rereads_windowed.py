@@ -1,0 +1,252 @@
+# Copyright holders : Commissariat à l’Energie Atomique et aux Energies Alternatives (CEA), France;
+# and Laboratory for Engineering Design - LECAD, University of Ljubljana, Slovenia
+# CEA and LECAD authorize the use of the METIS software under the CeCILL-C open source license https://cecill.info/licences/Licence_CeCILL-C_V1-en.html
+# The terms and conditions of the CeCILL-C license are deemed to be accepted upon downloading the software and/or exercising any of the rights granted under this.
+
+# ****************************************************
+#     Authors L. Fleury, X. Li, D. Penko
+# ****************************************************
+
+"""Zooming re-reads a dynamic curve on the window the view is showing.
+
+A curve drawn through `QVizTensorDataAccess.GetSignal` holds at most
+one sample per pixel over the whole history (the LTTB cap of
+`test_250`): zooming in spreads those samples and thins the curve.
+The fix is a second read, on the visible span only, through
+`DBEntry.get_sample` asked with the native time base as an explicit
+`dtime` -- interpolating at the knots returns the native values, so
+the read is windowed, not resampled. Two layers are pinned here,
+the way the code is built: the pure decision (`QVizZoomReload.
+zoomDecision`, no Qt, no IMAS) and the windowed read on the
+reference case, in both time regimes the dictionary knows --
+`magnetics` (`homogeneous_time = 1`) and `equilibrium`
+(`homogeneous_time = 0`, whose per-element times the sample leaves
+at -9e40 and whose clock the read must take from `IDS.time`).
+Then the two frames that draw time curves -- the curve figure and
+a table/stacked panel -- are zoomed for real and answer denser
+samples inside the window, and the whole history again when the
+zoom comes back out.
+"""
+
+import numpy as np
+import pytest
+from PySide6.QtTest import QTest
+
+from imasviz.VizDataAccess.QVizTensorDataAccess import QVizTensorDataAccess
+from imasviz.VizGUI.VizPlot.QVizZoomReload import (
+    DEBOUNCE, ZOOM_THRESHOLD, ZoomReload, zoomDecision)
+from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizCurvePlot import QVizCurvePlot
+from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizPanel import QVizPanel
+from imasviz.VizUtils import QVizPreferences
+
+from conftest import CASE_DATA_DICTIONARY_VERSION, case_uri_or_skip
+from support import ownership
+from support.caseTrees import leafByText, loadCaseTrees, nodeAsTheBuilderBuildsIt
+from support.fakes import FakeTreeView
+
+MAGNETICS_PATH = 'magnetics.flux_loop[i].flux.data'
+EQUILIBRIUM_PATH = 'equilibrium.time_slice[i].global_quantities.ip'
+
+
+# --------------------------------------------------------- the decision
+
+def test_a_view_showing_most_of_the_drawn_span_is_a_noop():
+    drawn = np.linspace(0.0, 10.0, 11)
+    assert zoomDecision(drawn, (0.0, 10.0), False) == ('noop', None)
+    assert zoomDecision(drawn, (0.0, 8.0), False) == ('noop', None)
+
+
+def test_a_view_below_the_threshold_asks_for_a_window():
+    drawn = np.linspace(0.0, 10.0, 11)
+    assert zoomDecision(drawn, (2.0, 4.0), False) == ('window', (2.0, 4.0))
+    assert ZOOM_THRESHOLD == 0.7
+
+
+def test_a_windowed_read_zoomed_back_out_asks_for_the_whole_history():
+    drawn = np.linspace(2.0, 4.0, 21)
+    assert zoomDecision(drawn, (0.0, 10.0), True) == ('whole', None)
+    assert zoomDecision(drawn, (2.5, 3.5), True) == ('window', (2.5, 3.5))
+
+
+def test_a_degenerate_drawn_or_view_span_is_a_noop():
+    assert zoomDecision(np.array([5.0]), (0.0, 10.0), False) == ('noop', None)
+    assert zoomDecision(np.array([5.0, 5.0]), (0.0, 10.0), False) == ('noop', None)
+    drawn = np.linspace(0.0, 10.0, 11)
+    assert zoomDecision(drawn, (4.0, 2.0), False) == ('noop', None)
+
+
+# ------------------------------------------------- the windowed read
+
+@pytest.fixture(scope='module')
+def case(qapp, request):
+    return loadCaseTrees(qapp, ('magnetics', 'equilibrium'), request=request)
+
+
+@pytest.fixture
+def treeView(qapp, case):
+    # The source loadCaseTrees holds open: a fresh source would answer
+    # db_entry None (its registry key differs), and the windowed read
+    # is the one road that asks the entry, not just the runtime handle.
+    view = FakeTreeView(uri=case['uri'])
+    view.dataSource = case['source']
+    return view
+
+
+def _node(case, treeView, idsName, text):
+    element = leafByText(case['trees'][idsName], text)
+    return nodeAsTheBuilderBuildsIt(element, idsName, case['runtime'][idsName],
+                                    treeView)
+
+
+def _assertWindowedIsNative(access, node, window):
+    """Windowed values are the native values, inside the window only."""
+    whole_x, whole_y = access.GetSignal(treeNode=node, plotWidget=None,
+                                        as_function_of_time=True, max_points=0)
+    x, y = access.GetSignal(treeNode=node, plotWidget=None,
+                            as_function_of_time=True, max_points=0,
+                            window=window)
+    assert x.shape == y.shape == (1, len(x[0]))
+    assert 2 <= len(x[0]) < len(whole_x[0])
+    assert x[0, 0] >= window[0] and x[0, -1] <= window[1]
+    assert np.all(np.diff(x[0]) > 0)
+    # Every windowed sample sits on a native knot of the whole read,
+    # with the value the whole read holds there: no resampling.
+    positions = np.searchsorted(whole_x[0], x[0])
+    assert np.all(whole_x[0][positions] == x[0])
+    np.testing.assert_allclose(y[0], whole_y[0][positions])
+
+
+@pytest.mark.case
+def test_a_window_on_a_homogeneous_time_quantity_reads_native_samples(
+        case, treeView):
+    access = QVizTensorDataAccess(treeView.dataSource)
+    _assertWindowedIsNative(access, _node(case, treeView, 'magnetics',
+                                          MAGNETICS_PATH), (10.0, 20.0))
+
+
+@pytest.mark.case
+def test_a_window_on_a_per_element_time_quantity_reads_native_samples(
+        case, treeView):
+    access = QVizTensorDataAccess(treeView.dataSource)
+    # The equilibrium time base starts near 32 s, not at 0.
+    _assertWindowedIsNative(access, _node(case, treeView, 'equilibrium',
+                                          EQUILIBRIUM_PATH), (40.0, 50.0))
+
+
+@pytest.mark.case
+def test_a_window_holding_fewer_than_two_native_samples_is_refused_by_name(
+        case, treeView):
+    access = QVizTensorDataAccess(treeView.dataSource)
+    node = _node(case, treeView, 'magnetics', MAGNETICS_PATH)
+    with pytest.raises(ValueError, match='holds 0 native'):
+        access.GetSignal(treeNode=node, plotWidget=None,
+                         as_function_of_time=True,
+                         window=(1.000001, 1.000002))
+
+
+@pytest.mark.case
+def test_a_window_on_a_case_nobody_holds_open_is_refused_by_name(case, treeView):
+    node = _node(case, treeView, 'magnetics', MAGNETICS_PATH)
+    with pytest.raises(ValueError, match='not open'):
+        QVizTensorDataAccess(None).GetSignal(treeNode=node, plotWidget=None,
+                                             as_function_of_time=True,
+                                             window=(10.0, 20.0))
+
+
+# --------------------------------------------------- the frames, zoomed
+
+@pytest.fixture(scope='module')
+def session(qapp):
+    uri = case_uri_or_skip()
+    if uri is None:
+        pytest.skip('the reference case is not on disk')
+    QVizPreferences().build()
+    from imasviz.Viz_API import Viz_API
+    from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+
+    api = Viz_API()
+    source = QVizDataSourceFactory().create(uri)
+    source.dd_version = CASE_DATA_DICTIONARY_VERSION
+    frame = api.CreateDataTree(source)
+    view = frame.dataTreeView
+    ownership.keep(api)
+    ownership.keep(view)
+    ownership.keep(frame)
+    QVizLoadOccurrence(dataTreeView=view, idsName='magnetics', occurrence=0,
+                       asynch=False).execute()
+    return {'view': view,
+            'nodes': {node.getPath(): node for node in view.signalsList}}
+
+
+def _waitForZoom():
+    QTest.qWait(DEBOUNCE + 200)
+
+
+def _zoomTo(viewBox, x0, x1):
+    viewBox.setXRange(x0, x1, padding=0.0)
+    _waitForZoom()
+
+
+@pytest.mark.case
+@pytest.mark.ui
+def test_zooming_a_curve_figure_rereads_inside_the_window_and_back_out(
+        session):
+    from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
+        import QVizPlotOneNode
+
+    frame = QVizPlotOneNode(
+        dataTreeView=session['view'],
+        treeNode=session['nodes']['magnetics/flux_loop(0)/flux/data'],
+        alongTime=True).execute()
+    assert type(frame) is QVizCurvePlot
+    ownership.keep(frame)
+    viewBox = frame.pgPlotWidget.getViewBox()
+    drawn = np.asarray(frame.curves()[0].getData()[0], dtype=float)
+    assert len(drawn) >= 2
+    span = drawn[-1] - drawn[0]
+    _zoomTo(viewBox, drawn[0], drawn[0] + 0.1 * span)
+    zoomed = np.asarray(frame.curves()[0].getData()[0], dtype=float)
+    assert frame._curves[0].windowed
+    assert zoomed[0] >= drawn[0] and zoomed[-1] <= drawn[0] + 0.1 * span
+    assert np.all(np.diff(zoomed) > 0)
+    # Denser inside the window than the whole history was: the spacing
+    # shrinks by roughly the window's share of the span.
+    assert (zoomed[-1] - zoomed[0]) / (len(zoomed) - 1) \
+        < 0.3 * (drawn[-1] - drawn[0]) / (len(drawn) - 1)
+    _zoomTo(viewBox, drawn[0], drawn[-1])
+    restored = np.asarray(frame.curves()[0].getData()[0], dtype=float)
+    assert not frame._curves[0].windowed
+    np.testing.assert_allclose(restored, drawn)
+
+
+@pytest.mark.case
+@pytest.mark.ui
+def test_zooming_a_panel_rereads_inside_the_window_and_back_out(session):
+    class TimeFrame:
+        def __init__(self, panel):
+            self._panel = panel
+
+        def getPlotAxis(self):
+            return 'TIME'
+
+        def panels(self):
+            return [self._panel]
+
+    panel = ownership.keep(QVizPanel(None))
+    panel._frame = TimeFrame(panel)
+    node = session['nodes']['magnetics/flux_loop(0)/flux/data']
+    assert panel.plot(node, 0, as_function_of_time=True) == 1
+    viewBox = panel.pgPlotWidget.getViewBox()
+    drawn = np.asarray(panel.curves()[0].getData()[0], dtype=float)
+    assert len(drawn) >= 2 and panel.abscissa[0] == ('time',) \
+        and not panel._windowed
+    span = drawn[-1] - drawn[0]
+    _zoomTo(viewBox, drawn[0], drawn[0] + 0.1 * span)
+    zoomed = np.asarray(panel.curves()[0].getData()[0], dtype=float)
+    assert panel._windowed
+    assert zoomed[0] >= drawn[0] and zoomed[-1] <= drawn[0] + 0.1 * span
+    assert np.all(np.diff(zoomed) > 0)
+    _zoomTo(viewBox, drawn[0], drawn[-1])
+    assert not panel._windowed

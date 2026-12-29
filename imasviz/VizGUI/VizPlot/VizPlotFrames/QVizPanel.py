@@ -28,6 +28,8 @@ and a quantity read along another quantity's abscissa came out labelled with the
 wrong axis.
 """
 
+import logging
+
 import numpy as np
 import pyqtgraph as pg
 
@@ -43,6 +45,7 @@ from imasviz.VizGUI.VizGuiCustomization import QVizStyle
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
+from imasviz.VizGUI.VizPlot.QVizZoomReload import ZoomReload, zoomDecision
 from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
@@ -87,6 +90,13 @@ class QVizPanel(QWidget):
         self.pgPlotWidget.showGrid(x=True, y=True)
         self.sliceControls = QVizSliceControls(self)
         self.sliceControls.changed.connect(self.refresh)
+        # Whether the values under the transforms came from a windowed
+        # `get_sample` read on a zoom, and whether this panel was drawn
+        # walking the dynamic array (the only road a window can take).
+        # See `QVizZoomReload`.
+        self._windowed = False
+        self._alongTime = False
+        self.zoomReload = ZoomReload(self, self._reloadZoomed)
         # The *Configure Plot* entry on this panel's own right click, as the
         # Profiles plugin offers it on its panels: the menu pyqtgraph built is the
         # view box's own, so styling one panel cannot reach another.
@@ -198,6 +208,8 @@ class QVizPanel(QWidget):
         # once the user moves one of the panel's own controls, that is where the
         # read takes it -- not from the tree.
         self._plan = (axesSpec, plotted)
+        self._alongTime = alongTime
+        self._windowed = False
 
         from imasviz.VizDataAccess.QVizAxesSpec import QVizAxis
         has_leaf_time_axis = any(
@@ -402,6 +414,58 @@ class QVizPanel(QWidget):
             else:
                 record.read([], [])
             record.drawInto(curve)
+        # A slider re-read is a whole read again: the window a zoom
+        # took is left behind, as in a curve figure.
+        self._windowed = False
+        self.sayWhereItStands()
+
+    def _reloadZoomed(self):
+        """Re-read this panel's time curve on the window the view is showing.
+
+        Asked by `ZoomReload` once a range change has stood still. Only
+        a panel drawn along time can be windowed -- the read takes the
+        window only on a time base, walked through a dynamic array or
+        along the leaf's own time coordinate -- so anything else keeps
+        what it drew. The decision is taken on
+        the first curve's drawn span, and one read feeds every curve
+        by its real row, as `refresh` does; a refusal keeps the
+        panel as drawn.
+        """
+        if not getattr(self, '_curves', None) \
+                or getattr(self, 'treeNode', None) is None:
+            return
+        # The panel's abscissa is (identity, name); the read windows on
+        # the identity alone, as a curve figure's trace carries.
+        if not self.abscissa or self.abscissa[0] != TIME:
+            return
+        first = self._transforms.get(self._curves[0])
+        if first is None:
+            return
+        view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
+        kind, window = zoomDecision(first.x, view_range, self._windowed)
+        if kind == 'noop':
+            return
+        try:
+            x, y = self.accessFor(self.treeNode).GetSignal(
+                treeNode=self.treeNode, plotWidget=self,
+                as_function_of_time=self.asFunctionOfTime,
+                window=window if kind == 'window' else None)
+        except ValueError as e:
+            uri = getattr(getattr(self.treeNode, 'getDataSource', lambda: None)(),
+                          'uri', None) or 'IMASViz'
+            logging.getLogger(uri).error(str(e))
+            return
+        drawn = getattr(self, '_drawnRows', None)
+        for position, curve in enumerate(self._curves):
+            row = (drawn[position] if drawn is not None
+                   and position < len(drawn) else position)
+            record = self._transforms[curve]
+            if y.shape[0] > row and x.shape[0] > 0:
+                record.read(x[0], y[row])
+            else:
+                record.read([], [])
+            record.drawInto(curve)
+        self._windowed = (kind == 'window')
         self.sayWhereItStands()
 
     def sayWhereItStands(self):

@@ -124,6 +124,24 @@ class QVizTensorExtractor:
         """
         return self._timeValues(axesSpec, self._timeAxisPosition(axesSpec))
 
+    def plottedTimeBase(self, axesSpec, aosIndices=None):
+        """The base a time curve runs along, without reading the leaf's values.
+
+        The dynamic array's times when the curve walks it, else the leaf's
+        own time coordinate when the curve draws along it -- the two roads
+        a time curve takes, and the two bases a windowed read can select
+        native samples on. None when neither: the curve then runs along an
+        index, not a clock.
+        """
+        position = self._timeAxisPosition(axesSpec)
+        if position is not None:
+            return self._timeValues(axesSpec, position)
+        for position, axis in enumerate(axesSpec.axes):
+            if axis.origin == QVizAxis.LEAF and axis.is_time:
+                return self._axisValues(axesSpec, axis, aosIndices or {},
+                                        position, {})
+        return None
+
     def extract(self, axesSpec, aosIndices=None):
         """Reads one leaf into a tensor.
 
