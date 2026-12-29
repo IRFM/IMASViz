@@ -232,10 +232,17 @@ class QVizPreferencesDialog(QDialog):
             'and offer it back at the next start')
         self.autoSave.setChecked(bool(QVizPreferences.Auto_save_session))
         form.addRow(self.autoSave)
+
+        self.downsample = QCheckBox(
+            'Reduce a drawn curve to one sample per pixel of the '
+            'viewport (LTTB downsampling)')
+        self.downsample.setChecked(bool(QVizPreferences.Downsample_curves))
+        form.addRow(self.downsample)
         layout.addLayout(form)
 
         layout.addWidget(self._note(
-            'These take effect at once, or for the next window layout.'))
+            'These take effect at once, on the next read, or for the next '
+            'window layout.'))
         layout.addStretch()
         return tab
 
@@ -385,6 +392,8 @@ class QVizPreferencesDialog(QDialog):
                  int(self.onlyTensors.isChecked())),
                 ('Close_button_deletes', 'Close_button_deletes',
                  int(self.closeDeletes.isChecked())),
+                ('Downsample_curves', 'Downsample_curves',
+                 int(self.downsample.isChecked())),
                 ('Show_empty_nodes', 'Show_empty_nodes',
                  int(self.showEmpty.isChecked())),
                 ('AgentPluginCodingEnabled', 'AgentPluginCodingEnabled',

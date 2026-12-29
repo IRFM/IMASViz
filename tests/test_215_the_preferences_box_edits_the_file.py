@@ -44,7 +44,8 @@ pytestmark = pytest.mark.ui
 KEYS = ('Theme', 'SelectionColor', 'ColorOfNodesContainingData',
         'Allow_data_to_be_plotted_with_different_units', 'Ignore_GGD',
         'Auto_save_session', 'Show_only_tensors_rank_ge_1',
-        'Close_button_deletes', 'Mdi_view_mode', 'Show_empty_nodes',
+        'Close_button_deletes', 'Downsample_curves', 'Mdi_view_mode',
+        'Show_empty_nodes',
         'AgentLLMEndpoint', 'AgentLLMModel', 'AgentLLMApiKey',
         'AgentOrchestratorLLMModel', 'AgentPluginCodingEnabled',
         'AgentToolsMode', 'AgentEmbedEndpoint', 'AgentEmbedModel',
@@ -90,6 +91,7 @@ def test_the_box_shows_what_the_file_holds(qapp, home):
     write(home, 'Theme=dark\nNodes_selection_colour=#00ff00\n'
                 'AgentLLMEndpoint=http://node:9/v1\n'
                 'Close_button_deletes=1\nShow_empty_nodes=1\n'
+                'Downsample_curves=0\n'
                 'AgentToolsMode=verbose\nMdi_view_mode=tiled\n')
     read(home)
 
@@ -99,6 +101,7 @@ def test_the_box_shows_what_the_file_holds(qapp, home):
     assert box.selectionColour.input.text() == '#00ff00'
     assert box.endpoint.text() == 'http://node:9/v1'
     assert box.closeDeletes.isChecked()
+    assert not box.downsample.isChecked()
     assert box.showEmpty.isChecked()
     assert box.toolsMode.currentText() == 'verbose'
     assert box.mdiMode.currentText() == 'tiled'
@@ -110,12 +113,14 @@ def test_saving_writes_the_file_and_the_reader_takes_it_back(qapp, home):
     box = QVizPreferencesDialog()
     box.themeCombo.setCurrentText('dark')
     box.autoSave.setChecked(True)
+    box.downsample.setChecked(False)
     box.endpoint.setText('http://node:9/v1')
     box.dataColour.input.setText('red')
 
     assert box.save() is True
     assert 'Theme=dark' in lines(home)
     assert 'Auto_save_session=1' in lines(home)
+    assert 'Downsample_curves=0' in lines(home)
     assert 'AgentLLMEndpoint=http://node:9/v1' in lines(home)
     assert 'Colour_of_data_nodes_containing_data=red' in lines(home)
     # The attributes move at once -- the ones the start-up reads are the ones

@@ -19,6 +19,7 @@ from imasviz.VizDataAccess.QVizSlices import (QVizSlice, frameLabel, sliceLabel,
                                               slicesFor)
 from imasviz.VizDataAccess.QVizTensorExtractor import QVizTensorExtractor
 from imasviz.VizEntities.QVizDataArrayHandle import QVizDataArrayHandle, ArrayCoordinates
+from imasviz.VizUtils import QVizPreferences
 
 
 # How many pictures one image figure holds. Three is what stays readable next to
@@ -467,6 +468,9 @@ class QVizTensorDataAccess:
         bounded by MIN_DISPLAY_POINTS and MAX_DISPLAY_POINTS -- a
         frame not laid out yet has no viewport, so the fallback width
         stands in and the first re-read re-asks with the real one.
+        With `Downsample_curves` off, a drawing read (no explicit
+        `max_points`) has no cap either: the preference is a drawing
+        budget, and an explicit ask still wins over it.
         """
         if max_points is not None:
             value = int(max_points)
@@ -474,6 +478,8 @@ class QVizTensorDataAccess:
                 return None
             return max(MIN_DISPLAY_POINTS,
                        min(MAX_DISPLAY_POINTS, value))
+        if not QVizPreferences.Downsample_curves:
+            return None
         width = self._viewportWidth(plotWidget)
         if width is None or width <= 0:
             width = FALLBACK_DISPLAY_WIDTH

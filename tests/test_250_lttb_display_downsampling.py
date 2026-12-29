@@ -22,6 +22,7 @@ The reference-case numbers are the ones frozen in
 17 344 samples, the first and the last of them named there.
 """
 
+import os
 import types
 
 import numpy as np
@@ -31,6 +32,7 @@ from imasviz.VizAnalysis.lttb import downsample_lttb, lttb_indices
 from imasviz.VizDataAccess.QVizTensorDataAccess import (
     FALLBACK_DISPLAY_WIDTH, MAX_DISPLAY_POINTS, MIN_DISPLAY_POINTS,
     QVizTensorDataAccess)
+from imasviz.VizUtils import QVizPreferences
 
 from support.caseTrees import leafByText, nodeAsTheBuilderBuildsIt
 from support.fakes import FakeTreeView
@@ -129,6 +131,49 @@ def test_display_threshold_an_explicit_max_points_wins_and_zero_is_no_cap():
     assert access._displayThreshold(_frameOfWidth(300), 2) == MIN_DISPLAY_POINTS
     assert access._displayThreshold(_frameOfWidth(300), 0) is None
     assert access._displayThreshold(None, 0) is None
+
+
+def test_downsampling_off_answers_no_cap_for_a_drawing_read(monkeypatch):
+    # Downsample_curves=0 is a drawing budget only: no viewport cap, but
+    # an explicit max_points still wins over the preference.
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 0)
+    access = QVizTensorDataAccess(None)
+    assert access._displayThreshold(_frameOfWidth(300), None) is None
+    assert access._displayThreshold(None, None) is None
+    assert access._displayThreshold(_frameOfWidth(300), 100) == 100
+    assert access._displayThreshold(_frameOfWidth(300), 0) is None
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 1)
+    assert access._displayThreshold(_frameOfWidth(300), None) == 300
+
+
+def test_downsample_curve_keeps_the_answer_whole_when_downsampling_is_off(
+        monkeypatch):
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 0)
+    access = QVizTensorDataAccess(None)
+    x, y = access._downsampleCurve(np.arange(1000, dtype=float),
+                                   np.sin(np.arange(1000) / 20.0),
+                                   _frameOfWidth(25), None)
+    assert x.shape == y.shape == (1, 1000)
+
+
+def test_downsample_curves_is_read_from_the_preferences_file(
+        tmp_path, monkeypatch):
+    folder = tmp_path / '.imasviz'
+    folder.mkdir()
+    preferences = folder / 'preferences'
+    monkeypatch.setattr(os, 'environ', {**os.environ, 'HOME': str(tmp_path)})
+    monkeypatch.setattr(QVizPreferences, 'userPreferencesInitialized', False)
+    preferences.write_text('Downsample_curves=0\n')
+    QVizPreferences().build()
+    assert QVizPreferences.Downsample_curves == 0
+    QVizPreferences.Downsample_curves = 1
+    monkeypatch.setattr(QVizPreferences, 'userPreferencesInitialized', False)
+    preferences.write_text('#Downsample_curves=0\n')
+    QVizPreferences().build()
+    assert QVizPreferences.Downsample_curves == 1
+    # Put the class state back by hand: a monkeypatched reset would
+    # restore the 0 the first build left, not the default.
+    QVizPreferences.Downsample_curves = 1
 
 
 def test_downsample_curve_reduces_and_keeps_a_non_finite_answer_whole():

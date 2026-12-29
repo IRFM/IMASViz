@@ -23,6 +23,8 @@ Few user preferences options are available:
   survived (default) -- or with every node the dictionary describes
 - the box in the corner of a window can take that window off the screen (default)
   or close it for good
+- a drawn curve can be reduced to one sample per pixel of the viewport by
+  LTTB downsampling (default) or drawn with every sample the case holds
 - the MDI area can be laid out windowed (default), tabbed, tiled, or cascaded
 - the list of cases of the start window can be sorted, filtered by backend and
   shown as URIs or as what they parse to (the five lines the boxes of that list
@@ -58,6 +60,8 @@ following content:
 #Show_only_tensors_rank_ge_1=0
 
 #Close_button_deletes=0
+
+#Downsample_curves=1
 
 #Mdi_view_mode=windowed
 
@@ -250,6 +254,22 @@ between panels answer the same numbers in both themes, set for a hand holding a
 stylus; see :ref:`other_GUI_features`. The title bar of a window is drawn by the
 widget style and tinted by the theme, which is what keeps its minimise, maximise
 and close buttons on it.
+
+Downsample_curves option
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+A curve drawn on screen is reduced to one sample per pixel of the viewport
+by LTTB downsampling (the *Largest Triangle Three Bucket* method), so a
+history of 17 344 samples costs one polyline per pixel instead of one per
+sample, and a zoom re-reads on the window the view is showing. The first
+and the last sample are always kept, and a sample that is not finite leaves
+the answer whole.
+
+Setting Downsample_curves to 0 draws every sample the case holds, at
+whatever cost that is. The switch answers 0 or 1; anything else is named
+in the log panel and leaves the default standing. It only governs drawing
+reads: a caller that asks for the values themselves is never reduced, and
+an explicit sample count asked by a caller still wins over it.
 
 Mdi_view_mode option
 ~~~~~~~~~~~~~~~~~~~~

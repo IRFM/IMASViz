@@ -211,6 +211,15 @@ class QVizPreferences:
     # and the box is where a user reaches for "get this out of my way" far more
     # often than for "throw it away".
     Close_button_deletes = 0
+    # Whether a one-dimensional answer drawn on screen is reduced to one
+    # sample per pixel of the viewport by LTTB (VizAnalysis/lttb.py) before
+    # the frame stores it. On (the default): a history of 17 344 samples
+    # costs one polyline per pixel instead of one per sample, and a zoom
+    # re-reads on the window the view shows. Off: every drawing read
+    # answers the history whole, at whatever cost that is. An explicit
+    # `max_points` asked by a caller still wins either way, so a value
+    # read is never reduced by this option either way.
+    Downsample_curves = 1
     # How the MDI area lays its windows out -- windows, tabs, a tile grid, or a
     # cascade -- answered by the *Disposition* sub-menu of the *Windows* menu,
     # and read back at start-up to lay the area the first case is opened on.
@@ -481,6 +490,7 @@ class QVizPreferences:
             option25 = "Show_empty_nodes="
             option26 = "AgentOrchestratorLLMModel="
             option27 = "AgentPluginCodingEnabled="
+            option28 = "Downsample_curves="
             if os.path.exists(userPreferencesFile):
                 with open(userPreferencesFile) as f:
                     for line in f:
@@ -583,6 +593,9 @@ class QVizPreferences:
                             elif line.startswith(option27):
                                 QVizPreferences.AgentPluginCodingEnabled = \
                                     QVizPreferences.yesNo(line[len(option27):])
+                            elif line.startswith(option28):
+                                QVizPreferences.Downsample_curves = \
+                                    QVizPreferences.yesNo(line[len(option28):])
                         except ValueError as bad:
                             logging.warning('Ignoring %s in %s: %s',
                                             line.split('=', 1)[0],
