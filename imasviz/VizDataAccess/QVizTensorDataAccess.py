@@ -11,6 +11,7 @@ import logging
 
 import numpy as np
 
+from imasviz.VizAnalysis.lttb import downsample_lttb
 from imasviz.VizDataAccess.QVizAxesSpec import QVizAxesSpec, QVizAxis
 from imasviz.VizDataAccess.QVizCurveAbscissa import (TIME, dynamicArrayAxis,
                                                      plottedPositions)
@@ -24,6 +25,20 @@ from imasviz.VizEntities.QVizDataArrayHandle import QVizDataArrayHandle, ArrayCo
 # a colour bar on one screen; the axis they are taken from is often longer, which
 # is why the window moves rather than the count growing.
 FRAMES = 3
+
+# How many samples one drawn curve holds at most, per pixel of the viewport
+# it is drawn into: the 1D answers are downsampled by LTTB (VizAnalysis/lttb.py)
+# to that many, first and last included, so a history of 17 344 samples
+# costs one polyline per pixel instead of one per sample, and the values a
+# frame stores follow the read. A frame not laid out yet has no viewport to
+# ask, so the fallback width stands in until the first re-read -- a refresh
+# re-asks with the real width. The bounds keep a tiny viewport from
+# collapsing a curve to nothing and a very wide one from keeping
+# everything.
+POINTS_PER_PIXEL = 1.0
+MIN_DISPLAY_POINTS = 10
+MAX_DISPLAY_POINTS = 10000
+FALLBACK_DISPLAY_WIDTH = 1024
 
 
 class QVizTensorDataAccess:
@@ -50,7 +65,7 @@ class QVizTensorDataAccess:
 
     def GetSignal(self, treeNode, plotWidget=None, as_function_of_time=None,
                   coordinate_index=0, time_index=None, slices=None,
-                  abscissa=None):
+                  abscissa=None, max_points=None):
         """The quantity, read whole and reduced to what this plot draws.
 
         slices is {axis key: index}: the index to read each axis the plot does
@@ -58,6 +73,18 @@ class QVizTensorDataAccess:
         structures and the coordinate_index for a leaf axis, which is what a
         slice control is for. Left alone, the answer is the one the tree's own
         indices give.
+
+        max_points caps the samples of a one-dimensional answer. Left alone
+        the cap follows the viewport of `plotWidget` -- one sample per
+        pixel, see `_displayThreshold` -- and a caller that asks for the
+        values themselves (`get_signal`, a preview) passes an explicit
+        number, or 0 for no cap: the reduction is a drawing budget, and a
+        value read is not a drawing. The cap is applied by LTTB
+        (VizAnalysis/lttb.py), which keeps the first and the last sample
+        and the samples farthest from the line between them, so the
+        picture keeps its peaks and kinks where a stride would drop
+        them; a two-dimensional answer (a picture) is never reduced, and
+        a sample that is not finite leaves the answer whole.
         """
         axesSpec, timeAxis, alongTime, _ = \
             self.plan(treeNode, plotWidget, as_function_of_time, abscissa)
@@ -77,9 +104,11 @@ class QVizTensorDataAccess:
 
         if alongTime:
             return self._curveAlongTime(treeNode, axesSpec, extractor, timeAxis,
-                                        coordinate_index, slices)
+                                        coordinate_index, slices, plotWidget,
+                                        max_points)
         return self._sliceAtTime(treeNode, axesSpec, extractor, plotWidget,
-                                 coordinate_index, time_index, slices)
+                                 coordinate_index, time_index, slices,
+                                 max_points)
 
     def plan(self, treeNode, plotWidget=None, as_function_of_time=None,
              abscissa=None):
@@ -314,7 +343,8 @@ class QVizTensorDataAccess:
         return index
 
     def _curveAlongTime(self, treeNode, axesSpec, extractor, timeAxis,
-                        coordinate_index, slices=None):
+                        coordinate_index, slices=None, plotWidget=None,
+                        max_points=None):
         """The quantity read along the dynamic array, one point per time slice.
 
         The leaf's own axes are read at coordinate_index, which is what the
@@ -331,7 +361,64 @@ class QVizTensorDataAccess:
             # what the current path does by discarding every slice that failed
             # to evaluate, and it keeps the two rows the plot code zips equal.
             return np.array([np.asarray([])]), np.array([np.asarray([])])
-        return np.array([tensor.timeAxisValues()]), np.array([values])
+        return self._downsampleCurve(tensor.timeAxisValues(), values,
+                                     plotWidget, max_points)
+
+    def _downsampleCurve(self, x, y, plotWidget, max_points):
+        """The (x, y) pair of a one-dimensional answer, capped by LTTB.
+
+        Only a single row on a single abscissa is reduced: a
+        two-dimensional answer goes out as a `QVizDataArrayHandle`, whose
+        coordinates are shared by every row, and reducing row by row
+        would give the rows different abscissae -- the frames plot one
+        `x[0]` for all of them. A pair that is not one row, or that fits
+        under the cap, is returned as it was read.
+        """
+        x = np.asarray(x)
+        y = np.asarray(y)
+        if x.ndim != 1 or y.ndim != 1 or x.size != y.size:
+            return np.array([x]), np.array([y])
+        threshold = self._displayThreshold(plotWidget, max_points)
+        if threshold is None or x.size <= threshold:
+            return np.array([x]), np.array([y])
+        reduced_x, reduced_y = downsample_lttb(x, y, threshold)
+        return np.array([reduced_x]), np.array([reduced_y])
+
+    def _displayThreshold(self, plotWidget, max_points):
+        """How many samples a one-dimensional answer may hold, or None.
+
+        An explicit `max_points` wins over the viewport: 0 (or less)
+        means no cap, which is the value read a caller asks for. Left
+        alone the cap is one sample per pixel of the frame's viewport,
+        bounded by MIN_DISPLAY_POINTS and MAX_DISPLAY_POINTS -- a
+        frame not laid out yet has no viewport, so the fallback width
+        stands in and the first re-read re-asks with the real one.
+        """
+        if max_points is not None:
+            value = int(max_points)
+            if value <= 0:
+                return None
+            return max(MIN_DISPLAY_POINTS,
+                       min(MAX_DISPLAY_POINTS, value))
+        width = self._viewportWidth(plotWidget)
+        if width is None or width <= 0:
+            width = FALLBACK_DISPLAY_WIDTH
+        return max(MIN_DISPLAY_POINTS,
+                   min(MAX_DISPLAY_POINTS, int(width * POINTS_PER_PIXEL)))
+
+    def _viewportWidth(self, plotWidget):
+        """The pixel width of the plot's viewport, or None when there is none.
+
+        A curve figure and a panel both hold their `pg.PlotWidget` as
+        `pgPlotWidget`; a caller with no frame to draw into (a preview,
+        a value read) has none to ask, and the fallback stands in.
+        """
+        if plotWidget is None:
+            return None
+        graphics = getattr(plotWidget, 'pgPlotWidget', None)
+        if graphics is None:
+            return None
+        return int(graphics.viewport().width())
 
     def _keptAxes(self, axesSpec, aosIndices):
         """Which axes of the spec survive into the tensor values, in order.
@@ -346,7 +433,8 @@ class QVizTensorDataAccess:
                 if axis.origin == QVizAxis.LEAF or axis.level not in aosIndices]
 
     def _sliceAtTime(self, treeNode, axesSpec, extractor, plotWidget,
-                     coordinate_index, time_index, slices=None):
+                     coordinate_index, time_index, slices=None,
+                     max_points=None):
         """One slice of the quantity, taken at the index the plot is on.
 
         Every array of structures is read at the index the tree carries (the
@@ -381,7 +469,8 @@ class QVizTensorDataAccess:
             coordinate = tensor.axesValues[leafAxes[0]]
             if coordinate is None:
                 coordinate = np.arange(values.shape[0])
-            return np.array([coordinate]), np.array([values])
+            return self._downsampleCurve(coordinate, values, plotWidget,
+                                         max_points)
 
         return self._dataArrayHandle(treeNode, axesSpec, tensor, leafAxes, values,
                                      plotWidget, coordinate_index, time_index)

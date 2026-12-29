@@ -40,8 +40,8 @@ What is pinned here, measured after it:
 * several rows of one quantity are several traces, so they take several colours
   **and** several legend labels -- `path[0]`, `path[1]` -- where the path alone
   would have named two different lines identically. The reference case answers
-  **one** row for every quantity read along time (`y.shape == (1, 17344)`), so
-  that loop is exercised through a read asked to answer several.
+  **one** row for every quantity read along time, so that loop is exercised
+  through a read asked to answer several.
 """
 
 import numpy as np
@@ -84,7 +84,6 @@ NO_VALUE = 'magnetics/bpol_probe(0)/voltage/data'
 # What the two traces of the reference figure answer, measured.
 FIRST_RGB = (255, 140, 0)
 SECOND_RGB = (0, 255, 255)
-POINTS = 17344
 
 # What pyqtgraph gives a curve drawn without a pen, and what the confidence band
 # is filled with: neither may be a colour of the palette.
@@ -245,7 +244,12 @@ def test_the_selection_figure_colours_every_trace_it_drew(session):
     figure = ownership.keep(figures[0])
     assert figure.curveCount() == 2
     assert [rgbOf(curve) for curve in figure.curves()] == [FIRST_RGB, SECOND_RGB]
-    assert len(figure.curves()[0].getData()[0]) == POINTS
+    # The first trace is the 17 344-sample history, drawn through LTTB to
+    # one sample per viewport pixel (pinned in test_250): fewer points
+    # than the case holds, in order, with the ends of the shot kept.
+    drawn_x = figure.curves()[0].getData()[0]
+    assert 0 < len(drawn_x) < 17344
+    assert np.all(np.diff(drawn_x) > 0)
 
 
 @pytest.mark.ui

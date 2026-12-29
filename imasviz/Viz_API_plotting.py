@@ -141,7 +141,7 @@ class QVizPlottingMixin:
 
     def GetSignal(self, dataTreeView, vizTreeNode, as_function_of_time=None,
                   coordinate1_index=0, time_index=None, plotWidget=None,
-                  slices=None, abscissa=None):
+                  slices=None, abscissa=None, max_points=None):
         from imasviz.VizDataAccess.QVizDataAccessFactory import QVizDataAccessFactory
         try:
             signalDataAccess = QVizDataAccessFactory(dataTreeView.dataSource).create()
@@ -151,7 +151,8 @@ class QVizPlottingMixin:
                                               coordinate_index=coordinate1_index,
                                               time_index=time_index,
                                               slices=slices,
-                                              abscissa=abscissa)
+                                              abscissa=abscissa,
+                                              max_points=max_points)
         except:
             raise
 

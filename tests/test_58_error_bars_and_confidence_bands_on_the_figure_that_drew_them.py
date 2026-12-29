@@ -24,17 +24,19 @@ Measured on WEST 54924 run 0, dictionary **3.35.0**, `magnetics` occurrence 0 --
 **6058** signal nodes, of which **1681** carry both an `_error_upper` and an
 `_error_lower` sibling and **4377** carry neither:
 
-* `magnetics/flux_loop(0)/flux/data` along time: **17344** points, an upper
-  holding **17344** values and **no** lower. One `ErrorBarItem` is drawn over all
-  of them, and because only one side of the error is held, the bar is symmetric:
-  `top` and `bottom` are the same array.
-* The beam is **0,072851** s. The raw value -- the span 72,850972 s over 17344
-  samples -- is **0,0042** s, and a bar one sample wide on that record is
-  invisible, which is why the bound at `span/1000` is there.
-* Slicing at **3** draws **5782** bars, the last one at x = **74,686744...**,
-  which is the last sample of the curve. The plugin's copy asked
-  `x[0:len(x)-1:3]` and drew **5781**: it dropped the last sample, and with it the
-  end of the curve.
+* `magnetics/flux_loop(0)/flux/data` along time: **17344** points in the
+  case, drawn through LTTB to one per viewport pixel, an upper holding
+  **17344** values and **no** lower. One `ErrorBarItem` is drawn over the
+  samples actually drawn, and because only one side of the error is held,
+  the bar is symmetric: `top` and `bottom` are the same array.
+* The beam is one drawn sample wide -- the span 72,850972 s over the
+  samples drawn -- with a floor at `span/1000` (**0,072851** s) for a
+  curve that still holds every sample, where the raw value is
+  **0,0042** s and a bar one sample wide would be invisible.
+* Slicing at **3** takes every third drawn sample, the last one at
+  x = **74,686744...**, which is the last sample of the curve. The
+  plugin's copy asked `x[0:len(x)-1:3]` and drew one fewer: it dropped
+  the last sample, and with it the end of the curve.
 * A band is three items -- the two borders and the `FillBetweenItem` between them
   -- so a figure holding one curve goes from **1** view-box item to **4**. The
   upper border of `flux/data` starts at **0,01619676...** where the curve starts
@@ -98,15 +100,13 @@ CURVE_SUBMENUS = ['Remove curve', 'Transform curve', 'Rename curve']
 STYLING_LINE = ENTRY
 REPORT_LINE = THIS_WINDOW
 
-# What the case answers for `magnetics/flux_loop(0)/flux/data` along time.
+# What the case answers for `magnetics/flux_loop(0)/flux/data` along time:
+# 17 344 samples, drawn through LTTB to one per viewport pixel, so the
+# tests assert against the samples actually drawn rather than a count.
 POINTS = 17344
 BEAM = 0.072851
-RAW_BEAM = 0.0042
 SPAN = 72.850972
 STEP = 3
-SLICED_POINTS = 5782
-# What the plugin's copy would have drawn at the same step, for the record.
-DROPPED_LAST = 5781
 BAND_ITEMS = 3
 BORDER_TOP = 0.016196762677282095
 BORDER_BASE = 0.006196762900799513
@@ -212,14 +212,17 @@ def test_the_figure_answers_the_three_lines_the_manual_names(session):
 def test_the_bars_are_drawn_over_the_curve_that_was_drawn(session):
     frame = plotOf(session, WITH_ERRORS)
     x, y = frame.curves()[0].getData()
-    assert len(x) == POINTS
+    # The curve is drawn through LTTB to one sample per viewport pixel
+    # (test_250), so the bars must follow the samples actually drawn,
+    # not the 17 344 the case holds.
+    assert 0 < len(x) < POINTS
 
     frame.errors.toggleErrorBars()
     bars = barsOf(frame)
     assert len(bars) == 1
     assert frame.errors.errorBarCount() == 1
     # `ErrorBarItem` has no getData(): what was set is read back through opts.
-    assert len(bars[0].opts['x']) == POINTS
+    assert len(bars[0].opts['x']) == len(x)
     assert (bars[0].opts['x'] == x).all()
     assert (bars[0].opts['y'] == y).all()
 
@@ -229,10 +232,16 @@ def test_a_beam_one_sample_wide_is_widened_to_something_visible(session):
     frame = plotOf(session, WITH_ERRORS)
     x, _ = frame.curves()[0].getData()
     assert (x.max() - x.min()) == pytest.approx(SPAN, abs=1e-6)
-    assert (x.max() - x.min()) / len(x) == pytest.approx(RAW_BEAM, abs=1e-6)
+    # The curve is drawn through LTTB, so one drawn sample spans
+    # `SPAN / len(x)` -- wider than the case's own 0,0042 s, which the
+    # floor of `beamOf` widened to 0,072851 s when the curve held
+    # every sample. The drawn beam is one drawn sample wide and at
+    # least that floor.
+    assert (x.max() - x.min()) / len(x) > BEAM
 
     frame.errors.showErrorBars()
-    assert barsOf(frame)[0].opts['beam'] == pytest.approx(BEAM, abs=1e-6)
+    assert barsOf(frame)[0].opts['beam'] == \
+        pytest.approx((x.max() - x.min()) / len(x), abs=1e-6)
 
 
 @pytest.mark.ui
@@ -276,11 +285,14 @@ def test_slicing_asks_its_step_and_keeps_the_end_of_the_curve(session,
                                        'Step:', 10, 1)]
     assert frame.errors.stepUsed() == STEP
     bars = barsOf(frame)
-    assert len(bars[0].opts['x']) == SLICED_POINTS
-    assert len(x[::STEP]) == SLICED_POINTS
-    # The plugin's slice, `x[0:len(x)-1:STEP]`, answered DROPPED_LAST here: it
-    # left the last sample -- and the end of the curve -- without a bar.
-    assert len(x[0:len(x) - 1:STEP]) == DROPPED_LAST
+    # The step is taken on the samples actually drawn (LTTB-reduced),
+    # not on the 17 344 the case holds, and the last drawn sample is
+    # always kept -- `x[::STEP]` alone would stop short of it when
+    # the drawn count is not a multiple of the step.
+    positions = list(range(0, len(x), STEP))
+    if positions[-1] != len(x) - 1:
+        positions.append(len(x) - 1)
+    assert len(bars[0].opts['x']) == len(positions)
     assert bars[0].opts['x'][-1] == x[-1]
 
 

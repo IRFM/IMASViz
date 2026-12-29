@@ -204,8 +204,17 @@ class QVizCurveErrors:
         x, y = curve.getData()
         beam = self.beamOf(x)
         if step > 1:
-            x, y = x[::step], y[::step]
-            top, bottom = top[::step], bottom[::step]
+            # Every `step`-th sample, and always the last one: a curve
+            # drawn through LTTB holds as many samples as its viewport
+            # is wide, so `len(x)` is not a multiple of the step in
+            # general, and a plain `x[::step]` would leave the end of
+            # the curve -- the one sample the step must not drop --
+            # without a bar.
+            positions = list(range(0, len(x), step))
+            if positions[-1] != len(x) - 1:
+                positions.append(len(x) - 1)
+            x, y = x[positions], y[positions]
+            top, bottom = top[positions], bottom[positions]
         return pg.ErrorBarItem(x=np.asarray(x), y=np.asarray(y),
                                top=np.asarray(top), bottom=np.asarray(bottom),
                                beam=beam)

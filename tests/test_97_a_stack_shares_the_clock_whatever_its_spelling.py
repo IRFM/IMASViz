@@ -380,10 +380,14 @@ def test_the_case_pair_shares_the_stack_under_both_entries(session, caplog):
         assert frame.abscissaName() == 'time'
         x0 = np.asarray(frame.panels()[0].curves()[0].getData()[0])
         x1 = np.asarray(frame.panels()[1].curves()[0].getData()[0])
-        assert len(x0) == CLOCK_SAMPLES
-        assert len(x1) == CLOCK_SAMPLES
         # Both panels stand on the same clock, whichever entry drew them.
-        np.testing.assert_equal(x0, x1)
+        # Each is drawn through LTTB (test_250), so the two hold their
+        # own samples of that clock -- fewer than the case holds, in
+        # order, with the same first and last instant.
+        assert 0 < len(x0) < CLOCK_SAMPLES
+        assert 0 < len(x1) < CLOCK_SAMPLES
+        assert np.all(np.diff(x0) > 0) and np.all(np.diff(x1) > 0)
+        assert x0[0] == x1[0] and x0[-1] == x1[-1]
         dropAllFigures(view)
         del frame
     assert 'is read along' not in caplog.text

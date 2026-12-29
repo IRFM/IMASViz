@@ -974,12 +974,9 @@ class QVizTreeNode(QTreeWidgetItem):
             data_error_lower_path = data_error_lower_path + "/" + nodeName + "_error_lower";
             data_error_lower = self.resolvePath(
                 QVizGlobalOperations.makePythonPath(data_error_lower_path))
-            (x, y) = dataItem.getData()
-            if np.shape(data_error_lower) != np.shape(y):
-                return None
+            return self._errorAtCurveSamples(data_error_lower, dataItem)
         except Exception:
             return None
-        return data_error_lower
 
     def get_data_error_upper(self, dataItem):
         """The `_error_upper` sibling of this node, when the case holds one."""
@@ -990,12 +987,46 @@ class QVizTreeNode(QTreeWidgetItem):
             data_error_upper_path = data_error_upper_path + "/" + nodeName + "_error_upper";
             data_error_upper = self.resolvePath(
                 QVizGlobalOperations.makePythonPath(data_error_upper_path))
-            (x, y) = dataItem.getData()
-            if np.shape(data_error_upper) != np.shape(y):
-                return None
+            return self._errorAtCurveSamples(data_error_upper, dataItem)
         except Exception:
             return None
-        return data_error_upper
+
+    def _errorAtCurveSamples(self, error_values, dataItem):
+        """The error sibling reduced to the samples the curve actually holds.
+
+        The sibling is read whole, but the curve is drawn through LTTB
+        (`QVizTensorDataAccess.GetSignal`), so for a history longer than
+        the viewport the two lengths differ and a bar drawn over the
+        whole sibling would stand beside the wrong samples. The samples
+        are found by abscissa: the quantity is re-read without a cap
+        (the same read the curve came from, whole) and the positions of
+        the curve's own abscissae in it are taken, exactly, so the
+        error comes back holding one value per drawn sample. A curve
+        drawn whole, or an abscissa that cannot be matched, answers the
+        sibling as read or None -- the plot then draws without the bar,
+        as it did before the reduction.
+        """
+        (x, y) = dataItem.getData()
+        if np.shape(error_values) == np.shape(y):
+            return error_values
+        from imasviz.VizDataAccess.QVizTensorDataAccess import \
+            QVizTensorDataAccess
+        full = QVizTensorDataAccess(self.getDataSource()).GetSignal(
+            treeNode=self, plotWidget=None, max_points=0)
+        if not isinstance(full, tuple) or len(full) != 2:
+            return None
+        axis = np.asarray(full[0], dtype=float)
+        if axis.ndim != 2 or axis.shape[0] != 1 or \
+                axis.shape[1] != np.asarray(error_values).size:
+            return None
+        axis = axis[0]
+        if np.any(np.diff(axis) <= 0):
+            return None
+        positions = np.searchsorted(axis, np.asarray(x, dtype=float))
+        if positions.size and (positions.max() >= axis.size or
+                               not np.all(axis[positions] == np.asarray(x))):
+            return None
+        return np.asarray(error_values)[positions]
 
     def resolvePath(self, path):
         """The value this path names, read off the IDS instance of the view."""

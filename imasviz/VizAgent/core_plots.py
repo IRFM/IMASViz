@@ -493,7 +493,11 @@ class PlotOps:
         try:
             answer = QVizTensorDataAccess(view.dataSource).GetSignal(
                 treeNode=node, plotWidget=None,
-                as_function_of_time=False, time_index=time_index)
+                as_function_of_time=False, time_index=time_index,
+                # The coordinate grid, whole: the values come from
+                # get_slice, unreduced, and the two must stay the
+                # same length.
+                max_points=0)
         except Exception as e:
             raise ValueError(
                 '%s: %r is not read as a curve by the reader: %s'
@@ -1764,10 +1768,12 @@ class PlotOps:
                    along=None, indices=None):
         """The values the tree's read gives for one leaf, as JSON.
 
-        The same read the plots use (`Viz_API.GetSignal`), so what comes
-        back is exactly what a panel drew: the coordinate and value arrays
-        for a slice, or the named coordinates and values for a quantity of
-        more than one array.
+        The same read the plots use (`Viz_API.GetSignal`), asked with no
+        LTTB cap, so what comes back is the whole quantity the case holds
+        -- a panel draws the same read reduced to its viewport, this
+        answers it whole: the coordinate and value arrays for a slice,
+        or the named coordinates and values for a quantity of more than
+        one array.
 
         `along` is the axis the quantity runs along -- `None` for the one the
         quantity defaults to (its clock, when it has one), a clock word, or the
@@ -1814,7 +1820,11 @@ class PlotOps:
                                     coordinate1_index=coordinate_index,
                                     time_index=time_index,
                                     slices=slices,
-                                    abscissa=abscissa)
+                                    abscissa=abscissa,
+                                    # A value read, not a drawing: no LTTB
+                                    # cap, so the samples answered are
+                                    # the ones the case holds.
+                                    max_points=0)
         payload = self._jsonable(result)
         if isinstance(payload, dict) and payload.get('kind') == 'curve':
             payload['samples'] = len(payload.get('y') or [])

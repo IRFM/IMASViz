@@ -80,7 +80,13 @@ def readBoth(case, treeView, idsName, leafText):
 
 
 def curve(treeView, node, **options):
-    """The pair of arrays a plot frame would be handed."""
+    """The pair of arrays a plot frame would be handed, whole.
+
+    `max_points=0` asks for no LTTB cap: these tests pin the read
+    itself, and the drawing budget (one sample per viewport pixel)
+    is pinned separately in `test_249_lttb_display_downsampling`.
+    """
+    options.setdefault('max_points', 0)
     signal = QVizTensorDataAccess(treeView.dataSource).GetSignal(
         treeNode=node, plotWidget=None, **options)
     assert isinstance(signal, tuple) and len(signal) == 2, \
