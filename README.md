@@ -215,12 +215,42 @@ In $VIZ_HOME directory execute:
 
 Closing IMASViz writes the session that was on screen to
 **$HOME/.imasviz/last_session.vsess**, and the next start asks once whether to
-put it back — a question that is not asked at all when no such file is there.
+put it back — only when the `Auto_save_session` preference is on (it is off
+by default, so a run that ends leaves nothing behind and the next start asks
+nothing, even if a file from an earlier run is still there).
 
 The IDSs of a session are read lazily through IMAS-Python, which is what makes
 putting a session back affordable: on the reference case, building the tree of
 one *equilibrium* occurrence costs 0,10 s and 7,7 Mo this way against 3,99 s and
 122,8 Mo read whole, with the same tree either way.
+
+## Drawing a curve: LTTB downsampling and the zoom re-read
+
+A one-dimensional answer drawn on screen is reduced to **one sample per pixel
+of the viewport** by LTTB (*Largest Triangle Three Bucket*) downsampling
+before the frame stores it, so a history of 17 344 samples costs one polyline
+per pixel instead of one per sample — the first and last sample are always
+kept, the ones farthest from the line between them are preferred, and a sample
+that is not finite leaves the answer whole. The cap is bounded (10 to 10 000
+samples; 1024 until the frame is laid out and its real width can be asked).
+A two-dimensional answer — a picture — is never reduced, and neither is a
+value read: a caller that asks for the values themselves (`get_signal`, a
+preview) gets the history whole.
+
+The reduction is a drawing budget, not a property of the data, and it can be
+switched off: `Downsample_curves=0` in `$HOME/.imasviz/preferences` (or the
+box in *File → Preferences…*) draws every sample the case holds, at whatever
+cost that is. An explicit sample count asked by a caller still wins over the
+preference either way.
+
+Zooming re-reads rather than just spreading what the cap kept: when the
+visible span falls below 70% of the drawn span and the range has stood still
+for 300 ms, the curve figure and the panels of a table or stacked window
+re-read on the visible window through `DBEntry.get_sample` asked with the
+native time base as an explicit `dtime` — interpolating at the knots returns
+the native values, so the read is windowed, not resampled. Zooming back out
+past the window restores the whole history, and a read the backend refuses
+keeps the curve as drawn and names itself in the log.
 
 ## Driving IMASViz from an agent (MCP tools)
 
