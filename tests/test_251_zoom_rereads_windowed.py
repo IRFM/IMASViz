@@ -67,8 +67,35 @@ def test_a_view_below_the_threshold_asks_for_a_window():
 
 def test_a_windowed_read_zoomed_back_out_asks_for_the_whole_history():
     drawn = np.linspace(2.0, 4.0, 21)
-    assert zoomDecision(drawn, (0.0, 10.0), True) == ('whole', None)
-    assert zoomDecision(drawn, (2.5, 3.5), True) == ('window', (2.5, 3.5))
+    assert zoomDecision(drawn, (0.0, 10.0), True,
+                        cover=(2.0, 4.0),
+                        historyCover=(0.0, 10.0)) == ('whole', None)
+    assert zoomDecision(drawn, (2.5, 3.5), True,
+                        cover=(2.0, 4.0),
+                        historyCover=(0.0, 10.0)) == ('window', (2.5, 3.5))
+
+
+def test_a_view_grown_past_the_window_but_inside_the_history_is_a_window():
+    # The 'whole' rule judges against the whole history's cover,
+    # not against the last window: a view grown past the window
+    # but still inside the history is a wider window read, and
+    # only past the history is a whole read -- a window read on
+    # the full history would return every native sample,
+    # uncapped. This is what a zoom back out from (30, 32) to
+    # (29, 35) asks for, and what the auto-range button asks
+    # for when it pads the view past the window it fits.
+    drawn = np.linspace(30.0, 32.0, 21)
+    assert zoomDecision(drawn, (29.0, 35.0), True,
+                        cover=(30.0, 32.0),
+                        historyCover=(20.0, 55.0)) == ('window', (29.0, 35.0))
+    # A 3 % pad past the window the auto-range button fits is
+    # inside the 5 % pan tolerance: the drawn samples cover it.
+    assert zoomDecision(drawn, (29.94, 32.06), True,
+                        cover=(30.0, 32.0),
+                        historyCover=(20.0, 55.0)) == ('noop', None)
+    assert zoomDecision(drawn, (20.0, 55.0), True,
+                        cover=(30.0, 32.0),
+                        historyCover=(20.0, 55.0)) == ('whole', None)
 
 
 def test_a_windowed_read_is_judged_against_its_window_not_the_drawn_span():
@@ -146,7 +173,8 @@ def test_a_refit_is_a_noop_however_sparse_or_narrow_the_view_is():
                         refit=True) == ('noop', None)
     assert zoomDecision(np.linspace(2.0, 4.0, 21), (0.0, 10.0), True,
                         cover=(2.0, 4.0), viewport_width=800,
-                        refit=True) == ('whole', None)
+                        refit=True,
+                        historyCover=(0.0, 10.0)) == ('whole', None)
 
 
 def test_without_a_viewport_width_the_decision_falls_back_to_the_span():
@@ -318,6 +346,10 @@ def test_zooming_a_curve_figure_rereads_inside_the_window_and_back_out(
     viewBox = frame.pgPlotWidget.getViewBox()
     drawn = np.asarray(frame.curves()[0].getData()[0], dtype=float)
     assert len(drawn) >= 2
+    # The view range the whole read was drawn into: zooming back
+    # out past it is a whole read again, zooming back out to the
+    # drawn span alone is only a wider window.
+    history = tuple(viewBox.state['viewRange'][0])
     span = drawn[-1] - drawn[0]
     _zoomTo(viewBox, drawn[0], drawn[0] + 0.1 * span)
     zoomed = np.asarray(frame.curves()[0].getData()[0], dtype=float)
@@ -328,7 +360,7 @@ def test_zooming_a_curve_figure_rereads_inside_the_window_and_back_out(
     # shrinks by roughly the window's share of the span.
     assert (zoomed[-1] - zoomed[0]) / (len(zoomed) - 1) \
         < 0.3 * (drawn[-1] - drawn[0]) / (len(drawn) - 1)
-    _zoomTo(viewBox, drawn[0], drawn[-1])
+    _zoomTo(viewBox, history[0], history[1])
     restored = np.asarray(frame.curves()[0].getData()[0], dtype=float)
     assert not frame._curves[0].windowed
     np.testing.assert_allclose(restored, drawn)
@@ -395,6 +427,80 @@ def test_successive_wheel_zooms_each_reread_on_the_new_window(qapp):
         # The window is the budget: every native sample inside the
         # window is drawn, not a viewport-width subset of them.
         assert len(x) == len(truth_x[0])
+
+
+@pytest.mark.case
+@pytest.mark.ui
+def test_zooming_back_out_to_a_wider_window_stays_windowed(qapp):
+    """The user's case: `bolometer/power_radiated_total`, WEST 54924.
+
+    Zooming in to (29, 35) and then to (30, 32) re-reads each
+    window; zooming back out to (29, 35) -- wider than the
+    window, still inside the history -- must re-read that wider
+    window, not the whole history: a whole-history LTTB draw
+    re-ranges the Y axis on the global maximum and the window
+    looks flat at zero. The auto-range button pads the view
+    past the window it fits, which is the same wider-window
+    case, and must stay windowed too. Only a view grown past
+    the whole history reads the whole history again, capped.
+    """
+    uri = case_uri_or_skip()
+    if uri is None:
+        pytest.skip('the reference case is not on disk')
+    QVizPreferences().build()
+    from imasviz.Viz_API import Viz_API
+    from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+    from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
+        import QVizPlotOneNode
+
+    api = Viz_API()
+    source = QVizDataSourceFactory().create(uri)
+    source.dd_version = CASE_DATA_DICTIONARY_VERSION
+    frame = api.CreateDataTree(source)
+    view = frame.dataTreeView
+    ownership.keep(api)
+    ownership.keep(view)
+    ownership.keep(frame)
+    QVizLoadOccurrence(dataTreeView=view, idsName='bolometer',
+                       occurrence=0, asynch=False).execute()
+    nodes = {node.getPath(): node for node in view.signalsList}
+    node = nodes['bolometer/power_radiated_total']
+    figure = QVizPlotOneNode(dataTreeView=view, treeNode=node,
+                             alongTime=True, tensor=True).execute()
+    assert type(figure) is QVizCurvePlot
+    ownership.keep(figure)
+    access = QVizTensorDataAccess(view.dataSource)
+    viewBox = figure.pgPlotWidget.getViewBox()
+
+    def zoom_to(window):
+        viewBox.setXRange(window[0], window[1], padding=0.0)
+        QTest.qWait(DEBOUNCE + 200)
+        return np.asarray(figure.curves()[0].getData()[0], dtype=float)
+
+    def truth(window):
+        x, _ = access.GetSignal(treeNode=node, plotWidget=None,
+                                as_function_of_time=True, max_points=0,
+                                window=window)
+        return np.asarray(x[0], dtype=float)
+
+    for window in ((29.0, 35.0), (30.0, 32.0), (29.0, 35.0)):
+        drawn = zoom_to(window)
+        assert figure._curves[0].windowed
+        np.testing.assert_array_equal(drawn, truth(window))
+    viewBox.autoRange()
+    QTest.qWait(DEBOUNCE + 200)
+    assert figure._curves[0].windowed
+    x0, x1 = viewBox.state['viewRange'][0]
+    assert np.asarray(figure.curves()[0].getData()[0]).size >= 2
+    assert x0 < 30.0 and x1 > 32.0
+    # Past the whole history again: the capped whole read.
+    viewBox.setXRange(0.0, 100.0, padding=0.0)
+    QTest.qWait(DEBOUNCE + 200)
+    assert not figure._curves[0].windowed
+    drawn = np.asarray(figure.curves()[0].getData()[0], dtype=float)
+    assert drawn.size <= 1024
 
 
 def _open_tf_figure(qapp):
@@ -588,11 +694,15 @@ def test_zooming_a_panel_rereads_inside_the_window_and_back_out(session):
     drawn = np.asarray(panel.curves()[0].getData()[0], dtype=float)
     assert len(drawn) >= 2 and panel.abscissa[0] == ('time',) \
         and not panel._windowed
+    # The view range the whole read was drawn into: zooming back
+    # out past it is a whole read again, zooming back out to the
+    # drawn span alone is only a wider window.
+    history = tuple(viewBox.state['viewRange'][0])
     span = drawn[-1] - drawn[0]
     _zoomTo(viewBox, drawn[0], drawn[0] + 0.1 * span)
     zoomed = np.asarray(panel.curves()[0].getData()[0], dtype=float)
     assert panel._windowed
     assert zoomed[0] >= drawn[0] and zoomed[-1] <= drawn[0] + 0.1 * span
     assert np.all(np.diff(zoomed) > 0)
-    _zoomTo(viewBox, drawn[0], drawn[-1])
+    _zoomTo(viewBox, history[0], history[1])
     assert not panel._windowed

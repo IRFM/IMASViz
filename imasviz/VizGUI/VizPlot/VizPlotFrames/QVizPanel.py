@@ -97,6 +97,11 @@ class QVizPanel(QWidget):
         # See `QVizZoomReload`.
         self._windowed = False
         self._cover = None
+        # The view range at the last whole read, kept while windowed
+        # reads replace `_cover`: a view grown back past the window
+        # but not past this is a wider window, and only past this is
+        # a whole read again. None until first drawn.
+        self._historyCover = None
         self._alongTime = False
         self.zoomReload = ZoomReload(self, self._reloadZoomed)
         # The viewport width the last zoom decision was taken at:
@@ -217,6 +222,7 @@ class QVizPanel(QWidget):
         self._alongTime = alongTime
         self._windowed = False
         self._cover = None
+        self._historyCover = None
 
         from imasviz.VizDataAccess.QVizAxesSpec import QVizAxis
         has_leaf_time_axis = any(
@@ -312,6 +318,7 @@ class QVizPanel(QWidget):
         # view is padded past.
         self._cover = tuple(self.pgPlotWidget.getViewBox()
                             .state['viewRange'][0])
+        self._historyCover = self._cover
         self._zoomViewportWidth = viewportWidth(self.pgPlotWidget)
         self.setAxisLabels(treeNode, axesSpec, alongTime)
         self.sliceControls.setSlices(access.slicesFor(treeNode, plotWidget=self,
@@ -432,6 +439,7 @@ class QVizPanel(QWidget):
         self._windowed = False
         self._cover = tuple(self.pgPlotWidget.getViewBox()
                             .state['viewRange'][0])
+        self._historyCover = self._cover
         self.sayWhereItStands()
 
     def _reloadZoomed(self):
@@ -469,10 +477,13 @@ class QVizPanel(QWidget):
         self._zoomViewportWidth = width
         kind, window = zoomDecision(first.x, view_range, self._windowed,
                                     cover=self._cover,
-                                    viewport_width=width, refit=refit)
+                                    viewport_width=width, refit=refit,
+                                    historyCover=self._historyCover)
         if kind == 'noop':
             if refit:
                 self._cover = tuple(view_range)
+                if not self._windowed:
+                    self._historyCover = tuple(view_range)
             return
         try:
             x, y = self.accessFor(self.treeNode).GetSignal(
@@ -496,6 +507,8 @@ class QVizPanel(QWidget):
             record.drawInto(curve)
         self._windowed = (kind == 'window')
         self._cover = window if kind == 'window' else tuple(view_range)
+        if kind == 'whole':
+            self._historyCover = tuple(view_range)
         self.sayWhereItStands()
 
     def sayWhereItStands(self):

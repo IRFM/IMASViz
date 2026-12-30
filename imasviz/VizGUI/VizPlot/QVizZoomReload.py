@@ -76,7 +76,7 @@ def viewportWidth(plotWidget):
 
 
 def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
-                 viewport_width=None, refit=False):
+                 viewport_width=None, refit=False, historyCover=None):
     """What a zoom asks for, from the samples drawn inside the view.
 
     Answers `('noop', None)`, `('window', (x0, x1))` or
@@ -91,10 +91,14 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
     against the drawn span in both cases and the curve stayed on
     the old read. A visible span narrower than `ZOOM_THRESHOLD`
     of the cover is a window read on exactly that span, and a
-    windowed read whose view has grown back past its window is
-    a whole read again, keeping the window would leave the rest
-    of the history empty; a view panned off the samples drawn
-    is a window too, whatever its span.
+    windowed read whose view has grown back past the whole
+    history's cover (`historyCover`) is a whole read again,
+    keeping the window would leave the rest of the history
+    empty; a view grown past the window but not past the
+    history is a wider window read, not a whole one -- a
+    window read on the full history would return every native
+    sample, uncapped. A view panned off the samples drawn is a
+    window too, whatever its span.
 
     A density is only a safety net, and only for a whole read
     that has narrowed past the cover it was drawn for: a view
@@ -128,8 +132,19 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
     if cover is None or not float(cover[1]) > float(cover[0]):
         cover = (float(drawn[0]), float(drawn[-1]))
     cover_span = float(cover[1]) - float(cover[0])
-    if was_windowed and span_visible > cover_span \
-            and x0 <= float(cover[0]) and x1 >= float(cover[1]):
+    # `historyCover` is the view range at the last whole read; the
+    # `whole` rule is judged against it, not against `cover`, which
+    # is the last *window* for a windowed read. A view that has
+    # grown past the window but not past the history is a wider
+    # window read, not a whole one: a window read on the full
+    # history would return every native sample, uncapped, and the
+    # curve would come back at full resolution instead of LTTB.
+    # Without a `historyCover` the return to the whole history
+    # cannot be judged, so the rule does not fire.
+    if historyCover is not None and float(historyCover[1]) > float(historyCover[0]) \
+            and was_windowed \
+            and span_visible >= float(historyCover[1]) - float(historyCover[0]) \
+            and x0 <= float(historyCover[0]) and x1 >= float(historyCover[1]):
         return ('whole', None)
     if refit:
         # The figure was shown or resized: the curve keeps the

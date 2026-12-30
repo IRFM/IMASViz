@@ -131,6 +131,11 @@ class QVizTrace:
         # The drawn span stops short of it on both roads, and the next
         # zoom decision is judged against it. None until first drawn.
         self.cover = None
+        # The view range at the last whole read, kept while windowed
+        # reads replace `cover`: a view grown back past the window
+        # but not past this is a wider window, and only past this is
+        # a whole read again. None until first drawn.
+        self.historyCover = None
 
     @property
     def transform(self):
@@ -528,6 +533,7 @@ class QVizCurvePlot(QWidget):
         cover = tuple(self.pgPlotWidget.getViewBox().state['viewRange'][0])
         for trace in self._curves[-y.shape[0]:]:
             trace.cover = cover
+            trace.historyCover = cover
         self._zoomViewportWidth = viewportWidth(self.pgPlotWidget)
         self.setAbscissaLabel(axesSpec)
         self.setQuantityLabel(treeNode)
@@ -580,6 +586,7 @@ class QVizCurvePlot(QWidget):
                 trace.windowed = False
                 trace.cover = tuple(self.pgPlotWidget.getViewBox()
                                     .state['viewRange'][0])
+                trace.historyCover = trace.cover
             else:
                 trace.transform.read([], [])
             trace.transform.drawInto(trace.curve)
@@ -628,10 +635,13 @@ class QVizCurvePlot(QWidget):
                 continue
             kind, window = zoomDecision(trace.transform.x, view_range,
                                         trace.windowed, cover=trace.cover,
-                                        viewport_width=width, refit=refit)
+                                        viewport_width=width, refit=refit,
+                                        historyCover=trace.historyCover)
             if kind == 'noop':
                 if refit:
                     trace.cover = tuple(view_range)
+                    if not trace.windowed:
+                        trace.historyCover = tuple(view_range)
                 continue
             slices = self._readSlices(trace.fixed, trace.movable)
             try:
@@ -647,6 +657,8 @@ class QVizCurvePlot(QWidget):
                 trace.transform.read(x[0], y[trace.row])
                 trace.windowed = (kind == 'window')
                 trace.cover = window if kind == 'window' else tuple(view_range)
+                if kind == 'whole':
+                    trace.historyCover = tuple(view_range)
                 trace.transform.drawInto(trace.curve)
                 changed = True
             else:
