@@ -160,6 +160,30 @@ def test_a_window_on_a_per_element_time_quantity_reads_native_samples(
 
 
 @pytest.mark.case
+def test_a_windowed_read_is_not_reduced_again(case, treeView):
+    """A windowed read asked with no explicit cap returns every native
+    sample inside the window -- the window is the budget.
+
+    With `plotWidget=None` the display cap falls back to 1024, so a
+    window holding more than that many native samples proves the cap
+    is not re-applied after `get_sample`: before this rule, a zoom
+    kept the point count of the whole-history draw, whatever the
+    zoom.
+    """
+    access = QVizTensorDataAccess(treeView.dataSource)
+    node = _node(case, treeView, 'magnetics', MAGNETICS_PATH)
+    whole_x, _ = access.GetSignal(treeNode=node, plotWidget=None,
+                                  as_function_of_time=True, max_points=0)
+    window = (float(whole_x[0, 0]), float(whole_x[0, 2000]))
+    inside = whole_x[0][(whole_x[0] >= window[0]) & (whole_x[0] <= window[1])]
+    assert len(inside) > 1024
+    x, y = access.GetSignal(treeNode=node, plotWidget=None,
+                            as_function_of_time=True, window=window)
+    np.testing.assert_allclose(x[0], inside)
+    assert y.shape == (1, len(inside))
+
+
+@pytest.mark.case
 def test_a_window_holding_fewer_than_two_native_samples_is_refused_by_name(
         case, treeView):
     access = QVizTensorDataAccess(treeView.dataSource)
@@ -305,6 +329,9 @@ def test_successive_wheel_zooms_each_reread_on_the_new_window(qapp):
         positions = np.searchsorted(truth_x[0], x)
         assert np.all(truth_x[0][positions] == x)
         np.testing.assert_allclose(truth_y[0][positions], y)
+        # The window is the budget: every native sample inside the
+        # window is drawn, not a viewport-width subset of them.
+        assert len(x) == len(truth_x[0])
 
 
 def test_zooming_a_panel_rereads_inside_the_window_and_back_out(session):

@@ -95,10 +95,12 @@ class QVizTensorDataAccess:
         `_windowedExtractor`), instead of walking the whole history
         and reducing it. That is the zoom re-read: the LTTB cap
         above leaves as many samples as the viewport is wide over the
-        whole history, so zooming in shows a thinning curve; a windowed
-        read spends the same budget on the window alone. A window on
-        any other read is ignored -- a profile at one instant has no
-        window to take.
+        whole history, so zooming in shows a thinning curve. The
+        window is the budget, so a windowed read is not reduced
+        again: every native sample inside it is returned, and the
+        point count grows with the zoom instead of staying at the
+        viewport width. A window on any other read is ignored -- a
+        profile at one instant has no window to take.
         """
         axesSpec, timeAxis, alongTime, _ = \
             self.plan(treeNode, plotWidget, as_function_of_time, abscissa)
@@ -377,8 +379,13 @@ class QVizTensorDataAccess:
             # what the current path does by discarding every slice that failed
             # to evaluate, and it keeps the two rows the plot code zips equal.
             return np.array([np.asarray([])]), np.array([np.asarray([])])
+        # A windowed read is not reduced: the window is the budget, and
+        # every native sample inside it is returned. Capping it again
+        # at the viewport width would keep the point count of the
+        # whole-history draw, whatever the zoom.
         return self._downsampleCurve(tensor.timeAxisValues(), values,
-                                     plotWidget, max_points)
+                                     plotWidget,
+                                     0 if window is not None else max_points)
 
     def _windowedExtractor(self, treeNode, axesSpec, window, aosIndices=None):
         """An extractor over only the native samples inside `window`.
@@ -554,8 +561,10 @@ class QVizTensorDataAccess:
             coordinate = tensor.axesValues[leafAxes[0]]
             if coordinate is None:
                 coordinate = np.arange(values.shape[0])
+            # A windowed read is not reduced: the window is the budget,
+            # and every native sample inside it is returned.
             return self._downsampleCurve(coordinate, values, plotWidget,
-                                         max_points)
+                                         0 if window is not None else max_points)
 
         return self._dataArrayHandle(treeNode, axesSpec, tensor, leafAxes, values,
                                      plotWidget, coordinate_index, time_index)
