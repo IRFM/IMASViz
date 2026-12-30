@@ -45,8 +45,7 @@ from imasviz.VizGUI.VizGuiCustomization import QVizStyle
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
-from imasviz.VizGUI.VizPlot.QVizZoomReload import (
-    ZoomReload, viewportWidth, zoomDecision)
+from imasviz.VizGUI.VizPlot.QVizZoomReload import ZoomReload, zoomDecision
 from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
@@ -453,9 +452,7 @@ class QVizPanel(QWidget):
             return
         view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
         kind, window = zoomDecision(first.x, view_range, self._windowed,
-                                    cover=self._cover,
-                                    viewport_width=viewportWidth(
-                                        self.pgPlotWidget))
+                                    cover=self._cover)
         if kind == 'noop':
             return
         try:

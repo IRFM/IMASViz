@@ -97,41 +97,28 @@ def test_a_windowed_read_panned_off_the_drawn_samples_is_a_window():
                         cover=(10.0, 20.0)) == ('noop', None)
 
 
-def test_density_asks_for_a_window_when_the_cover_is_stale():
-    # A cover captured before the MDI resized the figure goes stale:
-    # the span rule sees a view wider than the (narrow) cover and
-    # answers noop, while the pixels hold almost nothing. The
-    # density does not care what the cover was.
+def test_a_view_still_showing_most_of_the_cover_is_a_noop():
+    # Opening a figure and resizing it re-fits the view onto the
+    # same history: the span is most of the cover, so the curve
+    # keeps the LTTB cap it was drawn with, however few samples
+    # the pixels hold. Only a span narrower than the threshold
+    # is a zoom.
     drawn = np.linspace(0.0, 10.0, 11)
     assert zoomDecision(drawn, (0.0, 8.0), False,
-                        cover=(0.0, 2.0), viewport_width=800) == (
-                            'window', (0.0, 8.0))
-    # The same call without a viewport width falls back to the span
-    # against the stale cover and misses the zoom.
-    assert zoomDecision(drawn, (0.0, 8.0), False,
-                        cover=(0.0, 2.0)) == ('noop', None)
+                        cover=(0.0, 10.0)) == ('noop', None)
+    assert zoomDecision(drawn, (2.0, 4.0), False,
+                        cover=(0.0, 10.0)) == ('window', (2.0, 4.0))
 
 
-def test_density_is_a_noop_when_the_view_is_filled_despite_a_narrow_span():
-    # A windowed read holding every native sample of its window fills
-    # the pixels even though the visible span is a small share of the
-    # cover: density, not span, decides.
-    drawn = np.linspace(2.0, 4.0, 800)
+def test_a_windowed_read_is_judged_against_its_window_not_its_samples():
+    # The native samples inside a window stop short of its edges,
+    # so the visible span is judged against the window the read
+    # was taken on, not against the span drawn.
+    drawn = np.linspace(2.1, 3.9, 21)
     assert zoomDecision(drawn, (2.5, 3.5), True,
-                        cover=(2.0, 4.0), viewport_width=200) == ('noop', None)
-    # ... and a view sparser than the threshold re-reads.
-    assert zoomDecision(drawn, (2.5, 3.5), True,
-                        cover=(2.0, 4.0), viewport_width=2000) == (
-                            'window', (2.5, 3.5))
-
-
-def test_density_keeps_the_whole_history_rule_from_the_cover():
-    drawn = np.linspace(2.0, 4.0, 21)
+                        cover=(2.0, 4.0)) == ('window', (2.5, 3.5))
     assert zoomDecision(drawn, (0.0, 10.0), True,
-                        cover=(2.0, 4.0), viewport_width=800) == ('whole', None)
-    # A non-positive viewport width falls back to the span rule.
-    assert zoomDecision(np.linspace(0.0, 10.0, 11), (2.0, 4.0), False,
-                        viewport_width=0) == ('window', (2.0, 4.0))
+                        cover=(2.0, 4.0)) == ('whole', None)
 
 
 def test_a_degenerate_drawn_or_view_span_is_a_noop():
@@ -408,29 +395,25 @@ def _open_tf_figure(qapp):
 
 @pytest.mark.case
 @pytest.mark.ui
-def test_resizing_the_figure_after_the_first_draw_rereads_denser(qapp):
-    """A resize that re-fits the view makes the stored cover stale.
+def test_showing_and_resizing_the_figure_keeps_the_lttb_draw(qapp):
+    """Opening a figure is not a zoom.
 
-    The first draw is capped at the hidden geometry (98 samples);
-    shown at 900 px, the view re-fits to 78 of the 89 units the
-    cover still spans, so the span rule answers noop -- the stale
-    cover is the defect. The density does not care: 98 samples in
-    a 900 px viewport re-read on the visible span, and the curve
-    comes back with every native sample.
+    The first draw is capped at the hidden geometry (98 samples).
+    Showing and resizing the figure re-fits the view onto the
+    same history, so the curve keeps that capped draw: it does
+    not become windowed, and it does not come back with every
+    native sample. Only a zoom earns a denser read.
     """
     view, node, figure = _open_tf_figure(qapp)
-    assert len(np.asarray(figure.curves()[0].getData()[0])) < 1000
+    before = np.asarray(figure.curves()[0].getData()[0], dtype=float)
+    assert 0 < len(before) < 1000
     figure.show()
     figure.resize(900, 600)
     QApplication.processEvents()
     QTest.qWait(DEBOUNCE + 200)
-    x, _ = figure.curves()[0].getData()
-    x = np.asarray(x, dtype=float)
-    assert figure._curves[0].windowed
-    truth_x, _ = QVizTensorDataAccess(view.dataSource).GetSignal(
-        treeNode=node, plotWidget=None, as_function_of_time=True,
-        max_points=0)
-    np.testing.assert_allclose(x, truth_x[0])
+    assert not figure._curves[0].windowed
+    after = np.asarray(figure.curves()[0].getData()[0], dtype=float)
+    np.testing.assert_array_equal(after, before)
 
 
 @pytest.mark.case
