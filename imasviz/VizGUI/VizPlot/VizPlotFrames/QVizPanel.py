@@ -108,6 +108,13 @@ class QVizPanel(QWidget):
         # a change of it is a refit (the panel shown or resized),
         # not a zoom, and the decision adopts the view instead.
         self._zoomViewportWidth = None
+        # The viewport width the whole history was first drawn at:
+        # the LTTB cap that whole read carried. A whole re-read
+        # after a zoom takes this cap again, so returning to the
+        # whole history restores the draw the panel opened with
+        # instead of densifying to the width the viewport happens
+        # to be at now. None until first drawn.
+        self._wholeWidth = None
         # The *Configure Plot* entry on this panel's own right click, as the
         # Profiles plugin offers it on its panels: the menu pyqtgraph built is the
         # view box's own, so styling one panel cannot reach another.
@@ -315,11 +322,16 @@ class QVizPanel(QWidget):
 
         # The view range the read was drawn into: the next zoom decision
         # is judged against it, not against the drawn span, which the
-        # view is padded past.
+        # view is padded past. The width the read was capped at is
+        # remembered on the first draw only: a whole re-read after a
+        # zoom takes this cap again, so returning to the whole
+        # history restores the draw this panel opened with.
         self._cover = tuple(self.pgPlotWidget.getViewBox()
                             .state['viewRange'][0])
         self._historyCover = self._cover
         self._zoomViewportWidth = viewportWidth(self.pgPlotWidget)
+        if self._wholeWidth is None:
+            self._wholeWidth = self._zoomViewportWidth
         self.setAxisLabels(treeNode, axesSpec, alongTime)
         self.sliceControls.setSlices(access.slicesFor(treeNode, plotWidget=self,
                                                       as_function_of_time=as_function_of_time))
@@ -427,7 +439,8 @@ class QVizPanel(QWidget):
                    and position < len(drawn) else position)
             x, y = self.accessFor(self.treeNode).GetSignal(
                 treeNode=self.treeNode, plotWidget=self,
-                as_function_of_time=self.asFunctionOfTime)
+                as_function_of_time=self.asFunctionOfTime,
+                max_points=self._wholeWidth)
             record = self._transforms[curve]
             if y.shape[0] > row and x.shape[0] > 0:
                 record.read(x[0], y[row])
@@ -489,7 +502,13 @@ class QVizPanel(QWidget):
             x, y = self.accessFor(self.treeNode).GetSignal(
                 treeNode=self.treeNode, plotWidget=self,
                 as_function_of_time=self.asFunctionOfTime,
-                window=window if kind == 'window' else None)
+                window=window if kind == 'window' else None,
+                # A whole re-read takes the cap of the first draw,
+                # so returning to the whole history restores the
+                # draw the panel opened with; a window read is
+                # uncapped, as the window is the budget.
+                max_points=self._wholeWidth
+                if kind in ('whole', 'whole_refit') else None)
         except ValueError as e:
             uri = getattr(getattr(self.treeNode, 'getDataSource', lambda: None)(),
                           'uri', None) or 'IMASViz'

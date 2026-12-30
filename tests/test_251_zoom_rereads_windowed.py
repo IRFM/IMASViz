@@ -585,6 +585,93 @@ def test_zooming_back_out_to_a_wider_window_stays_windowed(qapp):
     assert drawn.size <= 1024
 
 
+@pytest.mark.case
+@pytest.mark.ui
+def test_auto_range_after_a_zoom_restores_the_opening_draw(qapp):
+    """The 'A' button restores the draw the figure opened with.
+
+    The first draw is capped at the hidden geometry (98 px), and
+    showing the figure keeps that draw by design. A whole re-read
+    capped at the viewport width the figure is shown at (1292 px
+    here) densified the curve on every return to the whole
+    history -- a slight pan past the history, or 'A' after a
+    zoom -- although nothing about the history had changed. A
+    whole re-read now takes the cap of the first draw, so 'A'
+    puts back exactly the opening samples, and a slight pan
+    keeps them too. Only the harness geometry hides the defect:
+    at a 98 px viewport the two caps are the same number.
+    """
+    from PySide6.QtWidgets import QMainWindow, QMdiArea
+    from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
+        import QVizPlotOneNode
+
+    uri = case_uri_or_skip()
+    if uri is None:
+        pytest.skip('the reference case is not on disk')
+    QVizPreferences().build()
+    from imasviz.Viz_API import Viz_API
+    from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+
+    api = Viz_API()
+    source = QVizDataSourceFactory().create(uri)
+    source.dd_version = CASE_DATA_DICTIONARY_VERSION
+    frame = api.CreateDataTree(source)
+    view = frame.dataTreeView
+    ownership.keep(api)
+    ownership.keep(view)
+    ownership.keep(frame)
+    QVizLoadOccurrence(dataTreeView=view, idsName='bolometer',
+                       occurrence=0, asynch=False).execute()
+    nodes = {node.getPath(): node for node in view.signalsList}
+    figure = QVizPlotOneNode(
+        dataTreeView=view,
+        treeNode=nodes['bolometer/power_radiated_total'],
+        alongTime=True, tensor=True).execute()
+    assert type(figure) is QVizCurvePlot
+    ownership.keep(figure)
+    opening = np.asarray(figure.curves()[0].getData()[0], dtype=float)
+    assert len(opening) < 200
+    main = QMainWindow()
+    mdi = QMdiArea()
+    main.setCentralWidget(mdi)
+    main.resize(1400, 900)
+    main.show()
+    QTest.qWait(100)
+    sub = mdi.addSubWindow(figure)
+    sub.resize(1300, 800)
+    sub.show()
+    main.show()
+    QTest.qWait(DEBOUNCE + 200)
+    ownership.keep(main)
+    ownership.keep(mdi)
+    ownership.keep(sub)
+    # Shown at a real viewport, the opening draw is kept.
+    assert figure.pgPlotWidget.viewport().width() > 1000
+    np.testing.assert_array_equal(
+        np.asarray(figure.curves()[0].getData()[0], dtype=float), opening)
+    viewBox = figure.pgPlotWidget.getViewBox()
+    # A slight pan keeps the opening draw.
+    x0, x1 = viewBox.state['viewRange'][0]
+    span = x1 - x0
+    viewBox.setXRange(x0 - 0.03 * span, x1 - 0.03 * span, padding=0.0)
+    QTest.qWait(DEBOUNCE + 200)
+    np.testing.assert_array_equal(
+        np.asarray(figure.curves()[0].getData()[0], dtype=float), opening)
+    # A zoom densifies; 'A' restores the opening draw, not a
+    # denser whole-history read.
+    viewBox.setXRange(29.0, 35.0, padding=0.0)
+    QTest.qWait(DEBOUNCE + 200)
+    assert figure._curves[0].windowed
+    assert len(np.asarray(figure.curves()[0].getData()[0])) > len(opening)
+    viewBox.autoRange()
+    QTest.qWait(DEBOUNCE + 200)
+    assert not figure._curves[0].windowed
+    np.testing.assert_array_equal(
+        np.asarray(figure.curves()[0].getData()[0], dtype=float), opening)
+
+
 def _open_tf_figure(qapp):
     """A curve figure of the 17344-sample tf field, not yet shown."""
     uri = case_uri_or_skip()

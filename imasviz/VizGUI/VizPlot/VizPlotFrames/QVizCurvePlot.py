@@ -136,6 +136,14 @@ class QVizTrace:
         # but not past this is a wider window, and only past this is
         # a whole read again. None until first drawn.
         self.historyCover = None
+        # The viewport width the whole history was first drawn at:
+        # the LTTB cap that whole read carried. A whole re-read
+        # after a zoom (or an auto-range) takes this cap again, so
+        # returning to the whole history restores the draw the
+        # figure opened with instead of densifying to whatever
+        # width the viewport happens to be at now. None until
+        # first drawn.
+        self.wholeWidth = None
 
     @property
     def transform(self):
@@ -529,12 +537,18 @@ class QVizCurvePlot(QWidget):
 
         # The view range the read was drawn into: the next zoom decision
         # is judged against it, not against the drawn span, which the
-        # view is padded past.
+        # view is padded past. The width the read was capped at is
+        # remembered too: a whole re-read after a zoom takes this
+        # cap again, so returning to the whole history restores
+        # the draw this call made instead of densifying to the
+        # viewport width the figure is shown at.
         cover = tuple(self.pgPlotWidget.getViewBox().state['viewRange'][0])
+        width = viewportWidth(self.pgPlotWidget)
         for trace in self._curves[-y.shape[0]:]:
             trace.cover = cover
             trace.historyCover = cover
-        self._zoomViewportWidth = viewportWidth(self.pgPlotWidget)
+            trace.wholeWidth = width
+        self._zoomViewportWidth = width
         self.setAbscissaLabel(axesSpec)
         self.setQuantityLabel(treeNode)
         self.addSlices(self._controlsFor(access, treeNode, movable, tensor,
@@ -570,7 +584,7 @@ class QVizCurvePlot(QWidget):
                 x, y = self.accessFor(trace.treeNode).GetSignal(
                     treeNode=trace.treeNode, plotWidget=self,
                     as_function_of_time=trace.asFunctionOfTime, slices=slices,
-                    abscissa=trace.abscissa)
+                    abscissa=trace.abscissa, max_points=trace.wholeWidth)
             except ValueError as e:
                 # A slider moved an index past the end of this trace's array:
                 # the read refuses it by name. Naming it here, instead of letting
@@ -653,7 +667,13 @@ class QVizCurvePlot(QWidget):
                     treeNode=trace.treeNode, plotWidget=self,
                     as_function_of_time=trace.asFunctionOfTime, slices=slices,
                     abscissa=trace.abscissa,
-                    window=window if kind == 'window' else None)
+                    window=window if kind == 'window' else None,
+                    # A whole re-read takes the cap of the first draw,
+                    # so returning to the whole history restores the
+                    # draw the figure opened with; a window read is
+                    # uncapped, as the window is the budget.
+                    max_points=trace.wholeWidth
+                    if kind in ('whole', 'whole_refit') else None)
             except ValueError as e:
                 logging.getLogger(self.logChannel()).error(str(e))
                 continue
