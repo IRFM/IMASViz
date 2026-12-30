@@ -97,16 +97,21 @@ def test_a_windowed_read_panned_off_the_drawn_samples_is_a_window():
                         cover=(10.0, 20.0)) == ('noop', None)
 
 
-def test_density_asks_for_a_window_when_a_whole_read_is_sparse():
-    # A whole read holding fewer than 0,7 drawn sample per pixel
-    # of a view the cover still calls wide is a pan into a
-    # region the LTTB cap left poor: a window read on exactly
-    # that span. A filled view needs nothing.
+def test_density_asks_for_a_window_when_a_whole_read_has_narrowed():
+    # A whole read narrowed past the cover it was drawn for and
+    # holding fewer than 0,7 drawn sample per pixel is a zoom
+    # the span threshold has not caught yet -- one wheel tick
+    # narrows the span by only 3,6 %: a window read on exactly
+    # that span. A filled view needs nothing, and a view that
+    # still spans the cover is the opening state, not a zoom,
+    # however sparse the pixels hold.
     drawn = np.linspace(0.0, 10.0, 11)
-    assert zoomDecision(drawn, (0.0, 10.0), False,
+    assert zoomDecision(drawn, (0.0, 9.6), False,
                         cover=(0.0, 10.0), viewport_width=800) == (
-                            'window', (0.0, 10.0))
+                            'window', (0.0, 9.6))
     assert zoomDecision(drawn, (0.0, 10.0), False,
+                        cover=(0.0, 10.0), viewport_width=800) == ('noop', None)
+    assert zoomDecision(drawn, (0.0, 9.6), False,
                         cover=(0.0, 10.0), viewport_width=10) == ('noop', None)
     # The span decides before the density: a view narrowed
     # past the threshold is a window whatever the pixels hold,
@@ -119,27 +124,23 @@ def test_density_asks_for_a_window_when_a_whole_read_is_sparse():
                         cover=(2.0, 4.0), viewport_width=200) == ('noop', None)
 
 
-def test_a_refit_recaps_the_whole_history_at_the_new_width():
-    # Opening a figure and resizing it re-fits the view onto the
-    # same history, but the curve was capped at the geometry it
-    # was drawn into: judged by density alone, the first range
-    # change after opening would re-read the whole history at
-    # full resolution, whether the hand zoomed or only
-    # right-clicked. A refit is judged by span against the
-    # cover: a view still showing most of it is a re-cap of the
-    # whole history at the new viewport width.
+def test_a_refit_is_a_noop_however_sparse_or_narrow_the_view_is():
+    # Opening a figure and resizing it re-fits the view onto
+    # the same history, but the curve was capped at the
+    # geometry it was drawn into: judged by density alone,
+    # the first range change after opening would re-read the
+    # whole history at full resolution, before any zoom. A
+    # refit is a noop whatever the density or the span, and
+    # the frame adopts the view as its new cover. The
+    # whole-history rule still answers first: a windowed read
+    # zoomed back out past its window is a whole read again.
     drawn = np.linspace(0.0, 10.0, 11)
     assert zoomDecision(drawn, (0.0, 10.0), False,
                         cover=(0.0, 10.0), viewport_width=800,
-                        refit=True) == ('whole', None)
-    # A refit that also narrowed the view past the threshold is
-    # a window read, not a re-cap.
+                        refit=True) == ('noop', None)
     assert zoomDecision(drawn, (2.0, 4.0), False,
                         cover=(0.0, 10.0), viewport_width=800,
-                        refit=True) == ('window', (2.0, 4.0))
-    # A windowed read already holds every native sample of its
-    # window, so a refit adopts the view and re-reads nothing;
-    # the whole-history rule still answers first.
+                        refit=True) == ('noop', None)
     assert zoomDecision(np.linspace(2.0, 4.0, 21), (2.5, 3.5), True,
                         cover=(2.0, 4.0), viewport_width=800,
                         refit=True) == ('noop', None)
@@ -430,15 +431,14 @@ def _open_tf_figure(qapp):
 
 @pytest.mark.case
 @pytest.mark.ui
-def test_showing_and_resizing_the_figure_recaps_at_the_real_width(qapp):
-    """Opening a figure re-caps the LTTB draw at the real viewport.
+def test_showing_and_resizing_the_figure_keeps_the_lttb_draw(qapp):
+    """Opening a figure is not a zoom.
 
     The first draw is capped at the hidden geometry (98 samples).
     Showing and resizing the figure re-fits the view onto the
-    same history, and the refit re-reads the whole history with
-    the cap of the viewport it now fills: denser than the hidden
-    draw, still capped, still not windowed, and still not every
-    native sample. Only a zoom earns a denser read.
+    same history, so the curve keeps that capped draw: it does
+    not become windowed, and it does not come back denser.
+    Only a zoom earns a denser read.
     """
     view, node, figure = _open_tf_figure(qapp)
     before = np.asarray(figure.curves()[0].getData()[0], dtype=float)
@@ -449,26 +449,17 @@ def test_showing_and_resizing_the_figure_recaps_at_the_real_width(qapp):
     QTest.qWait(DEBOUNCE + 200)
     assert not figure._curves[0].windowed
     after = np.asarray(figure.curves()[0].getData()[0], dtype=float)
-    assert len(after) > len(before)
-    assert len(after) <= figure.pgPlotWidget.viewport().width()
-    assert after[0] == before[0] and after[-1] == before[-1]
-    capped_x, _ = QVizTensorDataAccess(view.dataSource).GetSignal(
-        treeNode=node, plotWidget=figure, as_function_of_time=True)
-    np.testing.assert_array_equal(after, np.asarray(capped_x[0]))
+    np.testing.assert_array_equal(after, before)
 
 
 @pytest.mark.case
 @pytest.mark.ui
-def test_a_right_drag_scale_after_opening_keeps_the_recapped_draw(qapp):
+def test_a_right_click_after_opening_keeps_the_lttb_draw(qapp):
     """The reported gesture: right-clicking must not densify.
 
-    In PanMode a right-drag scales the view by 2 % per pixel, so
-    a 15 px drag aimed at the menu shrinks the span to 0,74 of
-    the cover. Judged by density alone, the 98-sample cap taken
-    at the hidden geometry made any such change re-read the
-    whole history at full resolution. After the refit re-cap
-    the draw fills the pixels, and the span still calls the
-    view wide: nothing re-reads.
+    A right-click that does not drag changes no range at all,
+    and the opening refit keeps the LTTB draw it was made
+    with: nothing re-reads before any zoom.
     """
     view, node, figure = _open_tf_figure(qapp)
     figure.show()
@@ -478,15 +469,9 @@ def test_a_right_drag_scale_after_opening_keeps_the_recapped_draw(qapp):
     assert not figure._curves[0].windowed
     before = np.asarray(figure.curves()[0].getData()[0], dtype=float)
     viewport = figure.pgPlotWidget.viewport()
-    start = QPoint(viewport.width() // 2, viewport.height() // 2)
-    end = QPoint(start.x() + 15, start.y())
-    QTest.mousePress(viewport, Qt.RightButton, Qt.NoModifier, start)
-    for step in range(1, 4):
-        point = QPoint(start.x() + (end.x() - start.x()) * step // 3,
-                       start.y())
-        QTest.mouseMove(viewport, point)
-        QTest.qWait(50)
-    QTest.mouseRelease(viewport, Qt.RightButton, Qt.NoModifier, end)
+    point = QPoint(viewport.width() // 2, viewport.height() // 2)
+    QTest.mousePress(viewport, Qt.RightButton, Qt.NoModifier, point)
+    QTest.mouseRelease(viewport, Qt.RightButton, Qt.NoModifier, point)
     QApplication.processEvents()
     QTest.qWait(DEBOUNCE + 200)
     assert not figure._curves[0].windowed
@@ -500,11 +485,10 @@ def test_a_rectangle_zoom_rereads_on_the_window_it_draws(qapp):
     """The user's gesture: '1 button' mode, left drag of a rectangle.
 
     The figure is shown and resized first, and the debounce of
-    the resize settles: that refit re-caps the curve at the
-    viewport it now fills, and the viewport width the next
-    decision is taken at is the one on screen. The drag then
-    lands on a view sparser than the pixels, and the curve
-    comes back with every native sample inside the
+    the resize settles: that refit keeps the LTTB draw it was
+    made with, and the cover adopts the view on screen. The
+    drag then lands on a view narrower than that cover, and
+    the curve comes back with every native sample inside the
     rectangle's window. The drag targets the viewport --
     events on the view widget never reach the scene -- with
     pauses between moves for the scene's mouseRateLimit.
@@ -518,11 +502,6 @@ def test_a_rectangle_zoom_rereads_on_the_window_it_draws(qapp):
     viewport = figure.pgPlotWidget.viewport()
     assert viewport.width() > 0 and viewport.height() > 0
     viewBox.setMouseMode(pg.ViewBox.RectMode)
-    # A third of the viewport, not a half: LTTB concentrates its
-    # samples where the signal varies, so a 0,57-span rectangle
-    # can still hold 854 of the 900 re-capped samples and the
-    # density rightly says filled. A third of the span holds
-    # fewer than the threshold however the samples cluster.
     start = QPoint(viewport.width() // 3, viewport.height() // 4)
     end = QPoint(2 * viewport.width() // 3, 3 * viewport.height() // 4)
     QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, start)
@@ -555,17 +534,17 @@ def test_a_rectangle_zoom_rereads_on_the_window_it_draws(qapp):
 
 @pytest.mark.case
 @pytest.mark.ui
-def test_a_zoom_after_the_refit_recaps_rereads_denser(qapp):
-    """The re-cap at opening is what makes the next zoom a zoom.
+def test_one_wheel_tick_after_opening_rereads_denser(qapp):
+    """A single wheel notch densifies, once the view has narrowed.
 
     A single wheel notch shrinks the span by only 3,6 % (the
     `1.02 ** (-15 / 8)` factor of pyqtgraph's wheelEvent), so
     a decision by span against the cover waits for some ten
-    ticks. But once the refit has re-capped the curve at the
-    real viewport, one notch leaves the view at 0,96 sample
-    per pixel -- still filled, nothing to re-read -- while a
-    0,6 scale drops it below the threshold and re-reads the
-    window at full resolution.
+    ticks. But the opening refit has adopted the view as the
+    cover, so one notch narrows the view past that cover, and
+    the 98-sample draw is sparse in the 900 px viewport: the
+    density reads it as a zoom and re-reads the window at
+    full resolution.
     """
     view, node, figure = _open_tf_figure(qapp)
     figure.show()
@@ -573,12 +552,8 @@ def test_a_zoom_after_the_refit_recaps_rereads_denser(qapp):
     QApplication.processEvents()
     QTest.qWait(DEBOUNCE + 200)
     assert not figure._curves[0].windowed
-    assert len(np.asarray(figure.curves()[0].getData()[0])) > 500
+    assert len(np.asarray(figure.curves()[0].getData()[0])) < 1000
     figure.pgPlotWidget.getViewBox().scaleBy((0.96, 0.96))
-    QApplication.processEvents()
-    QTest.qWait(DEBOUNCE + 200)
-    assert not figure._curves[0].windowed
-    figure.pgPlotWidget.getViewBox().scaleBy((0.6, 0.6))
     QApplication.processEvents()
     QTest.qWait(DEBOUNCE + 200)
     x0, x1 = figure.pgPlotWidget.getViewBox().state['viewRange'][0]

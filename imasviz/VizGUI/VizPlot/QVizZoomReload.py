@@ -24,18 +24,16 @@ and the panels of a table or stacked window cannot drift apart:
   when the view still shows most of it, a window when it
   shows a fraction of it, and the whole quantity again when a
   windowed read is zoomed back out past the window it was
-  taken on. A density is only a safety net for a whole read,
-  a pan into a region the LTTB cap left poor. What the
-  decision must not do is mistake opening a figure for a
-  zoom: the first draw is capped at the hidden geometry, and
-  showing and resizing the figure re-fits the view onto the
-  same history. That is a `refit` -- the viewport width
-  changed -- and it is judged by span against the cover: a
-  view still showing most of it is re-capped at the new
-  viewport width, so the curve fills the pixels it now
-  stands in and the first right-click or wheel tick after
-  opening is a zoom again, not a re-read of the whole
-  history.
+  taken on. A density is only a safety net for a whole read
+  that has narrowed past the cover it was drawn for. What
+  the decision must not do is mistake opening a figure for
+  a zoom: the first draw is capped at the hidden geometry,
+  and showing and resizing the figure re-fits the view onto
+  the same history. That is a `refit` -- the viewport
+  width changed -- and it is a `noop`: the curve keeps the
+  draw it was made with, and the frame adopts the view as
+  its new cover, so the first zoom after opening is judged
+  against the view the curve is actually shown in.
 * `ZoomReload` -- *when*: `sigRangeChanged` fires on every pan,
   wheel tick and programmatic `setRange` (a session restore, the
   agent's `set_axis_range`), so the decision is taken only after
@@ -98,26 +96,24 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
     of the history empty; a view panned off the samples drawn
     is a window too, whatever its span.
 
-    A density is only a safety net, and only for a whole read:
-    a view holding fewer than `ZOOM_THRESHOLD` drawn samples per
-    pixel of viewport, at a span the cover still calls wide, is
-    a pan into a region the LTTB cap left poor. A windowed read
-    holds every native sample of its window already, so a zoom
-    inside it has nothing to add and the density says nothing.
-    `refit` -- the viewport width changed since the last
-    decision -- means the figure was shown or resized, and the
-    curve on screen was capped at the geometry it was drawn
-    into, not at the viewport it now fills: judged by density
-    alone, the first range change after opening would re-read
-    the whole history at full resolution, whether the hand
-    zoomed or only right-clicked. So a refit is judged by span
-    against the cover: a view still showing most of it is a
-    re-cap of the whole history at the new viewport width, and
-    a view narrowed past the threshold is a window read; a
-    windowed read is a `noop` and the frame adopts the view as
-    its new cover. Without a `viewport_width` (a widget not
-    laid out yet, or a caller that only knows spans) the
-    density net is simply not there.
+    A density is only a safety net, and only for a whole read
+    that has narrowed past the cover it was drawn for: a view
+    holding fewer than `ZOOM_THRESHOLD` drawn samples per
+    pixel of viewport is a zoom the span threshold has not
+    caught yet -- one wheel tick narrows the span by only
+    3,6 %. A windowed read holds every native sample of its
+    window already, so a zoom inside it has nothing to add and
+    the density says nothing, and a view that still spans the
+    cover is the opening state, not a zoom, however sparse the
+    pixels hold. `refit` -- the viewport width changed since
+    the last decision -- means the figure was shown or resized,
+    and it is a `noop` whatever the density or the span: the
+    curve keeps the draw it was made with and the frame
+    adopts the view as its new cover, so opening a figure
+    never densifies it before any zoom. Without a
+    `viewport_width` (a widget not laid out yet, or a caller
+    that only knows spans) the density net is simply not
+    there.
     """
     drawn = np.asarray(drawn_x, dtype=float).reshape(-1)
     if drawn.size < 2:
@@ -136,23 +132,28 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
             and x0 <= float(cover[0]) and x1 >= float(cover[1]):
         return ('whole', None)
     if refit:
-        if was_windowed:
-            return ('noop', None)
-        if span_visible < ZOOM_THRESHOLD * cover_span:
-            return ('window', (x0, x1))
-        return ('whole', None)
+        # The figure was shown or resized: the curve keeps the
+        # draw it was made with, and the frame adopts the view
+        # as its new cover. A re-read here would densify every
+        # opening, before any zoom, however the hand got there.
+        return ('noop', None)
     if span_visible < ZOOM_THRESHOLD * cover_span:
         return ('window', (x0, x1))
     if was_windowed and (drawn[0] > x0 + 0.05 * span_visible
                          or drawn[-1] < x1 - 0.05 * span_visible):
         return ('window', (x0, x1))
     if not was_windowed and viewport_width is not None \
-            and viewport_width > 0:
-        # A whole read is LTTB-capped, so a view panned into a
-        # region the cap left poor is sparse however wide it
-        # still is. A windowed read holds every native sample
-        # of its window already, so a zoom inside it has
-        # nothing to add and the density says nothing.
+            and viewport_width > 0 and span_visible < cover_span:
+        # A whole read is LTTB-capped, so a view narrowed past
+        # the cover it was drawn for and holding fewer than
+        # ZOOM_THRESHOLD drawn samples per pixel is a zoom the
+        # span threshold has not caught yet -- one wheel tick
+        # narrows the span by only 3,6 %. A windowed read holds
+        # every native sample of its window already, so a zoom
+        # inside it has nothing to add and the density says
+        # nothing. The narrowing is required: a view that
+        # still spans the cover is the opening state, not a
+        # zoom, however sparse the pixels hold.
         inside = int(np.count_nonzero((drawn >= x0) & (drawn <= x1)))
         if inside < ZOOM_THRESHOLD * viewport_width:
             return ('window', (x0, x1))

@@ -602,10 +602,10 @@ class QVizCurvePlot(QWidget):
         history again when a windowed read is zoomed back out. A
         changed viewport width is a refit -- the figure was shown
         or resized, and the curve was capped at the geometry it
-        was drawn into -- and is judged by span against the
-        cover: the whole history re-capped at the new width, so
-        the next range change is a zoom again and not a re-read
-        of the whole history. A
+        was drawn into -- and is a noop: the curve keeps its
+        draw, and the cover adopts the view, so the next range
+        change is judged against the view the curve is actually
+        shown in. A
         frozen curve is re-read too -- freezing stops it following
         the sliders, not the zoom. A refusal keeps the curve as
         drawn, as a slider refusal does.
@@ -617,8 +617,9 @@ class QVizCurvePlot(QWidget):
         # A changed viewport width is a refit: the figure was
         # shown or resized, and the curve was capped at the
         # geometry it was drawn into, not at the viewport it
-        # now fills. The decision judges it by span against the
-        # cover and re-caps the whole history at the new width.
+        # now fills. The decision is a noop and the cover
+        # adopts the view, so opening never densifies the
+        # curve before any zoom.
         refit = width is not None and width != self._zoomViewportWidth
         self._zoomViewportWidth = width
         changed = False
