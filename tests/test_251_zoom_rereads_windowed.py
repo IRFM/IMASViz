@@ -68,6 +68,32 @@ def test_a_windowed_read_zoomed_back_out_asks_for_the_whole_history():
     assert zoomDecision(drawn, (2.5, 3.5), True) == ('window', (2.5, 3.5))
 
 
+def test_a_windowed_read_is_judged_against_its_window_not_the_drawn_span():
+    # The native samples inside a window stop short of its edges, so
+    # the drawn span is narrower than the window: a 0,6 zoom measured
+    # 0,709 against the drawn span and stayed on the old window.
+    drawn = np.linspace(38.4988, 42.1831, 12)
+    assert zoomDecision(drawn, (39.0359, 41.6460), True,
+                        cover=(38.1659, 42.5161)) == ('window',
+                                                      (39.0359, 41.6460))
+    # A view that still shows the drawn samples is a pan, not a zoom.
+    assert zoomDecision(drawn, (38.6, 42.0), True,
+                        cover=(38.1659, 42.5161)) == ('noop', None)
+    # A whole read judged against the padded view it was drawn into:
+    # one 0,6 zoom is a zoom, not a noop against the drawn span.
+    assert zoomDecision(np.linspace(32.13, 48.55, 49),
+                        (35.31, 45.38), False,
+                        cover=(30.27, 50.41)) == ('window', (35.31, 45.38))
+
+
+def test_a_windowed_read_panned_off_the_drawn_samples_is_a_window():
+    drawn = np.linspace(10.0, 20.0, 11)
+    assert zoomDecision(drawn, (12.0, 22.0), True,
+                        cover=(10.0, 20.0)) == ('window', (12.0, 22.0))
+    assert zoomDecision(drawn, (10.0, 20.0), True,
+                        cover=(10.0, 20.0)) == ('noop', None)
+
+
 def test_a_degenerate_drawn_or_view_span_is_a_noop():
     assert zoomDecision(np.array([5.0]), (0.0, 10.0), False) == ('noop', None)
     assert zoomDecision(np.array([5.0, 5.0]), (0.0, 10.0), False) == ('noop', None)
@@ -223,6 +249,64 @@ def test_zooming_a_curve_figure_rereads_inside_the_window_and_back_out(
 
 @pytest.mark.case
 @pytest.mark.ui
+@pytest.mark.case
+@pytest.mark.ui
+def test_successive_wheel_zooms_each_reread_on_the_new_window(qapp):
+    """Two 0,6 ticks in a row: the second must re-read, not stay.
+
+    Judging a windowed read against the span drawn (narrower than
+    the window, whose native samples stop short of its edges) made
+    the second tick measure 0,709 -- above the 0,7 threshold -- and
+    the curve stayed on the first window, outside the view.
+    """
+    uri = case_uri_or_skip()
+    if uri is None:
+        pytest.skip('the reference case is not on disk')
+    QVizPreferences().build()
+    from imasviz.Viz_API import Viz_API
+    from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+    from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
+        import QVizPlotOneNode
+
+    api = Viz_API()
+    source = QVizDataSourceFactory().create(uri)
+    source.dd_version = CASE_DATA_DICTIONARY_VERSION
+    frame = api.CreateDataTree(source)
+    view = frame.dataTreeView
+    ownership.keep(api)
+    ownership.keep(view)
+    ownership.keep(frame)
+    QVizLoadOccurrence(dataTreeView=view, idsName='equilibrium',
+                       occurrence=0, asynch=False).execute()
+    nodes = {node.getPath(): node for node in view.signalsList}
+    node = nodes['equilibrium/time_slice(0)/global_quantities/ip']
+    figure = QVizPlotOneNode(dataTreeView=view, treeNode=node,
+                             alongTime=True).execute()
+    assert type(figure) is QVizCurvePlot
+    ownership.keep(figure)
+    viewBox = figure.pgPlotWidget.getViewBox()
+    for _ in range(2):
+        viewBox.scaleBy((0.6, 0.6))
+        QTest.qWait(DEBOUNCE + 200)
+        x, y = figure.curves()[0].getData()
+        x = np.asarray(x, dtype=float)
+        y = np.asarray(y, dtype=float)
+        x0, x1 = viewBox.state['viewRange'][0]
+        assert figure._curves[0].windowed
+        assert len(x) >= 2
+        assert x[0] >= x0 - 1e-6 and x[-1] <= x1 + 1e-6
+        # The values drawn are the native values on the knots drawn,
+        # not the previous window's.
+        truth_x, truth_y = QVizTensorDataAccess(view.dataSource).GetSignal(
+            treeNode=node, plotWidget=None, as_function_of_time=True,
+            max_points=0, window=(x0, x1))
+        positions = np.searchsorted(truth_x[0], x)
+        assert np.all(truth_x[0][positions] == x)
+        np.testing.assert_allclose(truth_y[0][positions], y)
+
+
 def test_zooming_a_panel_rereads_inside_the_window_and_back_out(session):
     class TimeFrame:
         def __init__(self, panel):

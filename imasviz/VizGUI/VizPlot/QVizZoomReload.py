@@ -23,9 +23,12 @@ and the panels of a table or stacked window cannot drift apart:
   span visible: nothing when the view still shows most of what was
   drawn, a window when it shows a fraction of it, and the whole
   quantity again when a windowed read is zoomed back out past the
-  window it was taken on. The 0,7 threshold is the hysteresis: a
-  wheel tick moves the span by a little, a zoom is a step, and a
-  re-read per tick is a read per tick.
+  window it was taken on. A windowed read is judged against that
+  window, not against the span drawn, which stops short of it; and a
+  view panned off the samples drawn is a window too. The 0,7
+  threshold is the hysteresis: a wheel tick moves the span by a
+  little, a zoom is a step, and a re-read per tick is a read per
+  tick.
 * `ZoomReload` -- *when*: `sigRangeChanged` fires on every pan,
   wheel tick and programmatic `setRange` (a session restore, the
   agent's `set_axis_range`), so the decision is taken only after
@@ -50,19 +53,28 @@ ZOOM_THRESHOLD = 0.7
 DEBOUNCE = 300
 
 
-def zoomDecision(drawn_x, view_range, was_windowed):
+def zoomDecision(drawn_x, view_range, was_windowed, cover=None):
     """What a zoom asks for, from the span drawn and the span visible.
 
     Answers `('noop', None)`, `('window', (x0, x1))` or
     `('whole', None)`. `drawn_x` is the abscissa of the curve as
-    drawn; `view_range` is the ViewBox's x range. A visible span at
-    or above `ZOOM_THRESHOLD` of the drawn span is a pan or a small
-    zoom, and the samples drawn still fill the pixels. A windowed
-    read zoomed back out to cover the whole span it was drawn on
-    (`view_range` at least as wide as `drawn_x`) is a whole read
-    again -- keeping the window would leave the rest of the history
-    empty. A visible span narrower than the threshold is a window
-    read on exactly that span.
+    drawn; `view_range` is the ViewBox's x range; `cover` is the
+    (x0, x1) the read now on screen was taken on -- the window for a
+    windowed read, the view range at the last whole read. Judging
+    against the span drawn instead misses zooms twice over: the
+    native samples inside a window stop short of its edges, and the
+    view a whole read is drawn into is padded past the first and
+    last sample, so a 0,6 zoom measured 0,709 against the drawn
+    span in both cases and the curve stayed on the old read.
+    Against the cover, a visible span at or above `ZOOM_THRESHOLD`
+    is a pan or a small zoom and the samples drawn still fill the
+    pixels; narrower than the threshold is a window read on
+    exactly that span. A windowed read whose view has grown back
+    to cover the window is a whole read again -- keeping the
+    window would leave the rest of the history empty -- and a view
+    panned off the samples drawn is a window too, whatever its
+    span: the samples drawn no longer cover it, and the pixels it
+    shows would be empty.
     """
     drawn = np.asarray(drawn_x, dtype=float).reshape(-1)
     if drawn.size < 2:
@@ -74,9 +86,16 @@ def zoomDecision(drawn_x, view_range, was_windowed):
     if not x0 < x1:
         return ('noop', None)
     span_visible = x1 - x0
-    if was_windowed and span_visible >= span_drawn:
+    if cover is None or not float(cover[1]) > float(cover[0]):
+        cover = (float(drawn[0]), float(drawn[-1]))
+    cover_span = float(cover[1]) - float(cover[0])
+    if was_windowed and span_visible > cover_span \
+            and x0 <= float(cover[0]) and x1 >= float(cover[1]):
         return ('whole', None)
-    if span_visible < ZOOM_THRESHOLD * span_drawn:
+    if span_visible < ZOOM_THRESHOLD * cover_span:
+        return ('window', (x0, x1))
+    if was_windowed and (drawn[0] > x0 + 0.05 * span_visible
+                         or drawn[-1] < x1 - 0.05 * span_visible):
         return ('window', (x0, x1))
     return ('noop', None)
 

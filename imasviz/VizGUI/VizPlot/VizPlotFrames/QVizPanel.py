@@ -95,6 +95,7 @@ class QVizPanel(QWidget):
         # walking the dynamic array (the only road a window can take).
         # See `QVizZoomReload`.
         self._windowed = False
+        self._cover = None
         self._alongTime = False
         self.zoomReload = ZoomReload(self, self._reloadZoomed)
         # The *Configure Plot* entry on this panel's own right click, as the
@@ -210,6 +211,7 @@ class QVizPanel(QWidget):
         self._plan = (axesSpec, plotted)
         self._alongTime = alongTime
         self._windowed = False
+        self._cover = None
 
         from imasviz.VizDataAccess.QVizAxesSpec import QVizAxis
         has_leaf_time_axis = any(
@@ -300,6 +302,11 @@ class QVizPanel(QWidget):
             self._legendEntries.append((self._legendEntryFor(name), suffix))
             self._transforms[curve] = QVizCurveTransform(x[0], y[index])
 
+        # The view range the read was drawn into: the next zoom decision
+        # is judged against it, not against the drawn span, which the
+        # view is padded past.
+        self._cover = tuple(self.pgPlotWidget.getViewBox()
+                            .state['viewRange'][0])
         self.setAxisLabels(treeNode, axesSpec, alongTime)
         self.sliceControls.setSlices(access.slicesFor(treeNode, plotWidget=self,
                                                       as_function_of_time=as_function_of_time))
@@ -417,6 +424,8 @@ class QVizPanel(QWidget):
         # A slider re-read is a whole read again: the window a zoom
         # took is left behind, as in a curve figure.
         self._windowed = False
+        self._cover = tuple(self.pgPlotWidget.getViewBox()
+                            .state['viewRange'][0])
         self.sayWhereItStands()
 
     def _reloadZoomed(self):
@@ -442,7 +451,8 @@ class QVizPanel(QWidget):
         if first is None:
             return
         view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
-        kind, window = zoomDecision(first.x, view_range, self._windowed)
+        kind, window = zoomDecision(first.x, view_range, self._windowed,
+                                    cover=self._cover)
         if kind == 'noop':
             return
         try:
@@ -466,6 +476,7 @@ class QVizPanel(QWidget):
                 record.read([], [])
             record.drawInto(curve)
         self._windowed = (kind == 'window')
+        self._cover = window if kind == 'window' else tuple(view_range)
         self.sayWhereItStands()
 
     def sayWhereItStands(self):
