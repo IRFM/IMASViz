@@ -507,9 +507,19 @@ class QVizPanel(QWidget):
             record.drawInto(curve)
         self._windowed = (kind == 'window')
         self._cover = window if kind == 'window' else tuple(view_range)
-        if kind == 'whole':
+        if kind in ('whole', 'whole_refit'):
             self._historyCover = tuple(view_range)
         self.sayWhereItStands()
+        if kind == 'whole_refit':
+            # The view fitted the windowed draw edge to edge: the
+            # whole history is drawn now, and the view still holds
+            # the window. Re-fit it onto the history, and take the
+            # cover from the view that results.
+            self.pgPlotWidget.getViewBox().autoRange()
+            fitted = tuple(self.pgPlotWidget.getViewBox()
+                           .state['viewRange'][0])
+            self._cover = fitted
+            self._historyCover = fitted
 
     def sayWhereItStands(self):
         """Spell the title and each curve name from where the controls stand now.

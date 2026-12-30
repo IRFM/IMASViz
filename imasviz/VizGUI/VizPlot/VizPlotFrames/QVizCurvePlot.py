@@ -606,7 +606,10 @@ class QVizCurvePlot(QWidget):
         Each trace along time is decided on its own drawn samples:
         nothing when they still fill the pixels of the viewport,
         a windowed `get_sample` read when they do not, the whole
-        history again when a windowed read is zoomed back out. A
+        history again when a windowed read is zoomed back out, and
+        the whole history re-fitted onto the view when the view
+        fits the windowed draw edge to edge, as an auto-range does.
+        A
         changed viewport width is a refit -- the figure was shown
         or resized, and the curve was capped at the geometry it
         was drawn into -- and is a noop: the curve keeps its
@@ -630,6 +633,7 @@ class QVizCurvePlot(QWidget):
         refit = width is not None and width != self._zoomViewportWidth
         self._zoomViewportWidth = width
         changed = False
+        refitted = []
         for trace in self._curves:
             if trace.abscissa != TIME:
                 continue
@@ -657,12 +661,25 @@ class QVizCurvePlot(QWidget):
                 trace.transform.read(x[0], y[trace.row])
                 trace.windowed = (kind == 'window')
                 trace.cover = window if kind == 'window' else tuple(view_range)
-                if kind == 'whole':
+                if kind in ('whole', 'whole_refit'):
                     trace.historyCover = tuple(view_range)
                 trace.transform.drawInto(trace.curve)
                 changed = True
+                if kind == 'whole_refit':
+                    refitted.append(trace)
             else:
                 trace.transform.read([], [])
+        if refitted:
+            # The view fitted the windowed draw edge to edge: the
+            # whole history is drawn now, and the view still holds
+            # the window. Re-fit it onto the history, and take the
+            # cover from the view that results.
+            self.pgPlotWidget.getViewBox().autoRange()
+            fitted = tuple(self.pgPlotWidget.getViewBox()
+                           .state['viewRange'][0])
+            for trace in refitted:
+                trace.cover = fitted
+                trace.historyCover = fitted
         if changed:
             self.errors.refresh()
 

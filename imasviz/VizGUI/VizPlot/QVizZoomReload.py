@@ -33,7 +33,12 @@ and the panels of a table or stacked window cannot drift apart:
   width changed -- and it is a `noop`: the curve keeps the
   draw it was made with, and the frame adopts the view as
   its new cover, so the first zoom after opening is judged
-  against the view the curve is actually shown in.
+  against the view the curve is actually shown in. A view
+  that fits the samples drawn edge to edge, with only the
+  padding an auto-range adds, is the auto-range button: the
+  hand asked to see everything, which after a windowed read
+  is the window alone -- so the whole history goes back on
+  screen, capped, and the frame re-fits the view onto it.
 * `ZoomReload` -- *when*: `sigRangeChanged` fires on every pan,
   wheel tick and programmatic `setRange` (a session restore, the
   agent's `set_axis_range`), so the decision is taken only after
@@ -56,6 +61,15 @@ from PySide6.QtCore import QTimer
 ZOOM_THRESHOLD = 0.7
 # How long the range must stand still before the decision is taken.
 DEBOUNCE = 300
+# The padding, as a fraction of the drawn span, that a view fitted
+# to the samples drawn carries on each side when it is an
+# auto-range: measured on PyQtGraph 0.13.7, `suggestPadding` answers
+# between 0,02 and 0,1 of the range per side (2,9 % .. 11,9 % on a
+# bare PlotWidget, by viewport width). A fit tighter than the lower
+# bound is a view that has not moved; a fit wider than the upper
+# bound is a zoom back out, which re-reads a wider window instead.
+FIT_MIN_PAD = 0.015
+FIT_MAX_PAD = 0.15
 
 
 def viewportWidth(plotWidget):
@@ -79,11 +93,12 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
                  viewport_width=None, refit=False, historyCover=None):
     """What a zoom asks for, from the samples drawn inside the view.
 
-    Answers `('noop', None)`, `('window', (x0, x1))` or
-    `('whole', None)`. `drawn_x` is the abscissa of the curve as
-    drawn; `view_range` is the ViewBox's x range; `cover` is the
-    (x0, x1) the read now on screen was taken on -- the window for
-    a windowed read, the view range at the last whole read. The
+    Answers `('noop', None)`, `('window', (x0, x1))`,
+    `('whole', None)` or `('whole_refit', None)`. `drawn_x` is
+    the abscissa of the curve as drawn; `view_range` is the
+    ViewBox's x range; `cover` is the (x0, x1) the read now on
+    screen was taken on -- the window for a windowed read, the
+    view range at the last whole read. The
     decision is a span against the cover, never against the span
     drawn: the native samples inside a window stop short of its
     edges, and the view a whole read is drawn into is padded past
@@ -118,6 +133,20 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
     `viewport_width` (a widget not laid out yet, or a caller
     that only knows spans) the density net is simply not
     there.
+
+    A windowed read whose view fits the drawn samples edge
+    to edge, with only the padding an auto-range adds on each
+    side (`FIT_MIN_PAD` .. `FIT_MAX_PAD` of the drawn span),
+    answers `('whole_refit', None)`: the hand pressed the
+    auto-range button, asking to see everything, and what is
+    drawn is the window alone. The whole history is read
+    again, capped as at opening, and the frame re-fits the
+    view onto it -- re-reading a wider window would only
+    show the same window denser, and keeping the whole draw
+    under the fitted view would leave the window flat on the
+    global maximum. A view wider than the fit band is a zoom
+    back out and takes the window branch below; a view that
+    still spans the drawn samples exactly is a pan, not a fit.
     """
     drawn = np.asarray(drawn_x, dtype=float).reshape(-1)
     if drawn.size < 2:
@@ -152,6 +181,17 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
         # as its new cover. A re-read here would densify every
         # opening, before any zoom, however the hand got there.
         return ('noop', None)
+    if was_windowed and x0 < drawn[0] and x1 > drawn[-1] \
+            and FIT_MIN_PAD * span_drawn <= drawn[0] - x0 \
+            and drawn[0] - x0 <= FIT_MAX_PAD * span_drawn \
+            and FIT_MIN_PAD * span_drawn <= x1 - drawn[-1] \
+            and x1 - drawn[-1] <= FIT_MAX_PAD * span_drawn:
+        # The view fits the samples drawn, edge to edge, with
+        # only the padding an auto-range adds: the hand asked
+        # to see everything, and what is drawn is the window
+        # alone. The whole history goes back on screen, capped,
+        # and the frame re-fits the view onto it.
+        return ('whole_refit', None)
     if span_visible < ZOOM_THRESHOLD * cover_span:
         return ('window', (x0, x1))
     if was_windowed and (drawn[0] > x0 + 0.05 * span_visible

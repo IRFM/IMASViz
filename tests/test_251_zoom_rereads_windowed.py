@@ -82,15 +82,32 @@ def test_a_view_grown_past_the_window_but_inside_the_history_is_a_window():
     # only past the history is a whole read -- a window read on
     # the full history would return every native sample,
     # uncapped. This is what a zoom back out from (30, 32) to
-    # (29, 35) asks for, and what the auto-range button asks
-    # for when it pads the view past the window it fits.
+    # (29, 35) asks for: a pad of 50 % of the drawn span on each
+    # side is a zoom back out, not an auto-range fit.
     drawn = np.linspace(30.0, 32.0, 21)
     assert zoomDecision(drawn, (29.0, 35.0), True,
                         cover=(30.0, 32.0),
                         historyCover=(20.0, 55.0)) == ('window', (29.0, 35.0))
-    # A 3 % pad past the window the auto-range button fits is
-    # inside the 5 % pan tolerance: the drawn samples cover it.
+    # A view that fits the drawn samples with only the padding
+    # an auto-range adds (measured 2,9 % .. 11,9 % of the drawn
+    # span per side, by viewport width) is the auto-range
+    # button: the whole history goes back on screen, re-fitted
+    # onto the view. A 3 % pad is inside that band, whatever the
+    # 5 % pan tolerance would have said.
     assert zoomDecision(drawn, (29.94, 32.06), True,
+                        cover=(30.0, 32.0),
+                        historyCover=(20.0, 55.0)) == ('whole_refit', None)
+    # Just below the fit band the view has not moved: a pan.
+    assert zoomDecision(drawn, (29.99, 32.01), True,
+                        cover=(30.0, 32.0),
+                        historyCover=(20.0, 55.0)) == ('noop', None)
+    # Just above the fit band it is a zoom back out, a window.
+    assert zoomDecision(drawn, (29.6, 32.4), True,
+                        cover=(30.0, 32.0),
+                        historyCover=(20.0, 55.0)) == ('window', (29.6, 32.4))
+    # A fit needs the view wider than the drawn extent on both
+    # sides: exactly the drawn extent is a pan, not a fit.
+    assert zoomDecision(drawn, (30.0, 32.0), True,
                         cover=(30.0, 32.0),
                         historyCover=(20.0, 55.0)) == ('noop', None)
     assert zoomDecision(drawn, (20.0, 55.0), True,
@@ -251,6 +268,56 @@ def test_a_window_on_a_per_element_time_quantity_reads_native_samples(
 
 
 @pytest.mark.case
+def test_a_window_on_a_leaf_time_quantity_of_a_homogeneous_time_zero_ids(
+        qapp):
+    """The leaf road under `homogeneous_time = 0`, where `get_sample`
+    answers values that do not match the history.
+
+    `bolometer/power_radiated_total` is a plain 1D leaf whose
+    coordinate is `time`, with no dynamic array to walk: measured
+    on WEST 54924, a `get_sample` window on it returned attenuated,
+    shifted values (max 19 755 where the whole read holds 472 274
+    in the same window), lazy or not -- the zoom then drew a signal
+    near zero with noise. The window is taken off the read just
+    taken instead, which is exact by construction.
+    """
+    uri = case_uri_or_skip()
+    if uri is None:
+        pytest.skip('the reference case is not on disk')
+    QVizPreferences().build()
+    from imasviz.Viz_API import Viz_API
+    from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+
+    api = Viz_API()
+    source = QVizDataSourceFactory().create(uri)
+    source.dd_version = CASE_DATA_DICTIONARY_VERSION
+    frame = api.CreateDataTree(source)
+    view = frame.dataTreeView
+    ownership.keep(api)
+    ownership.keep(view)
+    ownership.keep(frame)
+    QVizLoadOccurrence(dataTreeView=view, idsName='bolometer',
+                       occurrence=0, asynch=False).execute()
+    nodes = {node.getPath(): node for node in view.signalsList}
+    node = nodes['bolometer/power_radiated_total']
+    access = QVizTensorDataAccess(view.dataSource)
+    for window in ((29.0, 35.0), (30.0, 32.0)):
+        whole_x, whole_y = access.GetSignal(
+            treeNode=node, plotWidget=None, as_function_of_time=True,
+            max_points=0)
+        x, y = access.GetSignal(treeNode=node, plotWidget=None,
+                                as_function_of_time=True, max_points=0,
+                                window=window)
+        assert 2 <= len(x[0]) < len(whole_x[0])
+        assert x[0, 0] >= window[0] and x[0, -1] <= window[1]
+        positions = np.searchsorted(whole_x[0], x[0])
+        assert np.all(whole_x[0][positions] == x[0])
+        np.testing.assert_allclose(y[0], whole_y[0][positions])
+
+
+@pytest.mark.case
 def test_a_windowed_read_is_not_reduced_again(case, treeView):
     """A windowed read asked with no explicit cap returns every native
     sample inside the window -- the window is the budget.
@@ -287,11 +354,15 @@ def test_a_window_holding_fewer_than_two_native_samples_is_refused_by_name(
 
 @pytest.mark.case
 def test_a_window_on_a_case_nobody_holds_open_is_refused_by_name(case, treeView):
-    node = _node(case, treeView, 'magnetics', MAGNETICS_PATH)
+    # Only the dynamic-array road asks the entry: the leaf road
+    # windows off the read just taken, so a case nobody holds
+    # open still refuses on equilibrium, where `get_sample` is
+    # the window.
+    node = _node(case, treeView, 'equilibrium', EQUILIBRIUM_PATH)
     with pytest.raises(ValueError, match='not open'):
         QVizTensorDataAccess(None).GetSignal(treeNode=node, plotWidget=None,
                                              as_function_of_time=True,
-                                             window=(10.0, 20.0))
+                                             window=(40.0, 50.0))
 
 
 # --------------------------------------------------- the frames, zoomed
@@ -435,14 +506,19 @@ def test_zooming_back_out_to_a_wider_window_stays_windowed(qapp):
     """The user's case: `bolometer/power_radiated_total`, WEST 54924.
 
     Zooming in to (29, 35) and then to (30, 32) re-reads each
-    window; zooming back out to (29, 35) -- wider than the
-    window, still inside the history -- must re-read that wider
+    window, with the values the whole read holds at those
+    knots -- `get_sample` on this leaf road answers attenuated
+    values, so the window is taken off the read just taken.
+    Zooming back out to (29, 35) -- wider than the window,
+    still inside the history -- must re-read that wider
     window, not the whole history: a whole-history LTTB draw
     re-ranges the Y axis on the global maximum and the window
-    looks flat at zero. The auto-range button pads the view
-    past the window it fits, which is the same wider-window
-    case, and must stay windowed too. Only a view grown past
-    the whole history reads the whole history again, capped.
+    looks flat at zero. The auto-range button fits the view
+    to the samples drawn, edge to edge: that asks for
+    everything, so the whole history goes back on screen,
+    capped, and the view re-fits onto it. Only a view grown
+    past the whole history reads the whole history again by
+    itself, capped.
     """
     uri = case_uri_or_skip()
     if uri is None:
@@ -477,24 +553,30 @@ def test_zooming_back_out_to_a_wider_window_stays_windowed(qapp):
     def zoom_to(window):
         viewBox.setXRange(window[0], window[1], padding=0.0)
         QTest.qWait(DEBOUNCE + 200)
-        return np.asarray(figure.curves()[0].getData()[0], dtype=float)
+        return figure.curves()[0].getData()
 
-    def truth(window):
-        x, _ = access.GetSignal(treeNode=node, plotWidget=None,
-                                as_function_of_time=True, max_points=0,
-                                window=window)
-        return np.asarray(x[0], dtype=float)
-
+    # The ground truth is the whole read, never the windowed
+    # read itself: a windowed read that answered wrong values
+    # would agree with itself.
+    x_all, y_all = access.GetSignal(treeNode=node, plotWidget=None,
+                                    as_function_of_time=True, max_points=0)
+    x_all = np.asarray(x_all[0], dtype=float)
+    y_all = np.asarray(y_all[0], dtype=float)
     for window in ((29.0, 35.0), (30.0, 32.0), (29.0, 35.0)):
-        drawn = zoom_to(window)
+        drawn_x, drawn_y = zoom_to(window)
+        drawn_x = np.asarray(drawn_x, dtype=float)
+        drawn_y = np.asarray(drawn_y, dtype=float)
         assert figure._curves[0].windowed
-        np.testing.assert_array_equal(drawn, truth(window))
+        assert drawn_x.size >= 2
+        positions = np.searchsorted(x_all, drawn_x)
+        assert np.all(x_all[positions] == drawn_x)
+        np.testing.assert_allclose(y_all[positions], drawn_y)
     viewBox.autoRange()
     QTest.qWait(DEBOUNCE + 200)
-    assert figure._curves[0].windowed
+    assert not figure._curves[0].windowed
     x0, x1 = viewBox.state['viewRange'][0]
-    assert np.asarray(figure.curves()[0].getData()[0]).size >= 2
-    assert x0 < 30.0 and x1 > 32.0
+    assert x0 <= x_all[0] and x1 >= x_all[-1]
+    assert np.asarray(figure.curves()[0].getData()[0]).size <= 1024
     # Past the whole history again: the capped whole read.
     viewBox.setXRange(0.0, 100.0, padding=0.0)
     QTest.qWait(DEBOUNCE + 200)
