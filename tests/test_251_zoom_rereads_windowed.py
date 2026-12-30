@@ -29,8 +29,11 @@ zoom comes back out.
 """
 
 import numpy as np
+import pyqtgraph as pg
 import pytest
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from imasviz.VizDataAccess.QVizTensorDataAccess import QVizTensorDataAccess
 from imasviz.VizGUI.VizPlot.QVizZoomReload import (
@@ -92,6 +95,43 @@ def test_a_windowed_read_panned_off_the_drawn_samples_is_a_window():
                         cover=(10.0, 20.0)) == ('window', (12.0, 22.0))
     assert zoomDecision(drawn, (10.0, 20.0), True,
                         cover=(10.0, 20.0)) == ('noop', None)
+
+
+def test_density_asks_for_a_window_when_the_cover_is_stale():
+    # A cover captured before the MDI resized the figure goes stale:
+    # the span rule sees a view wider than the (narrow) cover and
+    # answers noop, while the pixels hold almost nothing. The
+    # density does not care what the cover was.
+    drawn = np.linspace(0.0, 10.0, 11)
+    assert zoomDecision(drawn, (0.0, 8.0), False,
+                        cover=(0.0, 2.0), viewport_width=800) == (
+                            'window', (0.0, 8.0))
+    # The same call without a viewport width falls back to the span
+    # against the stale cover and misses the zoom.
+    assert zoomDecision(drawn, (0.0, 8.0), False,
+                        cover=(0.0, 2.0)) == ('noop', None)
+
+
+def test_density_is_a_noop_when_the_view_is_filled_despite_a_narrow_span():
+    # A windowed read holding every native sample of its window fills
+    # the pixels even though the visible span is a small share of the
+    # cover: density, not span, decides.
+    drawn = np.linspace(2.0, 4.0, 800)
+    assert zoomDecision(drawn, (2.5, 3.5), True,
+                        cover=(2.0, 4.0), viewport_width=200) == ('noop', None)
+    # ... and a view sparser than the threshold re-reads.
+    assert zoomDecision(drawn, (2.5, 3.5), True,
+                        cover=(2.0, 4.0), viewport_width=2000) == (
+                            'window', (2.5, 3.5))
+
+
+def test_density_keeps_the_whole_history_rule_from_the_cover():
+    drawn = np.linspace(2.0, 4.0, 21)
+    assert zoomDecision(drawn, (0.0, 10.0), True,
+                        cover=(2.0, 4.0), viewport_width=800) == ('whole', None)
+    # A non-positive viewport width falls back to the span rule.
+    assert zoomDecision(np.linspace(0.0, 10.0, 11), (2.0, 4.0), False,
+                        viewport_width=0) == ('window', (2.0, 4.0))
 
 
 def test_a_degenerate_drawn_or_view_span_is_a_noop():
@@ -332,6 +372,116 @@ def test_successive_wheel_zooms_each_reread_on_the_new_window(qapp):
         # The window is the budget: every native sample inside the
         # window is drawn, not a viewport-width subset of them.
         assert len(x) == len(truth_x[0])
+
+
+def _open_tf_figure(qapp):
+    """A curve figure of the 17344-sample tf field, not yet shown."""
+    uri = case_uri_or_skip()
+    if uri is None:
+        pytest.skip('the reference case is not on disk')
+    QVizPreferences().build()
+    from imasviz.Viz_API import Viz_API
+    from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
+    from imasviz.VizGUI.VizGUICommands.VizDataLoading.QVizLoadOccurrence \
+        import QVizLoadOccurrence
+    from imasviz.VizGUI.VizGUICommands.VizPlotting.QVizPlotOneNode \
+        import QVizPlotOneNode
+
+    api = Viz_API()
+    source = QVizDataSourceFactory().create(uri)
+    source.dd_version = CASE_DATA_DICTIONARY_VERSION
+    frame = api.CreateDataTree(source)
+    view = frame.dataTreeView
+    ownership.keep(api)
+    ownership.keep(view)
+    ownership.keep(frame)
+    QVizLoadOccurrence(dataTreeView=view, idsName='tf', occurrence=0,
+                       asynch=False).execute()
+    nodes = {node.getPath(): node for node in view.signalsList}
+    node = nodes['tf/b_field_tor_vacuum_r/data']
+    figure = QVizPlotOneNode(dataTreeView=view, treeNode=node,
+                             alongTime=True).execute()
+    assert type(figure) is QVizCurvePlot
+    ownership.keep(figure)
+    return view, node, figure
+
+
+@pytest.mark.case
+@pytest.mark.ui
+def test_resizing_the_figure_after_the_first_draw_rereads_denser(qapp):
+    """A resize that re-fits the view makes the stored cover stale.
+
+    The first draw is capped at the hidden geometry (98 samples);
+    shown at 900 px, the view re-fits to 78 of the 89 units the
+    cover still spans, so the span rule answers noop -- the stale
+    cover is the defect. The density does not care: 98 samples in
+    a 900 px viewport re-read on the visible span, and the curve
+    comes back with every native sample.
+    """
+    view, node, figure = _open_tf_figure(qapp)
+    assert len(np.asarray(figure.curves()[0].getData()[0])) < 1000
+    figure.show()
+    figure.resize(900, 600)
+    QApplication.processEvents()
+    QTest.qWait(DEBOUNCE + 200)
+    x, _ = figure.curves()[0].getData()
+    x = np.asarray(x, dtype=float)
+    assert figure._curves[0].windowed
+    truth_x, _ = QVizTensorDataAccess(view.dataSource).GetSignal(
+        treeNode=node, plotWidget=None, as_function_of_time=True,
+        max_points=0)
+    np.testing.assert_allclose(x, truth_x[0])
+
+
+@pytest.mark.case
+@pytest.mark.ui
+def test_a_rectangle_zoom_rereads_on_the_window_it_draws(qapp):
+    """The user's gesture: '1 button' mode, left drag of a rectangle.
+
+    The drag starts before the debounce of the resize settles, so
+    the curve is still the LTTB-capped first draw when the
+    rectangle lands: the decision is taken on the rectangle's
+    view, and the curve comes back with every native sample
+    inside it. The drag targets the viewport -- events on the
+    view widget never reach the scene -- with pauses between
+    moves for the scene's mouseRateLimit.
+    """
+    view, node, figure = _open_tf_figure(qapp)
+    figure.show()
+    figure.resize(900, 600)
+    QApplication.processEvents()
+    viewBox = figure.pgPlotWidget.getViewBox()
+    viewport = figure.pgPlotWidget.viewport()
+    assert viewport.width() > 0 and viewport.height() > 0
+    viewBox.setMouseMode(pg.ViewBox.RectMode)
+    start = QPoint(viewport.width() // 4, viewport.height() // 4)
+    end = QPoint(3 * viewport.width() // 4, 3 * viewport.height() // 4)
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, start)
+    for step in range(1, 6):
+        point = QPoint(
+            start.x() + (end.x() - start.x()) * step // 5,
+            start.y() + (end.y() - start.y()) * step // 5)
+        QTest.mouseMove(viewport, point)
+        QTest.qWait(50)
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, end)
+    QApplication.processEvents()
+    QTest.qWait(DEBOUNCE + 200)
+    x0, x1 = viewBox.state['viewRange'][0]
+    x, y = figure.curves()[0].getData()
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    assert figure._curves[0].windowed
+    assert len(x) >= 2
+    assert x[0] >= x0 - 1e-6 and x[-1] <= x1 + 1e-6
+    # The window is the budget: every native sample inside the
+    # rectangle's window is drawn, not a viewport-width subset.
+    truth_x, truth_y = QVizTensorDataAccess(view.dataSource).GetSignal(
+        treeNode=node, plotWidget=None, as_function_of_time=True,
+        max_points=0, window=(x0, x1))
+    positions = np.searchsorted(truth_x[0], x)
+    assert np.all(truth_x[0][positions] == x)
+    np.testing.assert_allclose(truth_y[0][positions], y)
+    assert len(x) == len(truth_x[0])
 
 
 def test_zooming_a_panel_rereads_inside_the_window_and_back_out(session):

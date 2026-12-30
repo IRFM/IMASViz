@@ -73,7 +73,8 @@ from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizEventMarks import QVizEventMarks
 from imasviz.VizGUI.VizPlot.QVizSpectrumMenu import QVizSpectrumMenu
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
-from imasviz.VizGUI.VizPlot.QVizZoomReload import ZoomReload, zoomDecision
+from imasviz.VizGUI.VizPlot.QVizZoomReload import (
+    ZoomReload, viewportWidth, zoomDecision)
 from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
 
@@ -606,7 +607,9 @@ class QVizCurvePlot(QWidget):
             if trace.abscissa != TIME:
                 continue
             kind, window = zoomDecision(trace.transform.x, view_range,
-                                        trace.windowed, cover=trace.cover)
+                                        trace.windowed, cover=trace.cover,
+                                        viewport_width=viewportWidth(
+                                            self.pgPlotWidget))
             if kind == 'noop':
                 continue
             slices = self._readSlices(trace.fixed, trace.movable)
