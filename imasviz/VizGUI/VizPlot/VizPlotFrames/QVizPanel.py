@@ -459,19 +459,18 @@ class QVizPanel(QWidget):
             return
         view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
         width = viewportWidth(self.pgPlotWidget)
-        # A changed viewport width is a refit, not a zoom: the
-        # panel was shown or resized, and the view was fitted
-        # onto the same history. The decision is a noop and the
-        # cover adopts the view, so the next zoom is judged
-        # against the view the curve is actually shown in.
-        refit = (width is not None and self._zoomViewportWidth is not None
-                 and width != self._zoomViewportWidth)
+        # A changed viewport width is a refit: the panel was
+        # shown or resized, and the curve was capped at the
+        # geometry it was drawn into, not at the viewport it
+        # now fills. The decision judges it by span against the
+        # cover and re-caps the whole history at the new width.
+        refit = width is not None and width != self._zoomViewportWidth
         self._zoomViewportWidth = width
         kind, window = zoomDecision(first.x, view_range, self._windowed,
                                     cover=self._cover,
                                     viewport_width=width, refit=refit)
         if kind == 'noop':
-            if refit and not self._windowed:
+            if refit:
                 self._cover = tuple(view_range)
             return
         try:

@@ -600,8 +600,12 @@ class QVizCurvePlot(QWidget):
         nothing when they still fill the pixels of the viewport,
         a windowed `get_sample` read when they do not, the whole
         history again when a windowed read is zoomed back out. A
-        changed viewport width is a refit, not a zoom, and adopts
-        the view as the cover instead. A
+        changed viewport width is a refit -- the figure was shown
+        or resized, and the curve was capped at the geometry it
+        was drawn into -- and is judged by span against the
+        cover: the whole history re-capped at the new width, so
+        the next range change is a zoom again and not a re-read
+        of the whole history. A
         frozen curve is re-read too -- freezing stops it following
         the sliders, not the zoom. A refusal keeps the curve as
         drawn, as a slider refusal does.
@@ -610,13 +614,12 @@ class QVizCurvePlot(QWidget):
             return
         view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
         width = viewportWidth(self.pgPlotWidget)
-        # A changed viewport width is a refit, not a zoom: the
-        # figure was shown or resized, and the view was fitted
-        # onto the same history. The decision is a noop and the
-        # cover adopts the view, so the next zoom is judged
-        # against the view the curve is actually shown in.
-        refit = (width is not None and self._zoomViewportWidth is not None
-                 and width != self._zoomViewportWidth)
+        # A changed viewport width is a refit: the figure was
+        # shown or resized, and the curve was capped at the
+        # geometry it was drawn into, not at the viewport it
+        # now fills. The decision judges it by span against the
+        # cover and re-caps the whole history at the new width.
+        refit = width is not None and width != self._zoomViewportWidth
         self._zoomViewportWidth = width
         changed = False
         for trace in self._curves:
@@ -626,7 +629,7 @@ class QVizCurvePlot(QWidget):
                                         trace.windowed, cover=trace.cover,
                                         viewport_width=width, refit=refit)
             if kind == 'noop':
-                if refit and not trace.windowed:
+                if refit:
                     trace.cover = tuple(view_range)
                 continue
             slices = self._readSlices(trace.fixed, trace.movable)
