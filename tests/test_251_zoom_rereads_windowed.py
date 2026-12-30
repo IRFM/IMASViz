@@ -97,28 +97,47 @@ def test_a_windowed_read_panned_off_the_drawn_samples_is_a_window():
                         cover=(10.0, 20.0)) == ('noop', None)
 
 
-def test_a_view_still_showing_most_of_the_cover_is_a_noop():
-    # Opening a figure and resizing it re-fits the view onto the
-    # same history: the span is most of the cover, so the curve
-    # keeps the LTTB cap it was drawn with, however few samples
-    # the pixels hold. Only a span narrower than the threshold
-    # is a zoom.
+def test_density_asks_for_a_window_when_the_view_is_sparse():
+    # A view holding fewer than 0,7 drawn sample per pixel is a
+    # window read on exactly that span; a filled view needs
+    # nothing. A span against the cover cannot decide this: one
+    # wheel tick shrinks the span by 3,6 %, so a 0,7 threshold
+    # waits for some ten ticks before the curve densifies.
     drawn = np.linspace(0.0, 10.0, 11)
-    assert zoomDecision(drawn, (0.0, 8.0), False,
-                        cover=(0.0, 10.0)) == ('noop', None)
+    assert zoomDecision(drawn, (0.0, 10.0), False,
+                        cover=(0.0, 10.0), viewport_width=800) == (
+                            'window', (0.0, 10.0))
+    assert zoomDecision(drawn, (0.0, 10.0), False,
+                        cover=(0.0, 10.0), viewport_width=10) == ('noop', None)
+    # A windowed read holding every native sample of its window
+    # fills the pixels even though the visible span is a small
+    # share of the window.
+    assert zoomDecision(np.linspace(2.0, 4.0, 800), (2.5, 3.5), True,
+                        cover=(2.0, 4.0), viewport_width=200) == ('noop', None)
+
+
+def test_a_refit_is_a_noop_however_sparse_the_view_is():
+    # Opening a figure and resizing it re-fits the view onto the
+    # same history: the viewport width changed, so the curve
+    # keeps the LTTB cap it was drawn with and the frame adopts
+    # the view as its new cover. The whole-history rule still
+    # answers first: a windowed read zoomed back out past its
+    # window is a whole read again.
+    drawn = np.linspace(0.0, 10.0, 11)
+    assert zoomDecision(drawn, (0.0, 10.0), False,
+                        cover=(0.0, 10.0), viewport_width=800,
+                        refit=True) == ('noop', None)
+    assert zoomDecision(np.linspace(2.0, 4.0, 21), (0.0, 10.0), True,
+                        cover=(2.0, 4.0), viewport_width=800,
+                        refit=True) == ('whole', None)
+
+
+def test_without_a_viewport_width_the_decision_falls_back_to_the_span():
+    drawn = np.linspace(0.0, 10.0, 11)
     assert zoomDecision(drawn, (2.0, 4.0), False,
                         cover=(0.0, 10.0)) == ('window', (2.0, 4.0))
-
-
-def test_a_windowed_read_is_judged_against_its_window_not_its_samples():
-    # The native samples inside a window stop short of its edges,
-    # so the visible span is judged against the window the read
-    # was taken on, not against the span drawn.
-    drawn = np.linspace(2.1, 3.9, 21)
-    assert zoomDecision(drawn, (2.5, 3.5), True,
-                        cover=(2.0, 4.0)) == ('window', (2.5, 3.5))
-    assert zoomDecision(drawn, (0.0, 10.0), True,
-                        cover=(2.0, 4.0)) == ('whole', None)
+    assert zoomDecision(drawn, (0.0, 10.0), False,
+                        cover=(0.0, 10.0)) == ('noop', None)
 
 
 def test_a_degenerate_drawn_or_view_span_is_a_noop():
@@ -421,18 +440,21 @@ def test_showing_and_resizing_the_figure_keeps_the_lttb_draw(qapp):
 def test_a_rectangle_zoom_rereads_on_the_window_it_draws(qapp):
     """The user's gesture: '1 button' mode, left drag of a rectangle.
 
-    The drag starts before the debounce of the resize settles, so
-    the curve is still the LTTB-capped first draw when the
-    rectangle lands: the decision is taken on the rectangle's
-    view, and the curve comes back with every native sample
-    inside it. The drag targets the viewport -- events on the
-    view widget never reach the scene -- with pauses between
-    moves for the scene's mouseRateLimit.
+    The figure is shown and resized first, and the debounce of
+    the resize settles: that refit is a noop, the curve keeps
+    its LTTB cap, and the viewport width the next decision is
+    taken at is the one on screen. The drag then lands on a
+    sparse view, and the curve comes back with every native
+    sample inside the rectangle's window. The drag targets the
+    viewport -- events on the view widget never reach the
+    scene -- with pauses between moves for the scene's
+    mouseRateLimit.
     """
     view, node, figure = _open_tf_figure(qapp)
     figure.show()
     figure.resize(900, 600)
     QApplication.processEvents()
+    QTest.qWait(DEBOUNCE + 200)
     viewBox = figure.pgPlotWidget.getViewBox()
     viewport = figure.pgPlotWidget.viewport()
     assert viewport.width() > 0 and viewport.height() > 0
@@ -467,6 +489,40 @@ def test_a_rectangle_zoom_rereads_on_the_window_it_draws(qapp):
     assert len(x) == len(truth_x[0])
 
 
+@pytest.mark.case
+@pytest.mark.ui
+def test_one_wheel_tick_rereads_denser(qapp):
+    """A single wheel notch shrinks the span by only 3,6 %.
+
+    `1.02 ** (-15 / 8)` is the factor pyqtgraph's wheelEvent
+    answers for one notch, so a decision by span against the
+    cover waits for some ten ticks before the curve densifies.
+    The density sees the sparse view at once: 98 samples in a
+    900 px viewport re-read on the window the tick showed.
+    """
+    view, node, figure = _open_tf_figure(qapp)
+    assert len(np.asarray(figure.curves()[0].getData()[0])) < 1000
+    figure.show()
+    figure.resize(900, 600)
+    QApplication.processEvents()
+    QTest.qWait(DEBOUNCE + 200)
+    assert not figure._curves[0].windowed
+    figure.pgPlotWidget.getViewBox().scaleBy((0.96, 0.96))
+    QApplication.processEvents()
+    QTest.qWait(DEBOUNCE + 200)
+    x0, x1 = figure.pgPlotWidget.getViewBox().state['viewRange'][0]
+    x, _ = figure.curves()[0].getData()
+    x = np.asarray(x, dtype=float)
+    assert figure._curves[0].windowed
+    assert x[0] >= x0 - 1e-6 and x[-1] <= x1 + 1e-6
+    truth_x, _ = QVizTensorDataAccess(view.dataSource).GetSignal(
+        treeNode=node, plotWidget=None, as_function_of_time=True,
+        max_points=0, window=(x0, x1))
+    assert len(x) == len(truth_x[0])
+
+
+@pytest.mark.case
+@pytest.mark.ui
 def test_zooming_a_panel_rereads_inside_the_window_and_back_out(session):
     class TimeFrame:
         def __init__(self, panel):

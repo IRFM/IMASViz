@@ -45,7 +45,8 @@ from imasviz.VizGUI.VizGuiCustomization import QVizStyle
 from imasviz.VizGUI.VizPlot.QVizCurveColors import penFor
 from imasviz.VizGUI.VizPlot.QVizCurveTransform import QVizCurveTransform
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
-from imasviz.VizGUI.VizPlot.QVizZoomReload import ZoomReload, zoomDecision
+from imasviz.VizGUI.VizPlot.QVizZoomReload import (
+    ZoomReload, viewportWidth, zoomDecision)
 from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
@@ -98,6 +99,10 @@ class QVizPanel(QWidget):
         self._cover = None
         self._alongTime = False
         self.zoomReload = ZoomReload(self, self._reloadZoomed)
+        # The viewport width the last zoom decision was taken at:
+        # a change of it is a refit (the panel shown or resized),
+        # not a zoom, and the decision adopts the view instead.
+        self._zoomViewportWidth = None
         # The *Configure Plot* entry on this panel's own right click, as the
         # Profiles plugin offers it on its panels: the menu pyqtgraph built is the
         # view box's own, so styling one panel cannot reach another.
@@ -307,6 +312,7 @@ class QVizPanel(QWidget):
         # view is padded past.
         self._cover = tuple(self.pgPlotWidget.getViewBox()
                             .state['viewRange'][0])
+        self._zoomViewportWidth = viewportWidth(self.pgPlotWidget)
         self.setAxisLabels(treeNode, axesSpec, alongTime)
         self.sliceControls.setSlices(access.slicesFor(treeNode, plotWidget=self,
                                                       as_function_of_time=as_function_of_time))
@@ -436,7 +442,8 @@ class QVizPanel(QWidget):
         window only on a time base, walked through a dynamic array or
         along the leaf's own time coordinate -- so anything else keeps
         what it drew. The decision is taken on
-        the first curve's drawn span, and one read feeds every curve
+        the first curve's drawn samples against the pixels of the
+        viewport, and one read feeds every curve
         by its real row, as `refresh` does; a refusal keeps the
         panel as drawn.
         """
@@ -451,9 +458,21 @@ class QVizPanel(QWidget):
         if first is None:
             return
         view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
+        width = viewportWidth(self.pgPlotWidget)
+        # A changed viewport width is a refit, not a zoom: the
+        # panel was shown or resized, and the view was fitted
+        # onto the same history. The decision is a noop and the
+        # cover adopts the view, so the next zoom is judged
+        # against the view the curve is actually shown in.
+        refit = (width is not None and self._zoomViewportWidth is not None
+                 and width != self._zoomViewportWidth)
+        self._zoomViewportWidth = width
         kind, window = zoomDecision(first.x, view_range, self._windowed,
-                                    cover=self._cover)
+                                    cover=self._cover,
+                                    viewport_width=width, refit=refit)
         if kind == 'noop':
+            if refit and not self._windowed:
+                self._cover = tuple(view_range)
             return
         try:
             x, y = self.accessFor(self.treeNode).GetSignal(

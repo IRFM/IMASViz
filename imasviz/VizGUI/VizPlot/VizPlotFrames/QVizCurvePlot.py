@@ -73,7 +73,8 @@ from imasviz.VizGUI.VizPlot.QVizLegendUI import askRename
 from imasviz.VizGUI.VizPlot.QVizEventMarks import QVizEventMarks
 from imasviz.VizGUI.VizPlot.QVizSpectrumMenu import QVizSpectrumMenu
 from imasviz.VizGUI.VizPlot.QVizPlotStyling import QVizPlotStyling
-from imasviz.VizGUI.VizPlot.QVizZoomReload import ZoomReload, zoomDecision
+from imasviz.VizGUI.VizPlot.QVizZoomReload import (
+    ZoomReload, viewportWidth, zoomDecision)
 from imasviz.VizGUI.VizPlot.QVizTransformUI import QVizTransformStrip, askTransform
 from imasviz.VizGUI.VizPlot.VizPlotFrames.QVizSliceControls import QVizSliceControls
 
@@ -295,6 +296,10 @@ class QVizCurvePlot(QWidget):
         # zoomed view would otherwise spread those thinning samples.
         # See QVizZoomReload.
         self.zoomReload = ZoomReload(self, self._reloadZoomed)
+        # The viewport width the last zoom decision was taken at:
+        # a change of it is a refit (the figure shown or resized),
+        # not a zoom, and the decision adopts the view instead.
+        self._zoomViewportWidth = None
 
         self.keepCurveBox = QCheckBox('Keep this curve', self)
         self.keepCurveBox.toggled.connect(self._onKeepCurve)
@@ -523,6 +528,7 @@ class QVizCurvePlot(QWidget):
         cover = tuple(self.pgPlotWidget.getViewBox().state['viewRange'][0])
         for trace in self._curves[-y.shape[0]:]:
             trace.cover = cover
+        self._zoomViewportWidth = viewportWidth(self.pgPlotWidget)
         self.setAbscissaLabel(axesSpec)
         self.setQuantityLabel(treeNode)
         self.addSlices(self._controlsFor(access, treeNode, movable, tensor,
@@ -590,10 +596,12 @@ class QVizCurvePlot(QWidget):
         """Re-read the time curves on the window the view is showing.
 
         Asked by `ZoomReload` once a range change has stood still.
-        Each trace along time is decided on its own drawn span:
-        nothing when the view still shows most of it, a windowed
-        `get_sample` read when it shows a fraction, the whole
+        Each trace along time is decided on its own drawn samples:
+        nothing when they still fill the pixels of the viewport,
+        a windowed `get_sample` read when they do not, the whole
         history again when a windowed read is zoomed back out. A
+        changed viewport width is a refit, not a zoom, and adopts
+        the view as the cover instead. A
         frozen curve is re-read too -- freezing stops it following
         the sliders, not the zoom. A refusal keeps the curve as
         drawn, as a slider refusal does.
@@ -601,13 +609,25 @@ class QVizCurvePlot(QWidget):
         if not self._curves:
             return
         view_range = self.pgPlotWidget.getViewBox().state['viewRange'][0]
+        width = viewportWidth(self.pgPlotWidget)
+        # A changed viewport width is a refit, not a zoom: the
+        # figure was shown or resized, and the view was fitted
+        # onto the same history. The decision is a noop and the
+        # cover adopts the view, so the next zoom is judged
+        # against the view the curve is actually shown in.
+        refit = (width is not None and self._zoomViewportWidth is not None
+                 and width != self._zoomViewportWidth)
+        self._zoomViewportWidth = width
         changed = False
         for trace in self._curves:
             if trace.abscissa != TIME:
                 continue
             kind, window = zoomDecision(trace.transform.x, view_range,
-                                        trace.windowed, cover=trace.cover)
+                                        trace.windowed, cover=trace.cover,
+                                        viewport_width=width, refit=refit)
             if kind == 'noop':
+                if refit and not trace.windowed:
+                    trace.cover = tuple(view_range)
                 continue
             slices = self._readSlices(trace.fixed, trace.movable)
             try:

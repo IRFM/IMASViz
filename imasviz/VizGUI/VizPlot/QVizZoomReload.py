@@ -19,21 +19,24 @@ actually showing, through `DBEntry.get_sample` (see
 Two questions are answered here, and only here, so the curve figure
 and the panels of a table or stacked window cannot drift apart:
 
-* `zoomDecision` -- *what* to re-read, from the span drawn and the
-  span visible: nothing when the view still shows most of what was
-  drawn, a window when it shows a fraction of it, and the whole
-  quantity again when a windowed read is zoomed back out past the
-  window it was taken on. A windowed read is judged against that
-  window, not against the span drawn, which stops short of it; and
-  a view panned off the samples drawn is a window too. The 0,7
-  threshold is the hysteresis: a wheel tick moves the span by a
-  little, a zoom is a step, and a re-read per tick is a read per
-  tick. The decision is a span, never a density: opening a figure
-  and resizing it re-fits the view onto the same history, and a
-  view that still shows most of the cover is not a zoom however
-  few samples the pixels hold -- the LTTB cap is taken at the
-  viewport the curve was drawn into, and only a zoom earns a
-  denser read.
+* `zoomDecision` -- *what* to re-read, from the samples drawn
+  inside the view and the viewport they fill: nothing when they
+  still fill the pixels, a window when the view is sparser than
+  0,7 sample per pixel, and the whole quantity again when a
+  windowed read is zoomed back out past the window it was taken
+  on. A span against the cover cannot decide this: one wheel
+  tick shrinks the span by 3,6 %, so a 0,7 threshold waits for
+  some ten ticks before the curve densifies, and a cover
+  captured at the first draw goes stale when the MDI resizes
+  the figure and the ViewBox re-fits its view. The density
+  does not care what the cover was, and the cover answers one
+  question only: the return to the whole history. What the
+  density must not do is mistake opening a figure for a zoom:
+  the first draw is capped at the hidden geometry, and showing
+  and resizing the figure re-fits the view onto the same
+  history. That is a `refit` -- the viewport width changed --
+  and it is a `noop`: the frame adopts the view as its new
+  cover and the curve keeps the cap it was drawn with.
 * `ZoomReload` -- *when*: `sigRangeChanged` fires on every pan,
   wheel tick and programmatic `setRange` (a session restore, the
   agent's `set_axis_range`), so the decision is taken only after
@@ -58,28 +61,54 @@ ZOOM_THRESHOLD = 0.7
 DEBOUNCE = 300
 
 
-def zoomDecision(drawn_x, view_range, was_windowed, cover=None):
-    """What a zoom asks for, from the span drawn and the span visible.
+def viewportWidth(plotWidget):
+    """The pixel width of a plot widget's viewport, or None when unlaid out.
+
+    The density a zoom decision is judged on (see `zoomDecision`),
+    and the width whose change marks a refit rather than a zoom.
+    None -- rather than a guessed width -- when the widget has no
+    geometry yet: a guessed width would judge the first draw of a
+    figure against a viewport it has not got, and re-read it whole
+    before the LTTB cap had a chance to work.
+    """
+    try:
+        width = plotWidget.viewport().width()
+    except Exception:
+        return None
+    return width if width > 0 else None
+
+
+def zoomDecision(drawn_x, view_range, was_windowed, cover=None,
+                 viewport_width=None, refit=False):
+    """What a zoom asks for, from the samples drawn inside the view.
 
     Answers `('noop', None)`, `('window', (x0, x1))` or
     `('whole', None)`. `drawn_x` is the abscissa of the curve as
-    drawn; `view_range` is the ViewBox's x range; `cover` is the
-    (x0, x1) the read now on screen was taken on -- the window for a
-    windowed read, the view range at the last whole read. Judging
-    against the span drawn instead misses zooms twice over: the
-    native samples inside a window stop short of its edges, and the
-    view a whole read is drawn into is padded past the first and
-    last sample, so a 0,6 zoom measured 0,709 against the drawn
-    span in both cases and the curve stayed on the old read.
-    Against the cover, a visible span at or above `ZOOM_THRESHOLD`
-    is a pan or a small zoom and the samples drawn still fill the
-    pixels; narrower than the threshold is a window read on
-    exactly that span. A windowed read whose view has grown back
-    to cover the window is a whole read again -- keeping the
-    window would leave the rest of the history empty -- and a view
-    panned off the samples drawn is a window too, whatever its
-    span: the samples drawn no longer cover it, and the pixels it
-    shows would be empty.
+    drawn; `view_range` is the ViewBox's x range. The question a
+    zoom asks is whether the pixels the view shows are filled: a
+    view holding fewer than `ZOOM_THRESHOLD` drawn samples per
+    pixel of viewport is a window read on exactly that span, and a
+    view that is filled needs nothing. Judging that from the span
+    instead misses zooms twice over -- the native samples inside a
+    window stop short of its edges, and the view a whole read is
+    drawn into is padded past the first and last sample, so a 0,6
+    zoom measured 0,709 against the drawn span in both cases -- and
+    a cover captured at the draw goes stale when the MDI resizes
+    the figure and the ViewBox re-fits its view. The density does
+    not care what the cover was.
+
+    `cover` is the (x0, x1) the read now on screen was taken on --
+    the window for a windowed read, the view range at the last
+    whole read -- and it answers one question only: a windowed
+    read whose view has grown back past the window is a whole
+    read again, keeping the window would leave the rest of the
+    history empty. `refit` -- the viewport width changed since
+    the last decision -- is a `noop` whatever the density: the
+    view has been re-fitted onto the same history, and the frame
+    adopts it as its new cover. Without a `viewport_width` (a
+    widget not laid out yet, or a caller that only knows spans)
+    the decision falls back to the span against the cover, as it
+    was before.
     """
     drawn = np.asarray(drawn_x, dtype=float).reshape(-1)
     if drawn.size < 2:
@@ -97,6 +126,13 @@ def zoomDecision(drawn_x, view_range, was_windowed, cover=None):
     if was_windowed and span_visible > cover_span \
             and x0 <= float(cover[0]) and x1 >= float(cover[1]):
         return ('whole', None)
+    if refit:
+        return ('noop', None)
+    if viewport_width is not None and viewport_width > 0:
+        inside = int(np.count_nonzero((drawn >= x0) & (drawn <= x1)))
+        if inside < ZOOM_THRESHOLD * viewport_width:
+            return ('window', (x0, x1))
+        return ('noop', None)
     if span_visible < ZOOM_THRESHOLD * cover_span:
         return ('window', (x0, x1))
     if was_windowed and (drawn[0] > x0 + 0.05 * span_visible
