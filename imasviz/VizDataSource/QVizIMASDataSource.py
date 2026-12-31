@@ -370,6 +370,17 @@ class QVizIMASDataSource:
         """
         if not QVizZarrBackend.filtered(IDSName):
             return self.db_entry, False
+        if not QVizZarrBackend.ensureInstalled():
+            # The package is absent (or its install failed): the read
+            # is imas-core's, and the absence is named once per case
+            # rather than on every load.
+            if QVizZarrBackend.noteUnavailable(self.uri):
+                logging.getLogger(self.uri).error(
+                    'The fast Zarr backend is switched on but the '
+                    'imas_zarr_backend package is not importable; %s '
+                    'occurrence %d of %s will be read through imas-core '
+                    'instead.' % (IDSName, occurrence, self.uri))
+            return self.db_entry, False
         try:
             QVizZarrBackend.ensureSerialized(self.uri, IDSName, occurrence)
             return QVizDBEntryRegistry.acquire_zarr(

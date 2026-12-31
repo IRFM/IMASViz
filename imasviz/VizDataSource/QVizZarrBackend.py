@@ -39,6 +39,7 @@ from imasviz.VizUtils.QVizGlobalValues import QVizPreferences
 
 _installed = None
 _readers = {}
+_unavailableNamed = set()
 
 
 def enabled():
@@ -92,7 +93,9 @@ def ensureInstalled():
     missing ``imas_zarr_backend`` is a named refusal, not a traceback
     in the middle of a load. The install is process-global and
     idempotent (``install()`` itself answers when already installed),
-    and the answer is remembered so a load does not import it again.
+    and the answer is remembered so a load does not import it again --
+    any error from the install, not only a missing package, is cached
+    the same way.
     """
     global _installed
     if _installed is not None:
@@ -100,11 +103,24 @@ def ensureInstalled():
     try:
         from imas_zarr_backend import install
         install()
-    except ImportError:
+    except Exception:
         _installed = False
     else:
         _installed = True
     return _installed
+
+
+def noteUnavailable(uri):
+    """Whether the absence of the backend has not been named for this case yet.
+
+    The fallback is taken on every read, but the log line that names
+    it is said once per case: an absent package is a fact of the
+    session, not a failure of each load.
+    """
+    if uri in _unavailableNamed:
+        return False
+    _unavailableNamed.add(uri)
+    return True
 
 
 def zarrUri(uri):
@@ -168,6 +184,12 @@ def ensureSerialized(uri, idsName, occurrence):
     serialisation raises: the caller falls back to imas-core and names
     it in the log of the case.
     """
+    if not ensureInstalled():
+        # Fail fast, by name, rather than import the package again on
+        # every read: the caller falls back to imas-core.
+        raise ValueError(
+            'The fast Zarr backend is switched on but the '
+            'imas_zarr_backend package is not importable.')
     if _is_serialised(uri, idsName, occurrence):
         return
     from imas_zarr_cache import serialize_uris_to_zarr

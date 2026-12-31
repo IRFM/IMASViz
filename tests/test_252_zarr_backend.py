@@ -27,6 +27,7 @@ Three things are pinned here:
 
 import gc
 import importlib.util
+import sys
 
 import numpy as np
 import pytest
@@ -166,6 +167,7 @@ def test_entryFor_routes_a_named_ids_through_the_zarr_entry(zarr_prefs,
                                                             monkeypatch):
     serialised = []
     zarr_entry = _StubEntry()
+    monkeypatch.setattr(QVizZarrBackend, 'ensureInstalled', lambda: True)
     monkeypatch.setattr(QVizZarrBackend, 'ensureSerialized',
                         lambda uri, name, occ: serialised.append((name, occ)))
     monkeypatch.setattr(QVizDBEntryRegistry, 'acquire_zarr',
@@ -188,6 +190,7 @@ def test_entryFor_falls_back_to_imas_core_when_the_backend_cannot_open(
         zarr_prefs, monkeypatch, caplog):
     core = _StubEntry()
     monkeypatch.setattr(QVizDBEntryRegistry, 'entry', lambda *args: core)
+    monkeypatch.setattr(QVizZarrBackend, 'ensureInstalled', lambda: True)
 
     def refuse(*args, **kwargs):
         raise RuntimeError('no store here')
@@ -197,6 +200,60 @@ def test_entryFor_falls_back_to_imas_core_when_the_backend_cannot_open(
     assert entry is core
     assert from_zarr is False
     assert 'imas-core' in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# The package is absent: the switch is on, imas_zarr_* is not importable.
+
+@pytest.fixture
+def missing_backend(monkeypatch):
+    """``imas_fast_data_access`` as if it were not installed.
+
+    ``sys.modules[name] = None`` makes the import raise ``ImportError``,
+    and the state ``QVizZarrBackend`` caches is put back afterwards, so
+    a later test sees the package again.
+    """
+    monkeypatch.setitem(sys.modules, 'imas_zarr_backend', None)
+    monkeypatch.setitem(sys.modules, 'imas_zarr_cache', None)
+    monkeypatch.setattr(QVizZarrBackend, '_installed', None)
+    monkeypatch.setattr(QVizZarrBackend, '_readers', {})
+    monkeypatch.setattr(QVizZarrBackend, '_unavailableNamed', set())
+
+
+def test_ensureInstalled_answers_false_when_the_package_is_missing(
+        missing_backend):
+    assert QVizZarrBackend.ensureInstalled() is False
+    # The answer is cached: a second ask does not import again.
+    assert QVizZarrBackend.ensureInstalled() is False
+
+
+def test_noteUnavailable_names_the_absence_once_per_case(missing_backend):
+    assert QVizZarrBackend.noteUnavailable(URI) is True
+    assert QVizZarrBackend.noteUnavailable(URI) is False
+    assert QVizZarrBackend.noteUnavailable(URI + '/other') is True
+
+
+def test_ensureSerialized_refuses_by_name_when_the_package_is_missing(
+        zarr_prefs, missing_backend):
+    with pytest.raises(ValueError, match='imas_zarr_backend'):
+        QVizZarrBackend.ensureSerialized(URI, 'equilibrium', 0)
+
+
+def test_entryFor_reads_through_imas_core_when_the_package_is_missing(
+        zarr_prefs, missing_backend, monkeypatch, caplog):
+    core = _StubEntry()
+    monkeypatch.setattr(QVizDBEntryRegistry, 'entry', lambda *args: core)
+    source = _source()
+
+    entry, from_zarr = source.entryFor('equilibrium', 0)
+    assert entry is core
+    assert from_zarr is False
+    # A second read of another occurrence of the same case still falls
+    # back, but names the absence only once.
+    entry, from_zarr = source.entryFor('equilibrium', 1)
+    assert entry is core
+    assert from_zarr is False
+    assert caplog.text.count('not importable') == 1
 
 
 # ---------------------------------------------------------------------------
