@@ -251,6 +251,19 @@ class QVizRestoreSession:
                 'it takes its quantities from is open.' % (figure.key, self.path))
             return
 
+        if figure.key in self.api.figureframes:
+            # The window the file names is already on the screen: this
+            # session has been put back once before, or the user drew it
+            # by hand. Taking it down first is what makes putting the
+            # session back a *put back* rather than an addition: the
+            # first quantity of `replayOneNode` is refused -- its key is
+            # taken -- and every other quantity joins the frame that
+            # stands through `intoFigureKey`, drawing a second curve on
+            # top of the first; a table or a stacked window is refused
+            # outright and keeps whatever it already holds. The replay
+            # below rebuilds the window under the same key.
+            self.api.DeleteFigure(figure.key)
+
         frames = []
         if figure.kind == STACKED:
             frames.append(self.replayStacked(figure, view))

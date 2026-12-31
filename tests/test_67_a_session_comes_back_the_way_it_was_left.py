@@ -488,3 +488,27 @@ def test_a_session_naming_a_band_for_a_window_of_panels_says_that_shape_is_not_k
 
     assert 'one band per panel' in caplog.text
     assert fresh.figureframes['TablePlotView:1'].panelCount() == 2
+
+
+def test_loading_the_same_session_again_puts_it_back_rather_than_adding_to_it(
+        session):
+    """A session loaded twice is the session, twice the curves.
+
+    The user saved, started a new session and loaded the file: fine. Loading
+    it again on the same run must put the windows back as the file describes
+    them, not add to the windows the first load left on screen. The first
+    quantity of a curve figure is refused -- its key is already open -- so
+    every other quantity joined the standing frame through `intoFigureKey`
+    and drew a second curve on top of the first; the table was refused
+    outright and kept whatever it already held.
+    """
+    api = session.reopened
+    assert api.figureframes['Plot1'].curveCount() == 2
+    assert api.figureframes['TablePlotView:1'].panelCount() == 2
+
+    QVizRestoreSession(api, name='journey').execute()
+
+    assert sorted(api.figureframes) == ['Plot1', 'TablePlotView:1']
+    assert api.figureframes['Plot1'].curveCount() == 2
+    assert api.figureframes['TablePlotView:1'].panelCount() == 2
+    assert api.figureframes['Plot1'].isDrawing()
