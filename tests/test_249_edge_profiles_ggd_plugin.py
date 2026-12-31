@@ -56,7 +56,8 @@ from imasviz.VizPlugins.VizPlugin import QVizPluginAnswers, QVizPluginContext
 from imasviz.VizPlugins.viz_edge_profiles.QVizEdgeProfilesRead import (
     QVizEdgeProfilesRead)
 from imasviz.VizPlugins.viz_edge_profiles.edgeprofiles import (
-    ALL_FIELDS_ENTRY, FIELDS, EdgeProfilesGridFrame, edgeprofiles)
+    ALL_FIELDS_ENTRY, FIELDS, EdgeProfilesFrame, EdgeProfilesGridFrame,
+    edgeprofiles)
 from imasviz.VizUtils import FigureTypes, QVizPreferences
 
 from conftest import caseOnDisk
@@ -160,6 +161,38 @@ def _stub_ids():
         ])
     return types.SimpleNamespace(
         time=np.array([0.5, 1.5]), ggd=[slice0], grid_ggd=grid_ggd)
+
+
+def _stub_ids_two_slices():
+    """`_stub_ids` plus a second ggd slice on the same grid, values x100.
+
+    The second slice's values sit far outside the first slice's range, so
+    a colour scale that follows the slice drawn answers a different clim
+    than one frozen to the first slice -- the distinction the fixed-range
+    tests pin. The grid_ggd entry is shared with slice 0: the read only
+    reads the grid, it never writes it.
+    """
+    ids = _stub_ids()
+    ids.ggd.append(types.SimpleNamespace(
+        time=1.5,
+        zeff=[
+            types.SimpleNamespace(grid_subset_index=1,
+                                  values=np.array([100.0, 200.0, 300.0])),
+            types.SimpleNamespace(grid_subset_index=7,
+                                  values=np.array([400.0, 500.0])),
+            types.SimpleNamespace(grid_subset_index=13,
+                                  values=np.array([600.0])),
+            types.SimpleNamespace(grid_subset_index=-1,
+                                  values=np.array([700.0, 800.0])),
+        ],
+        j_total=[
+            types.SimpleNamespace(grid_subset_index=1,
+                                  poloidal=np.array([100.0, 200.0, 300.0])),
+            types.SimpleNamespace(grid_subset_index=7,
+                                  poloidal=np.array([400.0, 500.0])),
+        ]))
+    ids.grid_ggd.append(ids.grid_ggd[0])
+    return ids
 
 
 class StubDataSource:
@@ -316,6 +349,62 @@ def test_grid_frame_draws_one_panel_per_field_and_refuses_per_panel(qapp):
     qapp.processEvents()
     assert all('t = 1.5' in axes.get_title()
                for axes in frame.panels.values())
+
+
+def _clims(axes):
+    return {tuple(collection.get_clim()) for collection in axes.collections}
+
+
+def test_fixed_range_holds_the_first_slice_scale_when_the_slider_moves(qapp):
+    class DummyApi:
+        pass
+
+    frame = EdgeProfilesFrame(DummyApi(),
+                              StubDataSource(_stub_ids_two_slices()), 0,
+                              'zeff')
+    ownership.keep(frame)
+    assert frame._frozenClim == (0.0, 8.0)
+    assert not frame.cb_fixed_range.isChecked()
+    # Automatic: the second slice answers its own range.
+    frame.slider_time.setValue(1)
+    qapp.processEvents()
+    assert _clims(frame.axes) == {(0.0, 800.0)}
+    # Frozen: back on the first slice's range, whatever the slider stands on.
+    frame.cb_fixed_range.setChecked(True)
+    qapp.processEvents()
+    assert _clims(frame.axes) == {(0.0, 8.0)}
+    frame.slider_time.setValue(0)
+    qapp.processEvents()
+    frame.slider_time.setValue(1)
+    qapp.processEvents()
+    assert _clims(frame.axes) == {(0.0, 8.0)}
+    # Unchecking returns to the slice's own range at once.
+    frame.cb_fixed_range.setChecked(False)
+    qapp.processEvents()
+    assert _clims(frame.axes) == {(0.0, 800.0)}
+
+
+def test_grid_fixed_range_holds_each_field_to_its_first_slice(qapp):
+    class DummyApi:
+        pass
+
+    frame = EdgeProfilesGridFrame(DummyApi(),
+                                  StubDataSource(_stub_ids_two_slices()), 0)
+    ownership.keep(frame)
+    # Only the two fields the stub holds draw on slice 0, so only they
+    # earn a frozen range; the refusal panels hold none.
+    assert frame._frozenClims == {'zeff': (0.0, 8.0),
+                                  'j_total': (0.0, 5.0)}
+    frame.cb_fixed_range.setChecked(True)
+    qapp.processEvents()
+    frame.slider_time.setValue(1)
+    qapp.processEvents()
+    assert _clims(frame.panels['zeff']) == {(0.0, 8.0)}
+    assert _clims(frame.panels['j_total']) == {(0.0, 5.0)}
+    assert 't = 1.5' in frame.panels['electrons.density'].get_title()
+    frame.cb_fixed_range.setChecked(False)
+    qapp.processEvents()
+    assert _clims(frame.panels['zeff']) == {(0.0, 800.0)}
 
 
 # ---------------------------------------------------------------------------
@@ -531,6 +620,42 @@ def test_the_all_fields_window_is_one_grid_with_a_shared_slider(session):
                for axes in frame.panels.values())
     frame.slider_time.setValue(0)
     session.qapp.processEvents()
+
+
+def test_fixed_range_holds_the_first_slice_scale_on_the_case(session):
+    entry = next(entry for entry in session.entriesForPlugin(PLUGIN)
+                 if entry.label.startswith('Edge profiles: Z_eff'))
+    refused, new = session.run(entry)
+    assert refused is None and len(new) == 1
+    frame = session.frame
+    frozen = frame._frozenClim
+    frame.cb_fixed_range.setChecked(True)
+    session.qapp.processEvents()
+    frame.slider_time.setValue(SLICES - 1)
+    session.qapp.processEvents()
+    assert 't = 9.99' in frame.axes.get_title()
+    assert all(tuple(collection.get_clim()) == frozen
+               for collection in frame.axes.collections)
+    assert len(frame.fig.axes) == 2, 'one main axes, one colourbar'
+
+
+def test_grid_fixed_range_holds_each_field_on_the_case(session):
+    entry = next(entry for entry in session.entriesForPlugin(PLUGIN)
+                 if entry.number == ALL_FIELDS_ENTRY)
+    refused, new = session.run(entry)
+    assert refused is None and len(new) == 1
+    frame = session.frame
+    frozen = dict(frame._frozenClims)
+    assert frozen, 'the first slice drew no field to freeze'
+    frame.cb_fixed_range.setChecked(True)
+    session.qapp.processEvents()
+    frame.slider_time.setValue(SLICES - 1)
+    session.qapp.processEvents()
+    for field, clim in frozen.items():
+        assert all(tuple(collection.get_clim()) == clim
+                   for collection in frame.panels[field].collections)
+    assert all('t = 9.99' in axes.get_title()
+               for axes in frame.panels.values())
 
 
 def test_a_tool_call_for_the_all_fields_window_gets_it_back(session):

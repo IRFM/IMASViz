@@ -110,7 +110,25 @@ ALL_FIELDS_ENTRY = len(FIELDS)
 _DIMENSION_WORDS = {1: 'points', 2: 'lines', 3: 'quads'}
 
 
-def _paintAxes(fig, axes, points, drawings, label, units, field, time):
+def _finiteRange(drawings):
+    """The (min, max) of a slice's finite values, zero included.
+
+    The 0.0 sentinel is the range the painter has always used: a field
+    whose values are all positive still answers a scale that starts at
+    zero. `None` when the slice holds no drawing at all -- a slice with
+    drawings always answers a range, because the sentinel is finite.
+    """
+    if not drawings:
+        return None
+    all_values = np.concatenate(
+        [np.asarray(d['values'], dtype=float) for d in drawings]
+        + [[0.0]])
+    finite = all_values[np.isfinite(all_values)]
+    return float(finite.min()), float(finite.max())
+
+
+def _paintAxes(fig, axes, points, drawings, label, units, field, time,
+               clim=None):
     """Draw one field of one slice on one axes: quads filled, lines coloured.
 
     The single-field window and the all-fields page draw through this one
@@ -119,7 +137,13 @@ def _paintAxes(fig, axes, points, drawings, label, units, field, time):
     new Axes on every call and `axes.clear()` does not touch it, so a
     colourbar left standing is a second palette beside the first and an
     axes that shrinks by one palette on every repaint. Returns the
-    colourbar, or `None` when the slice holds no finite value to scale.
+    colourbar, or `None` when the slice holds no collection to scale.
+
+    `clim` is the colour range to hold: `None` answers the range of the
+    slice drawn (`_finiteRange`), and a pair answers that pair whatever
+    the slice holds -- the frozen range of the first slice, so one colour
+    means one value at every instant. Values outside a frozen range clip
+    to the colourbar's ends.
     """
     axes.clear()
     axes.set_xlabel('R [m]')
@@ -181,15 +205,12 @@ def _paintAxes(fig, axes, points, drawings, label, units, field, time):
     axes.set_title(heading)
     # One scale for every drawing of the slice: the colourbar answers
     # the field's range over the whole window, not the last collection.
-    all_values = np.concatenate(
-        [np.asarray(d['values'], dtype=float) for d in drawings]
-        + [[0.0]]) if drawings else np.array([0.0])
-    finite = all_values[np.isfinite(all_values)]
-    if len(finite):
+    if clim is None:
+        clim = _finiteRange(drawings)
+    if clim is not None and axes.collections:
         for collection in axes.collections:
-            collection.set_clim(finite.min(), finite.max())
-        if axes.collections:
-            return fig.colorbar(axes.collections[-1], ax=axes)
+            collection.set_clim(clim[0], clim[1])
+        return fig.colorbar(axes.collections[-1], ax=axes)
     return None
 
 
@@ -226,6 +247,12 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
         # second palette beside the first and a main axes that shrinks by
         # one palette on every repaint.
         self._colorbar = None
+        # The "Fixed colour range" checkbox's state, read by `_paint`:
+        # when set, the colour scale is the range of the first slice
+        # drawn, whatever the slider stands on. The flag precedes the
+        # controls, because the first `_paint` runs after them.
+        self._fixedRange = False
+        self._frozenClim = None
 
         try:
             times = self.read.times()
@@ -239,8 +266,10 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
         # The read of the first slice happens before the controls exist, so
         # a slice the field does not stand on refuses here, in the
         # constructor, and no empty window is shown. The painting waits for
-        # the canvas below.
+        # the canvas below. Its range is kept as the frozen range the
+        # "Fixed colour range" checkbox holds the colour scale to.
         self._readSlice(0)
+        self._frozenClim = _finiteRange(self._drawings)
 
         self.setWindowTitle(titleWithCases(
             title or 'Edge profiles', [dataSource.uri], fromIds='edge_profiles'))
@@ -277,6 +306,10 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
         self.cb_grid.setChecked(False)
         self.cb_grid.stateChanged.connect(self._on_grid)
 
+        self.cb_fixed_range = QCheckBox('Fixed colour range', self.panel)
+        self.cb_fixed_range.setChecked(False)
+        self.cb_fixed_range.stateChanged.connect(self._on_fixed_range)
+
         self.textbox = QLineEdit(self.panel)
         self.textbox.returnPressed.connect(self._on_text_enter)
         self.textbox_label = QLabel('Time value to draw (press enter)',
@@ -300,6 +333,8 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
         self.hboxLayout.addWidget(self.slider_time)
         self.hboxLayout.addSpacing(10)
         self.hboxLayout.addWidget(self.cb_grid)
+        self.hboxLayout.addSpacing(10)
+        self.hboxLayout.addWidget(self.cb_fixed_range)
         self.hboxLayout.addSpacing(10)
         self.hboxLayout.addWidget(self.textbox_label)
         self.hboxLayout.addSpacing(10)
@@ -328,7 +363,8 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
             self._colorbar = None
         self._colorbar = _paintAxes(
             self.fig, self.axes, self._points, self._drawings,
-            self.label, self.units, self.field, self.times[self._slice])
+            self.label, self.units, self.field, self.times[self._slice],
+            clim=self._frozenClim if self._fixedRange else None)
         self.canvas.draw()
 
     # --------------------------------------------------------------- controls
@@ -365,6 +401,12 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
     def _on_grid(self, _state=None):
         self.axes.grid(self.cb_grid.isChecked())
 
+    def _on_fixed_range(self, _state=None):
+        self._fixedRange = self.cb_fixed_range.isChecked()
+        # The slice on screen is repainted on the scale the checkbox
+        # now answers: frozen to the first slice, or back to its own.
+        self._paint()
+
 
 class EdgeProfilesGridFrame(QVizClosableWindow, QMainWindow):
     """All the fields of an `edge_profiles` occurrence, one panel each.
@@ -391,6 +433,12 @@ class EdgeProfilesGridFrame(QVizClosableWindow, QMainWindow):
         # makes a new Axes on every call and `axes.clear()` does not
         # touch it.
         self._colourbars = {}
+        # The "Fixed colour range" checkbox's state, read by `_drawSlice`:
+        # when set, each panel's colour scale is the range of the first
+        # slice, whatever the shared slider stands on. The ranges are
+        # captured when slice 0 is drawn, one per field that drew there.
+        self._fixedRange = False
+        self._frozenClims = {}
 
         try:
             times = self.read.times()
@@ -445,6 +493,10 @@ class EdgeProfilesGridFrame(QVizClosableWindow, QMainWindow):
         self.cb_grid.setChecked(False)
         self.cb_grid.stateChanged.connect(self._on_grid)
 
+        self.cb_fixed_range = QCheckBox('Fixed colour range', self.panel)
+        self.cb_fixed_range.setChecked(False)
+        self.cb_fixed_range.stateChanged.connect(self._on_fixed_range)
+
         self.textbox = QLineEdit(self.panel)
         self.textbox.returnPressed.connect(self._on_text_enter)
         self.textbox_label = QLabel('Time value to draw (press enter)',
@@ -468,6 +520,8 @@ class EdgeProfilesGridFrame(QVizClosableWindow, QMainWindow):
         self.hboxLayout.addWidget(self.slider_time)
         self.hboxLayout.addSpacing(10)
         self.hboxLayout.addWidget(self.cb_grid)
+        self.hboxLayout.addSpacing(10)
+        self.hboxLayout.addWidget(self.cb_fixed_range)
         self.hboxLayout.addSpacing(10)
         self.hboxLayout.addWidget(self.textbox_label)
         self.hboxLayout.addSpacing(10)
@@ -496,9 +550,17 @@ class EdgeProfilesGridFrame(QVizClosableWindow, QMainWindow):
                 self._sayRefusal(axes, label, units, self.times[index], e)
                 logging.getLogger(self.dataSource.uri).error(str(e))
                 continue
-            colourbar = _paintAxes(self.fig, axes, result['points'],
-                                   result['drawings'], label, units, field,
-                                   result['time'])
+            if index == 0:
+                # The range the "Fixed colour range" checkbox holds this
+                # panel's scale to: the first slice's own range. A field
+                # that drew only later has no frozen range and answers
+                # its own scale even with the checkbox set.
+                self._frozenClims[field] = _finiteRange(result['drawings'])
+            colourbar = _paintAxes(
+                self.fig, axes, result['points'], result['drawings'],
+                label, units, field, result['time'],
+                clim=self._frozenClims.get(field) if self._fixedRange
+                     else None)
             if colourbar is not None:
                 self._colourbars[field] = colourbar
         self.canvas.draw()
@@ -544,6 +606,13 @@ class EdgeProfilesGridFrame(QVizClosableWindow, QMainWindow):
     def _on_grid(self, _state=None):
         for axes in self.panels.values():
             axes.grid(self.cb_grid.isChecked())
+
+    def _on_fixed_range(self, _state=None):
+        self._fixedRange = self.cb_fixed_range.isChecked()
+        # The slice on screen is repainted on the scale the checkbox now
+        # answers, panel by panel: frozen to the first slice, or back to
+        # each panel's own.
+        self._drawSlice(self._slice)
 
 
 def _fieldAction(entry, field, label):

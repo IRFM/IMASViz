@@ -189,7 +189,9 @@ What IMASViz ships, and what each one is offered on:
        answer, so a grid whose subsets do not fit the drawing earns no
        line at all, and the refusal is named in the log of the case. On
        the all-fields page a field that refuses on the slice drawn says
-       why in its panel instead of costing the page.
+       why in its panel instead of costing the page. The
+       :guilabel:`Fixed colour range` tick holds each colour scale to
+       the first slice's range while the time slider moves.
    * - ``VizSpectral``
      - a figure
      - *Spectre*: the peaks of the live curve's spectrum
