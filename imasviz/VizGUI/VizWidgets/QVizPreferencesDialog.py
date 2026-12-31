@@ -149,6 +149,7 @@ class QVizPreferencesDialog(QDialog):
         tabs.addTab(self._appearanceTab(), 'Appearance')
         tabs.addTab(self._windowsTab(), 'Windows')
         tabs.addTab(self._treeTab(), 'Data tree')
+        tabs.addTab(self._dataAccessTab(), 'Data access')
         tabs.addTab(self._agentTab(), 'Agent')
         layout.addWidget(tabs)
 
@@ -281,6 +282,51 @@ class QVizPreferencesDialog(QDialog):
         layout.addStretch()
         return tab
 
+    def _dataAccessTab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        group = QGroupBox('Fast data access (Zarr cache)')
+        groupLayout = QVBoxLayout(group)
+
+        self.zarrBackend = QCheckBox(
+            'Read the IDS below from a serialised Zarr store '
+            '(imas_fast_data_access) instead of imas-core')
+        self.zarrBackend.setChecked(bool(QVizPreferences.Zarr_backend))
+        groupLayout.addWidget(self.zarrBackend)
+
+        form = QFormLayout()
+        self.zarrCacheDir = QLineEdit(QVizPreferences.Zarr_cache_dir)
+        self.zarrCacheDir.setPlaceholderText('~/.imasviz/cache')
+        form.addRow('Cache folder:', self.zarrCacheDir)
+
+        self.zarrCacheSize = QLineEdit()
+        size = QVizPreferences.Zarr_cache_bytes
+        if size % (1024 ** 3) == 0:
+            self.zarrCacheSize.setText('%dGB' % (size // (1024 ** 3)))
+        elif size % (1024 ** 2) == 0:
+            self.zarrCacheSize.setText('%dMiB' % (size // (1024 ** 2)))
+        else:
+            self.zarrCacheSize.setText(str(size))
+        self.zarrCacheSize.setPlaceholderText('2GB, 512MiB, or a number of bytes')
+        form.addRow('Cache size:', self.zarrCacheSize)
+
+        self.zarrIds = QLineEdit(QVizPreferences.Zarr_ids)
+        self.zarrIds.setPlaceholderText('equilibrium,edge_profiles')
+        form.addRow('IDS carried by the backend:', self.zarrIds)
+        groupLayout.addLayout(form)
+
+        groupLayout.addWidget(self._note(
+            'The IDS are serialised on demand, the first time they are '
+            'asked for, and the cache evicts its least recently used cases '
+            'past the size above. A backend that cannot be used falls back '
+            'to imas-core and says so in the log.'))
+        layout.addWidget(group)
+        layout.addWidget(self._note(
+            'These take effect for cases opened after saving.'))
+        layout.addStretch()
+        return tab
+
     def _agentTab(self):
         tab = QWidget()
         layout = QVBoxLayout(tab)
@@ -397,9 +443,34 @@ class QVizPreferencesDialog(QDialog):
                 ('Show_empty_nodes', 'Show_empty_nodes',
                  int(self.showEmpty.isChecked())),
                 ('AgentPluginCodingEnabled', 'AgentPluginCodingEnabled',
-                 int(self.codingAgent.isChecked()))):
+                 int(self.codingAgent.isChecked())),
+                ('Zarr_backend', 'Zarr_backend',
+                 int(self.zarrBackend.isChecked()))):
             written[key] = str(field)
             applied[attribute] = field
+
+        # The Zarr cache size and the IDS list are validated by the
+        # readers build() answers with, but the file keeps the
+        # spelling the user typed: the reader turns '2GB' into bytes
+        # for the run, and the text stays the line build() reads
+        # back. An empty cache folder is the default, not a blank.
+        try:
+            QVizPreferences.cacheSize(self.zarrCacheSize.text())
+        except ValueError as refusal:
+            bad.append((self.zarrCacheSize, str(refusal)))
+        else:
+            written['Zarr_cache_size'] = self.zarrCacheSize.text().strip()
+            applied['Zarr_cache_bytes'] = QVizPreferences.cacheSize(
+                self.zarrCacheSize.text())
+        try:
+            QVizPreferences.idsList(self.zarrIds.text())
+        except ValueError as refusal:
+            bad.append((self.zarrIds, str(refusal)))
+        else:
+            written['Zarr_ids'] = self.zarrIds.text().strip()
+            applied['Zarr_ids'] = self.zarrIds.text().strip()
+        written['Zarr_cache_dir'] = self.zarrCacheDir.text().strip()
+        applied['Zarr_cache_dir'] = self.zarrCacheDir.text().strip()
 
         for key, attribute, field in (
                 ('Colour_of_data_nodes_containing_data',

@@ -1,0 +1,257 @@
+# Copyright holders : Commissariat à l’Energie Atomique et aux Energies Alternatives (CEA), France;
+# and Laboratory for Engineering Design - LECAD, University of Ljubljana, Slovenia
+# CEA and LECAD authorize the use of the METIS software under the CeCILL-C open source license https://cecill.info/licences/Licence_CeCILL-C_V1-en.html
+# The terms and conditions of the CeCILL-C license are deemed to be accepted upon downloading the software and/or exercising any of the rights granted under this.
+
+# ****************************************************
+#     Authors L. Fleury, X. Li, D. Penko
+# ****************************************************
+
+"""The fast Zarr backend, switched on by preference for named IDS only.
+
+Three things are pinned here:
+
+* **the preferences** -- ``Zarr_backend`` off by default,
+  ``Zarr_cache_dir`` ``~/.imasviz/cache``, ``Zarr_cache_size`` 2 GiB,
+  ``Zarr_ids`` ``equilibrium,edge_profiles``; ``cacheSize`` and
+  ``idsList`` are the readers ``build()`` answers with, and a bad
+  line costs its own option;
+* **the routing** -- an IDS named in ``Zarr_ids`` goes through the
+  Zarr entry, every other IDS through imas-core, and a backend that
+  cannot be installed, serialised or opened falls back to imas-core
+  with a named log line instead of refusing the read;
+* **the read itself**, on the reference case: ``equilibrium``
+  occurrence 0 read through the backend answers the same values
+  imas-core answers, and the store holds it afterwards.
+"""
+
+import gc
+import importlib.util
+
+import numpy as np
+import pytest
+
+from imasviz.VizDataSource import QVizZarrBackend
+from imasviz.VizDataSource.QVizDBEntryRegistry import QVizDBEntryRegistry
+from imasviz.VizUtils.QVizGlobalValues import QVizPreferences
+
+from conftest import CASE_DATA_DICTIONARY_VERSION, case_uri_or_skip
+
+URI = 'imas:hdf5?path=/data/west/3/54924/0'
+
+
+@pytest.fixture
+def zarr_prefs(monkeypatch):
+    """The Zarr preferences as a user who switched the backend on would hold them."""
+    monkeypatch.setattr(QVizPreferences, 'Zarr_backend', 1)
+    monkeypatch.setattr(QVizPreferences, 'Zarr_cache_dir', '~/.imasviz/cache')
+    monkeypatch.setattr(QVizPreferences, 'Zarr_cache_bytes', 2 * 1024 ** 3)
+    monkeypatch.setattr(QVizPreferences, 'Zarr_ids', 'equilibrium,edge_profiles')
+    return QVizPreferences
+
+
+# ---------------------------------------------------------------------------
+# The preferences.
+
+def test_the_zarr_backend_is_off_by_default_and_carries_the_slow_ids():
+    assert QVizPreferences.Zarr_backend == 0
+    assert QVizPreferences.Zarr_cache_dir == '~/.imasviz/cache'
+    assert QVizPreferences.Zarr_cache_bytes == 2 * 1024 ** 3
+    assert QVizPreferences.Zarr_ids == 'equilibrium,edge_profiles'
+
+
+@pytest.mark.parametrize('text,expected', [
+    ('2GB', 2 * 10 ** 9), ('2GiB', 2 * 1024 ** 3),
+    ('512MiB', 512 * 1024 ** 2), ('512 MiB', 512 * 1024 ** 2),
+    ('1024', 1024), ('1.5GB', int(1.5 * 10 ** 9)),
+    ('256KB', 256 * 10 ** 3), ('256KiB', 256 * 1024),
+])
+def test_cacheSize_reads_the_human_spellings(text, expected):
+    assert QVizPreferences.cacheSize(text) == expected
+
+
+@pytest.mark.parametrize('text', ['2parsecs', 'GB', '', '2.5.1GB', '-1GB'])
+def test_cacheSize_refuses_what_it_does_not_know(text):
+    with pytest.raises(ValueError):
+        QVizPreferences.cacheSize(text)
+
+
+def test_idsList_is_a_comma_separated_list_of_base_names():
+    assert QVizPreferences.idsList('equilibrium, edge_profiles') == \
+        'equilibrium,edge_profiles'
+    assert QVizPreferences.idsList('magnetics') == 'magnetics'
+    with pytest.raises(ValueError):
+        QVizPreferences.idsList(' , ')
+
+
+# ---------------------------------------------------------------------------
+# The routing questions QVizZarrBackend answers.
+
+def test_filtered_answers_only_for_the_named_ids(zarr_prefs):
+    assert QVizZarrBackend.filtered('equilibrium')
+    assert QVizZarrBackend.filtered('edge_profiles')
+    assert QVizZarrBackend.filtered('equilibrium_1')
+    assert not QVizZarrBackend.filtered('magnetics')
+    assert not QVizZarrBackend.filtered('equilibrium_x')
+
+
+def test_filtered_is_false_when_the_switch_is_off(monkeypatch):
+    monkeypatch.setattr(QVizPreferences, 'Zarr_backend', 0)
+    monkeypatch.setattr(QVizPreferences, 'Zarr_ids', 'equilibrium')
+    assert not QVizZarrBackend.filtered('equilibrium')
+
+
+def test_zarrUri_adds_the_store_and_keeps_the_case(zarr_prefs, monkeypatch):
+    monkeypatch.setattr(QVizPreferences, 'Zarr_cache_dir', '/tmp/store.zarr')
+    assert QVizZarrBackend.zarrUri(URI) == \
+        URI + ';zarr_store=/tmp/store.zarr'
+    # An URI already carrying the store is returned as it is.
+    assert QVizZarrBackend.zarrUri(URI + ';zarr_store=/elsewhere') == \
+        URI + ';zarr_store=/elsewhere'
+
+
+# ---------------------------------------------------------------------------
+# The registry's second entry slot.
+
+class _StubEntry:
+    def __init__(self):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_the_zarr_entry_is_held_beside_the_core_entry():
+    QVizDBEntryRegistry.reset()
+    try:
+        core, zarr = _StubEntry(), _StubEntry()
+        assert QVizDBEntryRegistry.acquire(URI, build=lambda: core) is core
+        assert QVizDBEntryRegistry.acquire_zarr(
+            URI, build=lambda: zarr) is zarr
+        # The second acquire takes the entry already open, not a new one.
+        assert QVizDBEntryRegistry.acquire_zarr(URI) is zarr
+        assert QVizDBEntryRegistry.zarr_entry(URI) is zarr
+        assert QVizDBEntryRegistry.release_zarr(URI) == 1
+        assert not zarr.closed
+        assert QVizDBEntryRegistry.release_zarr(URI) == 0
+        assert zarr.closed
+        # Over-releasing is ignored, as release() ignores it.
+        assert QVizDBEntryRegistry.release_zarr(URI) == 0
+        assert QVizDBEntryRegistry.release(URI) == 0
+        assert core.closed
+    finally:
+        QVizDBEntryRegistry.reset()
+
+
+def test_drop_closes_the_zarr_entry_too():
+    QVizDBEntryRegistry.reset()
+    try:
+        zarr = _StubEntry()
+        QVizDBEntryRegistry.acquire_zarr(URI, build=lambda: zarr)
+        assert QVizDBEntryRegistry.drop(URI) is True
+        assert zarr.closed
+    finally:
+        QVizDBEntryRegistry.reset()
+
+
+# ---------------------------------------------------------------------------
+# entryFor: the decision, with the backend itself stubbed out.
+
+def _source():
+    from imasviz.VizDataSource.QVizIMASDataSource import QVizIMASDataSource
+    return QVizIMASDataSource('case', URI)
+
+
+def test_entryFor_routes_a_named_ids_through_the_zarr_entry(zarr_prefs,
+                                                            monkeypatch):
+    serialised = []
+    zarr_entry = _StubEntry()
+    monkeypatch.setattr(QVizZarrBackend, 'ensureSerialized',
+                        lambda uri, name, occ: serialised.append((name, occ)))
+    monkeypatch.setattr(QVizDBEntryRegistry, 'acquire_zarr',
+                        lambda *args, **kwargs: zarr_entry)
+    entry, from_zarr = _source().entryFor('equilibrium', 0)
+    assert entry is zarr_entry
+    assert from_zarr is True
+    assert serialised == [('equilibrium', 0)]
+
+
+def test_entryFor_keeps_an_unnamed_ids_on_imas_core(zarr_prefs, monkeypatch):
+    core = _StubEntry()
+    monkeypatch.setattr(QVizDBEntryRegistry, 'entry', lambda *args: core)
+    entry, from_zarr = _source().entryFor('magnetics', 0)
+    assert entry is core
+    assert from_zarr is False
+
+
+def test_entryFor_falls_back_to_imas_core_when_the_backend_cannot_open(
+        zarr_prefs, monkeypatch, caplog):
+    core = _StubEntry()
+    monkeypatch.setattr(QVizDBEntryRegistry, 'entry', lambda *args: core)
+
+    def refuse(*args, **kwargs):
+        raise RuntimeError('no store here')
+
+    monkeypatch.setattr(QVizDBEntryRegistry, 'acquire_zarr', refuse)
+    entry, from_zarr = _source().entryFor('equilibrium', 0)
+    assert entry is core
+    assert from_zarr is False
+    assert 'imas-core' in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# The read itself, on the reference case.
+
+@pytest.mark.case
+def test_a_filtered_ids_read_through_the_backend_answers_the_core_values(
+        tmp_path, monkeypatch):
+    # No qapp: this test drives no widget, and pytest-qt's event-loop
+    # exception hook would turn the h5py deallocation noise the
+    # serialisation leaves behind into a failure of a read that
+    # answered correctly.
+    if importlib.util.find_spec('imas_zarr_backend') is None:
+        pytest.skip('the imas_zarr_backend package is not installed')
+    uri = case_uri_or_skip()
+    if uri is None:
+        pytest.skip('the reference case is not on disk')
+    from imasviz.VizDataSource.QVizDataSourceFactory import \
+        QVizDataSourceFactory
+
+    monkeypatch.setattr(QVizPreferences, 'Zarr_cache_dir', str(tmp_path))
+    monkeypatch.setattr(QVizPreferences, 'Zarr_cache_bytes', 2 * 1024 ** 3)
+    monkeypatch.setattr(QVizPreferences, 'Zarr_ids', 'equilibrium')
+
+    # Two phases, each closed before the other starts: a lazy imas-core
+    # IDS and a lazy Zarr IDS read through one source leave h5py
+    # handles behind that the pytest-qt hook reports as failures,
+    # while either read alone is clean.
+    def read(backend_on):
+        monkeypatch.setattr(QVizPreferences, 'Zarr_backend',
+                            1 if backend_on else 0)
+        source = QVizDataSourceFactory().create(uri)
+        source.dd_version = CASE_DATA_DICTIONARY_VERSION
+        ids = None
+        try:
+            source.open()
+            ids = source.get('equilibrium', 0)
+            if backend_on:
+                # The read really went through the Zarr entry, not
+                # through the imas-core fallback.
+                assert QVizDBEntryRegistry.zarr_entry(
+                    uri, 'r', CASE_DATA_DICTIONARY_VERSION) is not None
+            return (np.asarray(ids.time, dtype=float),
+                    np.asarray(
+                        ids.time_slice[0].global_quantities.ip,
+                        dtype=float))
+        finally:
+            source.remove_entry('equilibrium', 0)
+            ids = None
+            gc.collect()
+            source.close()
+            QVizDBEntryRegistry.reset()
+            gc.collect()
+
+    core_time, core_ip = read(backend_on=False)
+    zarr_time, zarr_ip = read(backend_on=True)
+    np.testing.assert_array_equal(zarr_time, core_time)
+    np.testing.assert_array_equal(zarr_ip, core_ip)

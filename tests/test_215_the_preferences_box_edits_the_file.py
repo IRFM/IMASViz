@@ -49,7 +49,8 @@ KEYS = ('Theme', 'SelectionColor', 'ColorOfNodesContainingData',
         'AgentLLMEndpoint', 'AgentLLMModel', 'AgentLLMApiKey',
         'AgentOrchestratorLLMModel', 'AgentPluginCodingEnabled',
         'AgentToolsMode', 'AgentEmbedEndpoint', 'AgentEmbedModel',
-        'SharedJournalDir', 'AgentDocsDir', 'SharedPromptsDir')
+        'SharedJournalDir', 'AgentDocsDir', 'SharedPromptsDir',
+        'Zarr_backend', 'Zarr_cache_dir', 'Zarr_cache_bytes', 'Zarr_ids')
 
 
 @pytest.fixture
@@ -136,6 +137,54 @@ def test_saving_writes_the_file_and_the_reader_takes_it_back(qapp, home):
     assert QVizPreferences.ColorOfNodesContainingData.color().name() == \
         '#ff0000'
     assert QVizPreferences.AgentLLMEndpoint == 'http://node:9/v1'
+
+
+def test_the_zarr_backend_tab_round_trips(qapp, home):
+    """The fast backend's four options, written as the user typed them.
+
+    ``Zarr_cache_size`` is validated as bytes by ``cacheSize`` but the
+    file keeps the spelling (``2GB``), which is what ``build()`` reads
+    back; ``Zarr_ids`` is a comma-separated list of base names.
+    """
+    read(home)                                   # an empty file: the defaults
+
+    box = QVizPreferencesDialog()
+    assert not box.zarrBackend.isChecked()
+    assert box.zarrCacheDir.text() == '~/.imasviz/cache'
+    assert box.zarrCacheSize.text() == '2GB'
+    assert box.zarrIds.text() == 'equilibrium,edge_profiles'
+
+    box.zarrBackend.setChecked(True)
+    box.zarrCacheDir.setText('/tmp/imasviz-cache')
+    box.zarrCacheSize.setText('512MiB')
+    box.zarrIds.setText('equilibrium, core_profiles')
+
+    assert box.save() is True
+    assert 'Zarr_backend=1' in lines(home)
+    assert 'Zarr_cache_dir=/tmp/imasviz-cache' in lines(home)
+    assert 'Zarr_cache_size=512MiB' in lines(home)
+    assert 'Zarr_ids=equilibrium, core_profiles' in lines(home)
+    assert QVizPreferences.Zarr_backend == 1
+    assert QVizPreferences.Zarr_cache_bytes == 512 * 1024 ** 2
+    assert QVizPreferences.Zarr_ids == 'equilibrium, core_profiles'
+
+    read(home)                                   # and build() reads it back
+    assert QVizPreferences.Zarr_backend == 1
+    assert QVizPreferences.Zarr_cache_dir == '/tmp/imasviz-cache'
+    assert QVizPreferences.Zarr_cache_bytes == 512 * 1024 ** 2
+    assert QVizPreferences.Zarr_ids == 'equilibrium,core_profiles'
+
+
+def test_a_zarr_size_the_reader_refuses_writes_nothing(qapp, home):
+    read(home)
+
+    box = QVizPreferencesDialog()
+    box.zarrBackend.setChecked(True)
+    box.zarrCacheSize.setText('2parsecs')
+
+    assert box.save() is False
+    assert not home.exists(), 'the refusal wrote no line at all'
+    assert '2parsecs' in box.stateLabel.text()
 
 
 def test_the_lines_the_box_does_not_ask_for_stay_where_they_were(qapp, home):

@@ -23,6 +23,15 @@ class QVizDBEntryRegistry:
     settles both when the entry is built: the same case cannot be shared
     between a reader and a writer, nor between two dictionary versions.
 
+    A case may hold a second entry, the fast Zarr backend's (see
+    ``QVizZarrBackend``), beside the imas-core one: the same key, a second
+    slot and its own reference count. The IDS instances read through either
+    entry share the one cache of the record -- an IDS is always read through
+    one entry or the other, never both -- and the lazy instances are dropped
+    when the core entry closes, as before; a lazy instance read through the
+    Zarr entry is a window on the store, and dropping it with the core entry
+    is only a cache eviction, not a correctness matter.
+
     An IDS instance is kept here only as long as it can still be read, which
     depends on how it was read (see cache_ids): that is what decides whether
     the last release drops the cache or leaves it alone.
@@ -48,7 +57,8 @@ class QVizDBEntryRegistry:
         with QVizDBEntryRegistry._lock:
             record = QVizDBEntryRegistry._records.get(key)
             if record is None:
-                record = {'entry': None, 'count': 0, 'ids': {}, 'lazy': set()}
+                record = {'entry': None, 'count': 0, 'zarr_entry': None,
+                          'zarr_count': 0, 'ids': {}, 'lazy': set()}
                 QVizDBEntryRegistry._records[key] = record
             if record['entry'] is None:
                 if build is None:
@@ -58,6 +68,61 @@ class QVizDBEntryRegistry:
                 record['entry'] = build()
             record['count'] += 1
             return record['entry']
+
+    @staticmethod
+    def acquire_zarr(uri, mode='r', dd_version=None, build=None):
+        """The fast Zarr backend's entry for this case, building it when none is open.
+
+        Beside the imas-core entry of the same record: the two entries are
+        opened, counted and closed independently, and only the IDS named in
+        the ``Zarr_ids`` preference are ever read through this one. `build()`
+        has to return an entry that is already usable, as `acquire` asks.
+        """
+        key = QVizDBEntryRegistry._key(uri, mode, dd_version)
+        with QVizDBEntryRegistry._lock:
+            record = QVizDBEntryRegistry._records.get(key)
+            if record is None:
+                record = {'entry': None, 'count': 0, 'zarr_entry': None,
+                          'zarr_count': 0, 'ids': {}, 'lazy': set()}
+                QVizDBEntryRegistry._records[key] = record
+            if record['zarr_entry'] is None:
+                if build is None:
+                    raise ValueError(
+                        'No Zarr entry is open for ' + str(uri) +
+                        ' and no build callable was given to create one.')
+                record['zarr_entry'] = build()
+            record['zarr_count'] += 1
+            return record['zarr_entry']
+
+    @staticmethod
+    def release_zarr(uri, mode='r', dd_version=None):
+        """Gives back one reference on the Zarr entry; the last one closes it.
+
+        Releasing more often than acquiring is ignored, as `release` does.
+        The IDS instances stay in the record's cache: a whole one outlives
+        its entry, and a lazy one is dropped with the core entry, as
+        `release` does for it.
+        """
+        key = QVizDBEntryRegistry._key(uri, mode, dd_version)
+        with QVizDBEntryRegistry._lock:
+            record = QVizDBEntryRegistry._records.get(key)
+            if record is None or record['zarr_count'] <= 0:
+                return 0
+            record['zarr_count'] -= 1
+            if record['zarr_count'] > 0:
+                return record['zarr_count']
+            if record['zarr_entry'] is not None:
+                record['zarr_entry'].close()
+                record['zarr_entry'] = None
+            return 0
+
+    @staticmethod
+    def zarr_entry(uri, mode='r', dd_version=None):
+        """The Zarr entry open for this case, None while nobody holds one."""
+        key = QVizDBEntryRegistry._key(uri, mode, dd_version)
+        with QVizDBEntryRegistry._lock:
+            record = QVizDBEntryRegistry._records.get(key)
+            return record['zarr_entry'] if record is not None else None
 
     @staticmethod
     def release(uri, mode='r', dd_version=None):
@@ -106,6 +171,8 @@ class QVizDBEntryRegistry:
                 return False
             if record['entry'] is not None:
                 record['entry'].close()
+            if record.get('zarr_entry') is not None:
+                record['zarr_entry'].close()
             return True
 
     @staticmethod

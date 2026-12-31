@@ -10,6 +10,7 @@
 
 import os
 import logging
+import re
 from PySide6 import QtGui
 
 
@@ -220,6 +221,35 @@ class QVizPreferences:
     # `max_points` asked by a caller still wins either way, so a value
     # read is never reduced by this option either way.
     Downsample_curves = 1
+    # Whether the fast Zarr backend (the ``imas_fast_data_access`` package)
+    # carries the IDS named in ``Zarr_ids`` instead of the Access Layer's
+    # own reading. Off (the default): every IDS is read through imas-core,
+    # as it always was. On: those IDS are serialised into a Zarr store the
+    # first time they are asked for, and read back from it -- a serialisation
+    # that costs once per IDS and occurrence and a read that is then fast.
+    # A backend that cannot be used -- the package absent, the store not
+    # writable, a serialisation refused -- falls back to imas-core for that
+    # read and says so in the log of the case; the switch never stops a
+    # load. The switch is read when a case is opened, so a change takes
+    # effect for the next case, not for the one already open.
+    Zarr_backend = 0
+    # The folder of the Zarr store, ``~`` expanded. The default is the
+    # application's own state folder, beside ``preferences`` and the
+    # ``.pcfg`` files; a relative path is taken from the folder the
+    # application was started in.
+    Zarr_cache_dir = '~/.imasviz/cache'
+    # The total size the store may grow to before its least recently used
+    # cases are evicted, in bytes. The default is 2 GiB, spelled in the
+    # file as ``2GB``; ``cacheSize`` reads the human spellings the CLI
+    # of the package answers with.
+    Zarr_cache_bytes = 2 * 1024 ** 3
+    # The IDS, by base name, the fast backend carries when it is switched
+    # on -- ``equilibrium`` and ``edge_profiles``, the slow ones. Every
+    # occurrence of a named IDS is carried, serialised on demand one
+    # occurrence at a time; an IDS not named here is always read through
+    # imas-core. The file spells a comma-separated list, as
+    # ``Disabled_bricks`` does.
+    Zarr_ids = 'equilibrium,edge_profiles'
     # How the MDI area lays its windows out -- windows, tabs, a tile grid, or a
     # cascade -- answered by the *Disposition* sub-menu of the *Windows* menu,
     # and read back at start-up to lay the area the first case is opened on.
@@ -458,6 +488,54 @@ class QVizPreferences:
             kept.add(name)
         return frozenset(kept)
 
+    @staticmethod
+    def cacheSize(text):
+        """A cache size in bytes, from the human spelling the file writes.
+
+        ``2GB`` is the default, ``512MiB`` and a bare ``1024`` are the
+        other spellings the CLI of the package answers with: decimal
+        (``GB``, ``MB``, ``KB``) and binary (``GiB``, ``MiB``, ``KiB``)
+        units, case-insensitive, with the number and the unit optionally
+        separated by a space. What is neither a number nor a unit it
+        knows is refused by what the file says, and the size stays at
+        its default: the line answers for itself, as every other one.
+        """
+        asked = text.strip()
+        match = re.match(r'^([0-9]+(?:\.[0-9]+)?)\s*([A-Za-z]{0,3})$', asked)
+        if not match:
+            raise ValueError(
+                '%r is not a cache size: write a number, optionally with a '
+                'unit -- 2GB, 512MiB, 1024 --' % asked)
+        number, unit = float(match.group(1)), match.group(2).lower()
+        units = {'': 1, 'b': 1, 'kb': 10 ** 3, 'mb': 10 ** 6, 'gb': 10 ** 9,
+                 'tb': 10 ** 12, 'kib': 1024, 'mib': 1024 ** 2,
+                 'gib': 1024 ** 3, 'tib': 1024 ** 4}
+        if unit not in units:
+            raise ValueError(
+                '%r is not a cache size: the unit %r is not one of %s'
+                % (asked, unit, ', '.join(sorted(units))))
+        return int(number * units[unit])
+
+    @staticmethod
+    def idsList(text):
+        """The IDS the fast backend carries, a comma-separated list of names.
+
+        ``Zarr_ids`` is spelled like ``Disabled_bricks``: base names,
+        each stripped, empties dropped. An empty list is refused, so a
+        blank line keeps the default (``equilibrium,edge_profiles``)
+        rather than switching the backend on for nothing. The names are
+        not checked against the dictionary here -- a name the case does
+        not hold is simply never asked for; checking them would need a
+        case, and this reader answers at start-up, before any.
+        """
+        names = [token.strip() for token in text.split(',')]
+        names = [name for name in names if name]
+        if not names:
+            raise ValueError(
+                '%r names no IDS: write a comma-separated list of base '
+                'names, e.g. equilibrium,edge_profiles' % text.strip())
+        return ','.join(names)
+
     def build(self):
         if not QVizPreferences.userPreferencesInitialized:
             QVizPreferences.ColorOfNodesContainingData = GlobalColors.BLUE
@@ -491,6 +569,10 @@ class QVizPreferences:
             option26 = "AgentOrchestratorLLMModel="
             option27 = "AgentPluginCodingEnabled="
             option28 = "Downsample_curves="
+            option29 = "Zarr_backend="
+            option30 = "Zarr_cache_dir="
+            option31 = "Zarr_cache_size="
+            option32 = "Zarr_ids="
             if os.path.exists(userPreferencesFile):
                 with open(userPreferencesFile) as f:
                     for line in f:
@@ -596,6 +678,22 @@ class QVizPreferences:
                             elif line.startswith(option28):
                                 QVizPreferences.Downsample_curves = \
                                     QVizPreferences.yesNo(line[len(option28):])
+                            elif line.startswith(option29):
+                                QVizPreferences.Zarr_backend = \
+                                    QVizPreferences.yesNo(line[len(option29):])
+                            elif line.startswith(option30):
+                                QVizPreferences.Zarr_cache_dir = \
+                                    QVizPreferences.stripComment(
+                                        line[len(option30):]) \
+                                    or QVizPreferences.Zarr_cache_dir
+                            elif line.startswith(option31):
+                                QVizPreferences.Zarr_cache_bytes = \
+                                    QVizPreferences.cacheSize(
+                                        line[len(option31):])
+                            elif line.startswith(option32):
+                                QVizPreferences.Zarr_ids = \
+                                    QVizPreferences.idsList(
+                                        line[len(option32):])
                         except ValueError as bad:
                             logging.warning('Ignoring %s in %s: %s',
                                             line.split('=', 1)[0],

@@ -450,7 +450,14 @@ class PlotOps:
                 '%s: %r is not a leaf of an IDS: '
                 'the path must name an IDS root and a leaf, e.g. '
                 '`equilibrium.time_slice[0].f`.' % (what, leafPath))
-        entry = view.dataSource.db_entry
+        entry_for = getattr(view.dataSource, 'entryFor', None)
+        if entry_for is not None:
+            # A filtered IDS is sliced through the fast backend's entry
+            # when it is switched on; entryFor falls back to imas-core
+            # and names it in the log when it cannot.
+            entry = entry_for(ids, int(occurrence))[0]
+        else:
+            entry = view.dataSource.db_entry
         try:
             slice_ids = entry.get_slice(ids, float(T), int(interp), int(occurrence))
         except Exception as e:

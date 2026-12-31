@@ -63,6 +63,14 @@ following content:
 
 #Downsample_curves=1
 
+#Zarr_backend=0
+
+#Zarr_cache_dir=~/.imasviz/cache
+
+#Zarr_cache_size=2GB
+
+#Zarr_ids=equilibrium,edge_profiles
+
 #Mdi_view_mode=windowed
 
 #Uri_list_sort_key=database
@@ -270,6 +278,45 @@ whatever cost that is. The switch answers 0 or 1; anything else is named
 in the log panel and leaves the default standing. It only governs drawing
 reads: a caller that asks for the values themselves is never reduced, and
 an explicit sample count asked by a caller still wins over it.
+
+Zarr_backend option
+~~~~~~~~~~~~~~~~~~~
+
+Reading a case is the slow part of opening a shot view: the Access Layer
+walks the HDF5 files of every IDS it is asked for, and the slowest of
+them -- ``equilibrium`` and ``edge_profiles`` by default -- cost seconds
+per occurrence. The ``Zarr_backend`` switch hands those IDS to the fast
+backend of the ``imas_fast_data_access`` package instead: the first time
+one of them is asked for, it is serialised once into a Zarr store, and
+every later read comes from the store. The serialisation is the cost,
+paid once per IDS and occurrence; the reads after it are the fast ones.
+
+It is off by default, and off means exactly what it always meant: every
+IDS is read through imas-core. On, only the IDS named in ``Zarr_ids``
+go through the backend -- ``get()``, ``get_slice()`` and ``get_sample()``
+alike, so a zoom or a slice of one of them is fast too. The inventory of
+a case (occurrences, filled paths) and the export of an IDS always go
+through imas-core.
+
+Three companion options shape the store:
+
+* ``Zarr_cache_dir`` -- the folder of the store, default
+  ``~/.imasviz/cache``, ``~`` expanded. A relative path is taken from
+  the folder the application was started in.
+* ``Zarr_cache_size`` -- the total size the store may grow to, default
+  ``2GB``. A size is a number with an optional unit: ``2GB``, ``512MiB``,
+  ``1024`` for bytes. Past the size, the least recently used cases are
+  evicted, the one being read always kept.
+* ``Zarr_ids`` -- a comma-separated list of base IDS names the backend
+  carries, default ``equilibrium,edge_profiles``. Every occurrence of a
+  named IDS is carried, serialised on demand, one occurrence at a time.
+
+The switch is read when a case is opened, so it takes effect for the
+next case, not for one already open. The backend is an accelerator, not
+a dependency: if the package is not installed, the store is not
+writable, or a serialisation is refused, the read falls back to
+imas-core and the reason is named in the log of the case. The options
+are also in the *Preferences...* box, under *Data access*.
 
 Mdi_view_mode option
 ~~~~~~~~~~~~~~~~~~~~

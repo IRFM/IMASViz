@@ -14,6 +14,7 @@ from packaging.version import Version
 from PySide6.QtWidgets import QProgressBar
 from imasviz.VizDataAccess.QVizIDSViewParser import QVizIDSViewParser
 from imasviz.VizDataSource.QVizDBEntryRegistry import QVizDBEntryRegistry
+from imasviz.VizDataSource import QVizZarrBackend
 
 
 def caseLabel(uri):
@@ -334,6 +335,54 @@ class QVizIMASDataSource:
             return imas.DBEntry(self.uri, mode, dd_version=self.dd_version)
         return imas.DBEntry(self.uri, mode)
 
+    def createZarrEntry(self, mode):
+        """Builds the fast Zarr backend's entry for this case; not kept here.
+
+        The same case, the same pin, on the ``zarr_store=`` URI: the
+        backend's monkeypatch routes the entry to the store, and the
+        IDS named in ``Zarr_ids`` are read from it. The backend is
+        installed first, once per process; a package that cannot be
+        imported is a refusal the caller falls back from, not a
+        traceback in the middle of a load.
+        """
+        if not QVizZarrBackend.ensureInstalled():
+            raise ValueError(
+                'The fast Zarr backend is switched on but the '
+                'imas_zarr_backend package is not importable.')
+        if self.dd_version:
+            return imas.DBEntry(QVizZarrBackend.zarrUri(self.uri), mode,
+                                dd_version=self.dd_version)
+        return imas.DBEntry(QVizZarrBackend.zarrUri(self.uri), mode)
+
+    def entryFor(self, IDSName, occurrence=0):
+        """The entry a read of this occurrence goes through, and whether it is the Zarr one.
+
+        The IDS named in ``Zarr_ids`` are read through the fast Zarr
+        backend when it is switched on; everything else through the
+        imas-core entry of `db_entry`, which is what `open()` took a
+        reference on. The Zarr entry is acquired on first use and
+        handed back by `close()`, and this occurrence is serialised
+        into the store first when the store does not hold it yet.
+        A backend that cannot be installed, serialised or opened is
+        not a refusal of the read: the imas-core entry is answered
+        instead, and the reason is named in the log of the case, so
+        the switch never stops a load.
+        """
+        if not QVizZarrBackend.filtered(IDSName):
+            return self.db_entry, False
+        try:
+            QVizZarrBackend.ensureSerialized(self.uri, IDSName, occurrence)
+            return QVizDBEntryRegistry.acquire_zarr(
+                self.uri, self.MODE, self.dd_version,
+                build=partial(self.createZarrEntry, self.MODE)), True
+        except Exception as error:
+            logging.getLogger(self.uri).error(
+                'The fast Zarr backend cannot carry %s occurrence %d of %s '
+                '(%s: %s); reading it through imas-core instead.'
+                % (IDSName, occurrence, self.uri,
+                   type(error).__name__, error))
+            return self.db_entry, False
+
     def pinToCaseDictionary(self):
         """Opens this case at the data dictionary its own IDSs were written with.
 
@@ -468,16 +517,24 @@ class QVizIMASDataSource:
 
         logging.getLogger(self.uri).info(
             "Loading '%s' with occurrence %s" % (IDSName, occurrence))
-        entry = self.db_entry
+        entry, from_zarr = self.entryFor(IDSName, occurrence)
         if entry is None:
             raise ValueError("The case %s is not open: cannot read %s occurrence %d."
                              % (self.uri, IDSName, occurrence))
         try:
             ids_instance = entry.get(IDSName, occurrence,
                                      lazy=self.LAZY_READS)
-        except RuntimeError as error:
-            if ('different major version' in str(error)
-                    and not self._explicit_dd_version):
+        except Exception as error:
+            if from_zarr:
+                # Any refusal through the Zarr entry is the backend's
+                # problem, not the case's: serialise it once more and
+                # ask again, then read through imas-core rather than
+                # refuse the load.
+                ids_instance = self._getThroughZarrAgain(IDSName, occurrence,
+                                                         entry)
+            elif (isinstance(error, RuntimeError)
+                  and 'different major version' in str(error)
+                  and not self._explicit_dd_version):
                 # The entry settled on a version of another major than the
                 # one this IDS was stored with -- the pin could not be
                 # asked, because the URI spells no major and no probe
@@ -491,18 +548,48 @@ class QVizIMASDataSource:
                                               self.MODE, self.dd_version,
                                               lazy=False)
                 return ids_instance
-            raise ValueError("Cannot read %s occurrence %d of %s, opened at data "
-                             "dictionary %s: %s: %s"
-                             % (IDSName, occurrence, self.uri, entry.dd_version,
-                                type(error).__name__, error))
-        except Exception as error:
-            raise ValueError("Cannot read %s occurrence %d of %s, opened at data "
-                             "dictionary %s: %s: %s"
-                             % (IDSName, occurrence, self.uri, entry.dd_version,
-                                type(error).__name__, error))
+            else:
+                raise ValueError("Cannot read %s occurrence %d of %s, opened at data "
+                                 "dictionary %s: %s: %s"
+                                 % (IDSName, occurrence, self.uri,
+                                    entry.dd_version,
+                                    type(error).__name__, error))
         QVizDBEntryRegistry.cache_ids(self.uri, key, ids_instance, self.MODE,
                                       self.dd_version, lazy=self.LAZY_READS)
         return ids_instance
+
+    def _getThroughZarrAgain(self, IDSName, occurrence, entry):
+        """One more try through the Zarr entry, then imas-core.
+
+        Any refusal from the backend -- a ``KeyError`` for an
+        occurrence the store does not hold, whatever the manifest
+        said, or a ``DataEntryException`` for one it cannot serve --
+        gets one more serialisation and one more ask. If that still
+        refuses, the read falls back to the imas-core entry rather
+        than refuse the load.
+        """
+        try:
+            QVizZarrBackend.ensureSerialized(self.uri, IDSName, occurrence)
+            return entry.get(IDSName, occurrence, lazy=self.LAZY_READS)
+        except Exception as error:
+            logging.getLogger(self.uri).error(
+                'The fast Zarr backend still cannot carry %s occurrence %d '
+                'of %s (%s: %s); reading it through imas-core instead.'
+                % (IDSName, occurrence, self.uri,
+                   type(error).__name__, error))
+            core = self.db_entry
+            if core is None:
+                raise ValueError(
+                    "The case %s is not open: cannot read %s occurrence %d."
+                    % (self.uri, IDSName, occurrence))
+            try:
+                return core.get(IDSName, occurrence, lazy=self.LAZY_READS)
+            except Exception as coreError:
+                raise ValueError("Cannot read %s occurrence %d of %s, opened at data "
+                                 "dictionary %s: %s: %s"
+                                 % (IDSName, occurrence, self.uri,
+                                    core.dd_version,
+                                    type(coreError).__name__, coreError))
 
     def _readConverted(self, entry, IDSName, occurrence, error):
         """One occurrence read at its on-disk version, then converted.
@@ -549,9 +636,12 @@ class QVizIMASDataSource:
         Nothing is remembered here: db_entry reads the registry, so the entry
         disappears from this source as soon as the last reference is gone.
         Keeping a closed entry around made the next open() try to re-open it,
-        which IMAS-Python refuses for an entry built from an URI.
+        which IMAS-Python refuses for an entry built from an URI. The Zarr
+        entry is given back the same way; releasing it when nobody took it
+        is ignored, as `release` ignores an over-release.
         """
         QVizDBEntryRegistry.release(self.uri, self.MODE, self.dd_version)
+        QVizDBEntryRegistry.release_zarr(self.uri, self.MODE, self.dd_version)
 
     def forget_case(self):
         """Forgets this case and the IDS instances loaded from it.

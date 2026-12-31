@@ -437,13 +437,20 @@ class QVizTensorDataAccess:
             raise ValueError('The zoom window [%g, %g] holds %d native '
                              'sample(s) of %r: nothing to draw denser.'
                              % (x0, x1, native.size, self._pathOf(treeNode)))
-        entry = getattr(self.dataSource, 'db_entry', None)
+        idsName = treeNode.getIDSName()
+        occurrence = int(treeNode.getOccurrence() or 0)
+        entry_for = getattr(self.dataSource, 'entryFor', None)
+        if entry_for is not None:
+            # A filtered IDS is windowed through the fast backend's
+            # entry when it is switched on; entryFor falls back to
+            # imas-core and names it in the log when it cannot.
+            entry = entry_for(idsName, occurrence)[0]
+        else:
+            entry = getattr(self.dataSource, 'db_entry', None)
         if entry is None:
             raise ValueError('The case %s is not open: cannot window %r.'
                              % (getattr(self.dataSource, 'uri', None),
                                 self._pathOf(treeNode)))
-        idsName = treeNode.getIDSName()
-        occurrence = int(treeNode.getOccurrence() or 0)
         try:
             sample = entry.get_sample(idsName, 0.0, 0.0, dtime=native,
                                       interpolation_method=ids_defs.LINEAR_INTERP,
