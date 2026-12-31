@@ -32,6 +32,7 @@ whose manifest is not there yet is serialised the same way, the call
 being idempotent.
 """
 
+import logging
 import os
 import re
 
@@ -200,4 +201,32 @@ def ensureSerialized(uri, idsName, occurrence):
         additive=True,
         max_cache_bytes=cacheBytes(),
     )
+    logging.getLogger(uri).info(
+        'Serialised %s occurrence %d of %s into the Zarr store at %s; '
+        'later reads of it come from the store.'
+        % (idsName, occurrence, uri, cacheDir()))
     _readers.pop(cacheDir(), None)
+
+
+def onPreferencesSaved():
+    """What a save of the preferences owes the backend.
+
+    The install answer is forgotten, so a package installed while the
+    application is running is tried again at the next ask instead of
+    staying refused for the rest of the session. The cached instances
+    of the IDS the preferences now name are dropped too: `get()`
+    serves the cache before it ever asks which entry a read goes
+    through, so an occurrence read through imas-core before the
+    switch was turned on would otherwise keep answering imas-core
+    until the process ends. Dropping the cache entry does not kill
+    the instance -- the views hold their own reference -- it only
+    makes the next `get()` ask again, through the backend this time.
+    """
+    global _installed
+    _installed = None
+    _unavailableNamed.clear()
+    from imasviz.VizDataSource.QVizDBEntryRegistry import QVizDBEntryRegistry
+    names = {token.strip() for token in QVizPreferences.Zarr_ids.split(',')
+             if token.strip()}
+    if enabled() and names:
+        QVizDBEntryRegistry.drop_cached_ids(names)

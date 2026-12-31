@@ -215,6 +215,30 @@ class QVizDBEntryRegistry:
             return record['ids'] if record is not None else {}
 
     @staticmethod
+    def drop_cached_ids(base_names):
+        """Forgets the cached instances of the IDS named, of every case.
+
+        Keys are ``IDSName/occurrence`` with the base name as asked, so
+        a name in `base_names` drops every occurrence of it, whatever
+        the case. This is the preferences save's work: an instance
+        read before the fast backend was switched on would otherwise
+        keep being served from the cache, which `get()` consults
+        before it ever asks which entry a read goes through. The
+        instances themselves are not destroyed -- the views hold
+        their own reference -- only the next ask re-reads. Returns
+        how many entries were dropped.
+        """
+        with QVizDBEntryRegistry._lock:
+            dropped = 0
+            for record in QVizDBEntryRegistry._records.values():
+                for name in [name for name in record['ids']
+                             if name.split('/', 1)[0] in base_names]:
+                    del record['ids'][name]
+                    record['lazy'].discard(name)
+                    dropped += 1
+            return dropped
+
+    @staticmethod
     def count(uri, mode='r', dd_version=None):
         """Number of references currently held on this case."""
         key = QVizDBEntryRegistry._key(uri, mode, dd_version)

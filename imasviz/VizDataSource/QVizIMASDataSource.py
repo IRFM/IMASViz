@@ -524,6 +524,17 @@ class QVizIMASDataSource:
         """
         key = IDSName + "/" + str(occurrence)
         if key in self.data_entries:
+            if QVizZarrBackend.filtered(IDSName):
+                # The cache is consulted before the entry is chosen, so
+                # this instance may have been read through imas-core,
+                # before the backend was switched on. Saying so is what
+                # lets a slow first load be told from a store that is
+                # not being used.
+                logging.getLogger(self.uri).info(
+                    "Serving the cached %s occurrence %d of %s, read "
+                    "before this ask; the Zarr backend carries this IDS, "
+                    "so a fresh ask would come from the store."
+                    % (IDSName, occurrence, self.uri))
             return self.data_entries[key]
 
         logging.getLogger(self.uri).info(

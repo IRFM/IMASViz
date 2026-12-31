@@ -525,6 +525,12 @@ class QVizPreferencesDialog(QDialog):
         QVizPreferences.persist(**written)
         for attribute, value in applied.items():
             setattr(QVizPreferences, attribute, value)
+        # The backend's install answer is forgotten and the cached
+        # instances of the IDS it now names are dropped, so the next
+        # load asks again -- through the store, or through a package
+        # installed while the application was running.
+        from imasviz.VizDataSource.QVizZarrBackend import onPreferencesSaved
+        onPreferencesSaved()
         self.saved = written
         self.accept()
         return True

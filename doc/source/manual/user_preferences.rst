@@ -298,6 +298,21 @@ alike, so a zoom or a slice of one of them is fast too. The inventory of
 a case (occurrences, filled paths) and the export of an IDS always go
 through imas-core.
 
+The backend is the ``imas_fast_data_access`` package, a separate
+checkout. Install it editable, from that folder, so later fixes in it
+are picked up without reinstalling:
+
+.. code-block:: bash
+
+   cd ../imas_fast_data_access
+   pip install -e .
+
+Its dependencies (``zarr`` 2.x, ``numcodecs``, ``h5py``) come with it.
+Installing it while IMASViz is running is enough: the next save of the
+preferences retries the import, and the next load of a named IDS goes
+through the store. Before that, the switch falls back to imas-core,
+as described below.
+
 Three companion options shape the store:
 
 * ``Zarr_cache_dir`` -- the folder of the store, default
@@ -311,12 +326,17 @@ Three companion options shape the store:
   carries, default ``equilibrium,edge_profiles``. Every occurrence of a
   named IDS is carried, serialised on demand, one occurrence at a time.
 
-The switch is read when a case is opened, so it takes effect for the
-next case, not for one already open. The backend is an accelerator, not
-a dependency: if the package is not installed, the store is not
-writable, or a serialisation is refused, the read falls back to
-imas-core and the reason is named in the log of the case. The options
-are also in the *Preferences...* box, under *Data access*.
+Saving the preferences drops the cached instances of the IDS the
+switch now names, so the change takes effect at the next load of one
+of them -- a view already built keeps the instance it drew from, and
+the log of the case says when a cached instance is served instead of
+a fresh read. The backend is an accelerator, not a dependency: if the
+package is not installed, the store is not writable, or a
+serialisation is refused, the read falls back to imas-core and the
+reason is named in the log of the case. The first load of a named
+occurrence serialises it and says so in the log; later loads come
+from the store. The options are also in the *Preferences...* box,
+under *Data access*.
 
 Mdi_view_mode option
 ~~~~~~~~~~~~~~~~~~~~

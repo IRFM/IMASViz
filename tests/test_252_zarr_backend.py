@@ -27,6 +27,7 @@ Three things are pinned here:
 
 import gc
 import importlib.util
+import logging
 import sys
 
 import numpy as np
@@ -254,6 +255,116 @@ def test_entryFor_reads_through_imas_core_when_the_package_is_missing(
     assert entry is core
     assert from_zarr is False
     assert caplog.text.count('not importable') == 1
+
+
+# ---------------------------------------------------------------------------
+# Visibility: a serialisation, and a cached instance, say so.
+
+def test_ensureSerialized_says_so_in_the_log_when_it_serialises(
+        zarr_prefs, monkeypatch, caplog):
+    """A first serialisation is named in the log of the case; a second ask
+    for an occurrence the store already holds is not."""
+    import types
+
+    calls = []
+    filled = {}
+
+    class _Reader:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def filled_paths(self, uri):
+            return filled
+
+    fake = types.ModuleType('imas_zarr_cache')
+    fake.FastImasZarrReader = _Reader
+    fake.resolve_ids_name = lambda name, occurrence: name
+    fake.serialize_uris_to_zarr = lambda *args, **kwargs: calls.append(
+        (args, kwargs))
+    monkeypatch.setitem(sys.modules, 'imas_zarr_cache', fake)
+    monkeypatch.setattr(QVizZarrBackend, '_installed', True)
+    monkeypatch.setattr(QVizZarrBackend, '_readers', {})
+
+    with caplog.at_level(logging.INFO, logger=URI):
+        QVizZarrBackend.ensureSerialized(URI, 'equilibrium', 0)
+    assert len(calls) == 1
+    assert calls[0][1]['ids_filter'] == ['equilibrium']
+    assert 'Serialised equilibrium occurrence 0' in caplog.text
+
+    filled['equilibrium'] = ['time']            # the store holds it now
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger=URI):
+        QVizZarrBackend.ensureSerialized(URI, 'equilibrium', 0)
+    assert len(calls) == 1, 'already serialised: no second serialisation'
+    assert 'Serialised' not in caplog.text
+
+
+def test_get_says_so_when_it_serves_a_cached_filtered_ids(
+        zarr_prefs, monkeypatch, caplog):
+    """The cache is consulted before the entry is chosen, so a cached
+    instance of a named IDS may have been read through imas-core: the
+    log of the case says so, and says nothing for an unnamed IDS."""
+    QVizDBEntryRegistry.reset()
+    try:
+        core = _StubEntry()
+        QVizDBEntryRegistry.acquire(URI, build=lambda: core)
+        QVizDBEntryRegistry.cache_ids(URI, 'equilibrium/0', core, lazy=True)
+        QVizDBEntryRegistry.cache_ids(URI, 'magnetics/0', core, lazy=True)
+        source = _source()
+
+        with caplog.at_level(logging.INFO, logger=URI):
+            assert source.get('equilibrium', 0) is core
+        assert 'cached' in caplog.text
+
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger=URI):
+            assert source.get('magnetics', 0) is core
+        assert 'cached' not in caplog.text
+    finally:
+        QVizDBEntryRegistry.reset()
+
+
+def test_drop_cached_ids_forgets_only_the_named_ids():
+    QVizDBEntryRegistry.reset()
+    try:
+        other = URI + '/other'
+        for uri in (URI, other):
+            QVizDBEntryRegistry.acquire(uri, build=lambda: _StubEntry())
+            QVizDBEntryRegistry.cache_ids(uri, 'equilibrium/0', _StubEntry(),
+                                          lazy=True)
+            QVizDBEntryRegistry.cache_ids(uri, 'magnetics/0', _StubEntry(),
+                                          lazy=True)
+        QVizDBEntryRegistry.cache_ids(URI, 'equilibrium/1', _StubEntry(),
+                                      lazy=True)
+
+        assert QVizDBEntryRegistry.drop_cached_ids({'equilibrium'}) == 3
+        for uri in (URI, other):
+            assert set(QVizDBEntryRegistry.ids_cache(uri)) == {'magnetics/0'}
+            key = QVizDBEntryRegistry._key(uri, 'r', None)
+            assert QVizDBEntryRegistry._records[key]['lazy'] == {'magnetics/0'}
+    finally:
+        QVizDBEntryRegistry.reset()
+
+
+def test_onPreferencesSaved_forgets_the_install_and_the_named_cache(
+        zarr_prefs, monkeypatch):
+    QVizDBEntryRegistry.reset()
+    try:
+        QVizDBEntryRegistry.acquire(URI, build=lambda: _StubEntry())
+        QVizDBEntryRegistry.cache_ids(URI, 'equilibrium/0', _StubEntry(),
+                                      lazy=True)
+        QVizDBEntryRegistry.cache_ids(URI, 'magnetics/0', _StubEntry(),
+                                      lazy=True)
+        monkeypatch.setattr(QVizZarrBackend, '_installed', False)
+        monkeypatch.setattr(QVizZarrBackend, '_unavailableNamed', {URI})
+
+        QVizZarrBackend.onPreferencesSaved()
+
+        assert QVizZarrBackend._installed is None
+        assert QVizZarrBackend._unavailableNamed == set()
+        assert set(QVizDBEntryRegistry.ids_cache(URI)) == {'magnetics/0'}
+    finally:
+        QVizDBEntryRegistry.reset()
 
 
 # ---------------------------------------------------------------------------

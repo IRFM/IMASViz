@@ -31,6 +31,7 @@ import pytest
 
 from PySide6.QtWidgets import QLabel, QMenu, QWidget
 
+from imasviz.VizDataSource import QVizZarrBackend
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizFileMenu import \
     QVizFileMenu
 from imasviz.VizGUI.VizWidgets.QVizPreferencesDialog import \
@@ -139,7 +140,7 @@ def test_saving_writes_the_file_and_the_reader_takes_it_back(qapp, home):
     assert QVizPreferences.AgentLLMEndpoint == 'http://node:9/v1'
 
 
-def test_the_zarr_backend_tab_round_trips(qapp, home):
+def test_the_zarr_backend_tab_round_trips(qapp, home, monkeypatch):
     """The fast backend's four options, written as the user typed them.
 
     ``Zarr_cache_size`` is validated as bytes by ``cacheSize`` but the
@@ -147,6 +148,12 @@ def test_the_zarr_backend_tab_round_trips(qapp, home):
     back; ``Zarr_ids`` is a comma-separated list of base names.
     """
     read(home)                                   # an empty file: the defaults
+
+    # A save owes the backend its chance to re-ask: the install answer
+    # is forgotten and the cached instances of the named IDS dropped.
+    saved = []
+    monkeypatch.setattr(QVizZarrBackend, 'onPreferencesSaved',
+                        lambda: saved.append(True))
 
     box = QVizPreferencesDialog()
     assert not box.zarrBackend.isChecked()
@@ -160,6 +167,7 @@ def test_the_zarr_backend_tab_round_trips(qapp, home):
     box.zarrIds.setText('equilibrium, core_profiles')
 
     assert box.save() is True
+    assert saved == [True], 'the save owes the backend its re-ask'
     assert 'Zarr_backend=1' in lines(home)
     assert 'Zarr_cache_dir=/tmp/imasviz-cache' in lines(home)
     assert 'Zarr_cache_size=512MiB' in lines(home)
