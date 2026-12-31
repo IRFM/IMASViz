@@ -61,7 +61,7 @@ following content:
 
 #Close_button_deletes=0
 
-#Downsample_curves=1
+#Downsample_curves=0
 
 #Zarr_backend=0
 
@@ -266,18 +266,19 @@ and close buttons on it.
 Downsample_curves option
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-A curve drawn on screen is reduced to one sample per pixel of the viewport
-by LTTB downsampling (the *Largest Triangle Three Bucket* method), so a
-history of 17 344 samples costs one polyline per pixel instead of one per
-sample, and a zoom re-reads on the window the view is showing. The first
-and the last sample are always kept, and a sample that is not finite leaves
-the answer whole.
+When the switch is on, a curve drawn on screen is reduced to one sample
+per pixel of the viewport by LTTB downsampling (the *Largest Triangle
+Three Bucket* method), so a history of 17 344 samples costs one polyline
+per pixel instead of one per sample, and a zoom re-reads on the window
+the view is showing. The first and the last sample are always kept, and
+a sample that is not finite leaves the answer whole.
 
-Setting Downsample_curves to 0 draws every sample the case holds, at
-whatever cost that is. The switch answers 0 or 1; anything else is named
-in the log panel and leaves the default standing. It only governs drawing
-reads: a caller that asks for the values themselves is never reduced, and
-an explicit sample count asked by a caller still wins over it.
+By default (``Downsample_curves`` 0) every sample the case holds is
+drawn, at whatever cost that is. Setting it to 1 turns the reduction on.
+The switch answers 0 or 1; anything else is named in the log panel and
+leaves the default standing. It only governs drawing reads: a caller
+that asks for the values themselves is never reduced, and an explicit
+sample count asked by a caller still wins over it.
 
 Zarr_backend option
 ~~~~~~~~~~~~~~~~~~~

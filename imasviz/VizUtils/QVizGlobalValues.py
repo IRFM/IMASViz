@@ -214,13 +214,13 @@ class QVizPreferences:
     Close_button_deletes = 0
     # Whether a one-dimensional answer drawn on screen is reduced to one
     # sample per pixel of the viewport by LTTB (VizAnalysis/lttb.py) before
-    # the frame stores it. On (the default): a history of 17 344 samples
-    # costs one polyline per pixel instead of one per sample, and a zoom
-    # re-reads on the window the view shows. Off: every drawing read
-    # answers the history whole, at whatever cost that is. An explicit
-    # `max_points` asked by a caller still wins either way, so a value
-    # read is never reduced by this option either way.
-    Downsample_curves = 1
+    # the frame stores it. Off (the default): every drawing read answers
+    # the history whole, at whatever cost that is. On: a history of
+    # 17 344 samples costs one polyline per pixel instead of one per
+    # sample, and a zoom re-reads on the window the view shows. An
+    # explicit `max_points` asked by a caller still wins either way, so
+    # a value read is never reduced by this option either way.
+    Downsample_curves = 0
     # Whether the fast Zarr backend (the ``imas_fast_data_access`` package)
     # carries the IDS named in ``Zarr_ids`` instead of the Access Layer's
     # own reading. Off (the default): every IDS is read through imas-core,

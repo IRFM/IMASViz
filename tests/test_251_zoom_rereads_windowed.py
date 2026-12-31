@@ -51,6 +51,14 @@ MAGNETICS_PATH = 'magnetics.flux_loop[i].flux.data'
 EQUILIBRIUM_PATH = 'equilibrium.time_slice[i].global_quantities.ip'
 
 
+@pytest.fixture(autouse=True)
+def downsampling_on(monkeypatch):
+    # This file pins the LTTB + zoom machinery, which only runs when
+    # the switch is on; off is the default since the preference was
+    # flipped, so turn it on for every test here.
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 1)
+
+
 # --------------------------------------------------------- the decision
 
 def test_a_view_showing_most_of_the_drawn_span_is_a_noop():

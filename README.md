@@ -237,11 +237,12 @@ A two-dimensional answer — a picture — is never reduced, and neither is a
 value read: a caller that asks for the values themselves (`get_signal`, a
 preview) gets the history whole.
 
-The reduction is a drawing budget, not a property of the data, and it can be
-switched off: `Downsample_curves=0` in `$HOME/.imasviz/preferences` (or the
-box in *File → Preferences…*) draws every sample the case holds, at whatever
-cost that is. An explicit sample count asked by a caller still wins over the
-preference either way.
+The reduction is a drawing budget, not a property of the data, and it is
+off by default: every sample the case holds is drawn, at whatever cost
+that is. Turn it on with `Downsample_curves=1` in
+`$HOME/.imasviz/preferences` (or the box in *File → Preferences…*). An
+explicit sample count asked by a caller still wins over the preference
+either way.
 
 Zooming re-reads rather than just spreading what the cap kept: when the
 visible span falls below 70% of the drawn span and the range has stood still

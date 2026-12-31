@@ -117,7 +117,11 @@ def _frameOfWidth(width):
             viewport=lambda: types.SimpleNamespace(width=lambda: width)))
 
 
-def test_display_threshold_follows_the_viewport_one_sample_per_pixel():
+def test_display_threshold_follows_the_viewport_one_sample_per_pixel(
+        monkeypatch):
+    # The viewport cap is what the switch turns on; off (the default)
+    # there is no cap at all, which test_downsampling_off... pins.
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 1)
     access = QVizTensorDataAccess(None)
     assert access._displayThreshold(_frameOfWidth(300), None) == 300
     assert access._displayThreshold(_frameOfWidth(3), None) == MIN_DISPLAY_POINTS
@@ -162,21 +166,29 @@ def test_downsample_curves_is_read_from_the_preferences_file(
     folder.mkdir()
     preferences = folder / 'preferences'
     monkeypatch.setattr(os, 'environ', {**os.environ, 'HOME': str(tmp_path)})
+    # Off is the default: a file that does not name the option leaves
+    # the attribute where it stands, which is the default on a fresh
+    # process. Start from it by hand.
+    QVizPreferences.Downsample_curves = 0
     monkeypatch.setattr(QVizPreferences, 'userPreferencesInitialized', False)
-    preferences.write_text('Downsample_curves=0\n')
+    preferences.write_text('#Downsample_curves=1\n')
     QVizPreferences().build()
     assert QVizPreferences.Downsample_curves == 0
-    QVizPreferences.Downsample_curves = 1
+    # A line that names it moves it, off the default.
     monkeypatch.setattr(QVizPreferences, 'userPreferencesInitialized', False)
-    preferences.write_text('#Downsample_curves=0\n')
+    preferences.write_text('Downsample_curves=1\n')
     QVizPreferences().build()
     assert QVizPreferences.Downsample_curves == 1
     # Put the class state back by hand: a monkeypatched reset would
-    # restore the 0 the first build left, not the default.
-    QVizPreferences.Downsample_curves = 1
+    # restore the 1 the first build left, not the default.
+    QVizPreferences.Downsample_curves = 0
 
 
-def test_downsample_curve_reduces_and_keeps_a_non_finite_answer_whole():
+def test_downsample_curve_reduces_and_keeps_a_non_finite_answer_whole(
+        monkeypatch):
+    # The reduction is what the switch turns on; off (the default)
+    # the answer is the history whole.
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 1)
     access = QVizTensorDataAccess(None)
     x, y = access._downsampleCurve(np.arange(1000, dtype=float),
                                    np.sin(np.arange(1000) / 20.0),
@@ -214,7 +226,11 @@ def _tfNode(case, treeView):
 
 
 @pytest.mark.case
-def test_the_reference_history_is_capped_to_the_fallback_viewport(case, treeView):
+def test_the_reference_history_is_capped_to_the_fallback_viewport(
+        case, treeView, monkeypatch):
+    # The cap is what the switch turns on; off (the default) the
+    # history comes back whole.
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 1)
     signal = QVizTensorDataAccess(treeView.dataSource).GetSignal(
         treeNode=_tfNode(case, treeView), plotWidget=None)
     x, y = signal

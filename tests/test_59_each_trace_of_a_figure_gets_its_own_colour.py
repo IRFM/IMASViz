@@ -93,6 +93,14 @@ BAND_RGB = (255, 0, 0)
 pytestmark = [pytest.mark.case, pytest.mark.dd, pytest.mark.ui]
 
 
+@pytest.fixture(autouse=True)
+def downsampling_on(monkeypatch):
+    # The traces are asserted on the samples actually drawn, one per
+    # viewport pixel through LTTB; off is the default since the
+    # preference was flipped, so turn it on for every test here.
+    monkeypatch.setattr(QVizPreferences, 'Downsample_curves', 1)
+
+
 @pytest.fixture(scope='module')
 def session(qapp):
     """One shot view of the reference case, with `magnetics` loaded in it.
