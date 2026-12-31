@@ -36,9 +36,19 @@ the field and a replay draws the same field -- a line that asked which
 field would be a question a restore has no one to answer. A field a slice
 holds no value for is the named refusal of the read, not a window that
 holds an empty picture.
+
+The offer is probed, not declared. The grid of an ``edge_profiles``
+instance is not the dictionary's: a subset can mix dimensions, a field can
+stand on a subset the grid does not describe, a vector field can hold no
+``poloidal`` value at an instant. So ``offered`` reads every field of
+``FIELDS`` on the first slice of the occurrence and offers only the fields
+that answer, plus one line for the page holding all of them: one figure,
+one panel per field, one time slider. A field that refuses on the slice
+drawn says why in its panel and costs the page nothing.
 """
 
 import logging
+import textwrap
 import weakref
 
 import matplotlib
@@ -90,9 +100,97 @@ FIELDS = (
      'poloidal'),
 )
 
+# The key of the one line that is not a field: the page holding all of
+# them. It follows the fields, so a field's key -- the number a session
+# stamp names -- does not move when the page is added.
+ALL_FIELDS_ENTRY = len(FIELDS)
+
 # The dimension words the heading and the log use, in the order the subsets
 # are drawn in.
 _DIMENSION_WORDS = {1: 'points', 2: 'lines', 3: 'quads'}
+
+
+def _paintAxes(fig, axes, points, drawings, label, units, field, time):
+    """Draw one field of one slice on one axes: quads filled, lines coloured.
+
+    The single-field window and the all-fields page draw through this one
+    painter, so a panel and a window answer the same slice the same way.
+    The caller owns the colourbar this returns -- `fig.colorbar` makes a
+    new Axes on every call and `axes.clear()` does not touch it, so a
+    colourbar left standing is a second palette beside the first and an
+    axes that shrinks by one palette on every repaint. Returns the
+    colourbar, or `None` when the slice holds no finite value to scale.
+    """
+    axes.clear()
+    axes.set_xlabel('R [m]')
+    axes.set_ylabel('Z [m]')
+    axes.set_aspect('equal', adjustable='datalim')
+    if points is not None and len(points):
+        axes.plot(points[:, 0], points[:, 1], 'k.', markersize=1,
+                  alpha=0.25)
+    dimensions = []
+    segments = []
+    segments_values = []
+    polygons = []
+    polygons_values = []
+    scatter_x = []
+    scatter_y = []
+    scatter_values = []
+    for drawing in drawings:
+        dimension = drawing['dimension']
+        dimensions.append(dimension)
+        values = np.asarray(drawing['values'], dtype=float)
+        for value, nodes in zip(values, drawing['geometry']):
+            if dimension == 1:
+                # The node index is the row of `points`; a node the grid
+                # holds but the read skipped (non-finite coordinates) is
+                # a hole, and a field standing on it is not drawn there.
+                if 0 <= nodes[0] - 1 < len(points):
+                    scatter_x.append(points[nodes[0] - 1][0])
+                    scatter_y.append(points[nodes[0] - 1][1])
+                    scatter_values.append(value)
+            elif dimension == 2 and len(nodes) >= 2:
+                if all(0 <= node - 1 < len(points) for node in nodes[:2]):
+                    segments.append([points[nodes[0] - 1], points[nodes[1] - 1]])
+                    segments_values.append(value)
+            elif dimension == 3 and len(nodes) >= 3:
+                if all(0 <= node - 1 < len(points) for node in nodes):
+                    polygons.append([points[node - 1] for node in nodes])
+                    polygons_values.append(value)
+    if scatter_values:
+        axes.scatter(scatter_x, scatter_y, c=scatter_values,
+                     s=10, cmap='viridis')
+    if segments:
+        axes.add_collection(LineCollection(segments,
+                                           cmap='viridis',
+                                           array=np.array(
+                                               segments_values,
+                                               dtype=float)))
+    if polygons:
+        axes.add_collection(PolyCollection(polygons,
+                                           cmap='viridis',
+                                           array=np.array(
+                                               polygons_values,
+                                               dtype=float),
+                                           alpha=0.6))
+    kinds = ', '.join(sorted({_DIMENSION_WORDS[d] for d in dimensions}))
+    unit = ' [%s]' % units if units else ''
+    heading = '%s%s at t = %s s (%s, %d %s)' % (
+        label, unit, time, field,
+        sum(len(d['values']) for d in drawings), kinds)
+    axes.set_title(heading)
+    # One scale for every drawing of the slice: the colourbar answers
+    # the field's range over the whole window, not the last collection.
+    all_values = np.concatenate(
+        [np.asarray(d['values'], dtype=float) for d in drawings]
+        + [[0.0]]) if drawings else np.array([0.0])
+    finite = all_values[np.isfinite(all_values)]
+    if len(finite):
+        for collection in axes.collections:
+            collection.set_clim(finite.min(), finite.max())
+        if axes.collections:
+            return fig.colorbar(axes.collections[-1], ax=axes)
+    return None
 
 
 class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
@@ -228,77 +326,9 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
         if self._colorbar is not None:
             self._colorbar.remove()
             self._colorbar = None
-        self.axes.clear()
-        self.axes.set_xlabel('R [m]')
-        self.axes.set_ylabel('Z [m]')
-        self.axes.set_aspect('equal', adjustable='datalim')
-        points = self._points
-        if points is not None and len(points):
-            self.axes.plot(points[:, 0], points[:, 1], 'k.', markersize=1,
-                           alpha=0.25)
-        dimensions = []
-        segments = []
-        segments_values = []
-        polygons = []
-        polygons_values = []
-        scatter_x = []
-        scatter_y = []
-        scatter_values = []
-        for drawing in self._drawings:
-            dimension = drawing['dimension']
-            dimensions.append(dimension)
-            values = np.asarray(drawing['values'], dtype=float)
-            for value, nodes in zip(values, drawing['geometry']):
-                if dimension == 1:
-                    # The node index is the row of `points`; a node the grid
-                    # holds but the read skipped (non-finite coordinates) is
-                    # a hole, and a field standing on it is not drawn there.
-                    if 0 <= nodes[0] - 1 < len(points):
-                        scatter_x.append(points[nodes[0] - 1][0])
-                        scatter_y.append(points[nodes[0] - 1][1])
-                        scatter_values.append(value)
-                elif dimension == 2 and len(nodes) >= 2:
-                    if all(0 <= node - 1 < len(points) for node in nodes[:2]):
-                        segments.append([points[nodes[0] - 1], points[nodes[1] - 1]])
-                        segments_values.append(value)
-                elif dimension == 3 and len(nodes) >= 3:
-                    if all(0 <= node - 1 < len(points) for node in nodes):
-                        polygons.append([points[node - 1] for node in nodes])
-                        polygons_values.append(value)
-        if scatter_values:
-            self.axes.scatter(scatter_x, scatter_y, c=scatter_values,
-                              s=10, cmap='viridis')
-        if segments:
-            self.axes.add_collection(LineCollection(segments,
-                                                    cmap='viridis',
-                                                    array=np.array(
-                                                        segments_values,
-                                                        dtype=float)))
-        if polygons:
-            self.axes.add_collection(PolyCollection(polygons,
-                                                    cmap='viridis',
-                                                    array=np.array(
-                                                        polygons_values,
-                                                        dtype=float),
-                                                    alpha=0.6))
-        kinds = ', '.join(sorted({_DIMENSION_WORDS[d] for d in dimensions}))
-        unit = ' [%s]' % self.units if self.units else ''
-        heading = '%s%s at t = %s s (%s, %d %s)' % (
-            self.label, unit, self.times[self._slice], self.field,
-            sum(len(d['values']) for d in self._drawings), kinds)
-        self.axes.set_title(heading)
-        # One scale for every drawing of the slice: the colourbar answers
-        # the field's range over the whole window, not the last collection.
-        all_values = np.concatenate(
-            [np.asarray(d['values'], dtype=float) for d in self._drawings]
-            + [[0.0]]) if self._drawings else np.array([0.0])
-        finite = all_values[np.isfinite(all_values)]
-        if len(finite):
-            for collection in self.axes.collections:
-                collection.set_clim(finite.min(), finite.max())
-            if self.axes.collections:
-                self._colorbar = self.fig.colorbar(self.axes.collections[-1],
-                                                   ax=self.axes)
+        self._colorbar = _paintAxes(
+            self.fig, self.axes, self._points, self._drawings,
+            self.label, self.units, self.field, self.times[self._slice])
         self.canvas.draw()
 
     # --------------------------------------------------------------- controls
@@ -336,6 +366,186 @@ class EdgeProfilesFrame(QVizClosableWindow, QMainWindow):
         self.axes.grid(self.cb_grid.isChecked())
 
 
+class EdgeProfilesGridFrame(QVizClosableWindow, QMainWindow):
+    """All the fields of an `edge_profiles` occurrence, one panel each.
+
+    One figure, one panel per field of ``FIELDS``, one shared time slider:
+    the panels are the single-field windows of ``EdgeProfilesFrame`` side
+    by side, drawn through the same ``_paintAxes`` and read through the
+    same ``QVizEdgeProfilesRead``, one slice at a time. The grid is built
+    once from ``FIELDS`` -- the fields are a property of the dictionary,
+    not of the slice -- and a field that refuses on the slice drawn does
+    not cost the page: its panel says why, and the other panels draw.
+    """
+
+    def __init__(self, api, dataSource, occurrence, parent=None,
+                 title=None):
+        super().__init__(parent)
+        self._api = weakref.ref(api)
+        self.dataSource = dataSource
+        self.occurrence = occurrence
+        self.read = QVizEdgeProfilesRead(dataSource, occurrence)
+        self._slice = None
+        # One colourbar per panel that drew, kept so the next `_drawSlice`
+        # can take it down before repainting that panel: `fig.colorbar`
+        # makes a new Axes on every call and `axes.clear()` does not
+        # touch it.
+        self._colourbars = {}
+
+        try:
+            times = self.read.times()
+        except Exception as e:
+            raise ValueError(str(e))
+        if len(times) == 0:
+            raise ValueError('edge_profiles: occurrence %d holds no time '
+                             'value, so there is no instant to draw.'
+                             % occurrence)
+        self.times = times
+
+        self.setWindowTitle(titleWithCases(
+            title or 'Edge profiles', [dataSource.uri],
+            fromIds='edge_profiles'))
+        self.setToolTip(caseTooltip([dataSource.uri]))
+
+        self.mainWidget = QWidget(self)
+        self.create_main_panel()
+        self.setCentralWidget(self.mainWidget)
+        self.textbox.setText('%s' % self.times[0])
+        self._drawSlice(0)
+        self.canvas.draw()
+
+    def windowApi(self):
+        """The api this window is registered in -- the one that holds the rule.
+
+        As ``EdgeProfilesFrame``: the entry parents it on the shot view and
+        shows it itself, so it is not an MDI subwindow and
+        :class:`QVizClosableWindow` routes its close box through here.
+        """
+        return self._api() if self._api is not None else None
+
+    def create_main_panel(self):
+        self.panel = self.mainWidget
+        self.dpi = 110
+        self.fig = Figure(dpi=self.dpi)
+        self.canvas = FigCanvas(self.fig)
+        self.fig.subplots_adjust(left=0.05, right=0.99, bottom=0.12,
+                                 top=0.94)
+        # Four panels across, one row per four fields: 13 fields answer
+        # four rows, the last one holding a single panel.
+        grid = self.fig.add_gridspec((len(FIELDS) + 3) // 4, 4)
+        self.panels = {}
+        for index, (field, _label, _units, _component) in enumerate(FIELDS):
+            axes = self.fig.add_subplot(grid[index // 4, index % 4])
+            axes.set_xlabel('R [m]')
+            axes.set_ylabel('Z [m]')
+            axes.set_aspect('equal', adjustable='datalim')
+            self.panels[field] = axes
+
+        self.cb_grid = QCheckBox('Grid', self.panel)
+        self.cb_grid.setChecked(False)
+        self.cb_grid.stateChanged.connect(self._on_grid)
+
+        self.textbox = QLineEdit(self.panel)
+        self.textbox.returnPressed.connect(self._on_text_enter)
+        self.textbox_label = QLabel('Time value to draw (press enter)',
+                                    self.panel)
+
+        self.slider_time = QSlider(QtCore.Qt.Horizontal, self.panel)
+        self.slider_time.setMinimum(0)
+        self.slider_time.setMaximum(len(self.times) - 1)
+        self.slider_time.setValue(0)
+        self.slider_time.setMinimumWidth(400)
+        self.slider_time.valueChanged.connect(self._on_slider)
+
+        self.toolbar = NavigationToolbar(self.canvas, self.panel)
+
+        self.vboxLayout = QVBoxLayout(self.mainWidget)
+        self.vboxLayout.addWidget(self.canvas)
+        self.vboxLayout.addWidget(self.toolbar)
+        self.vboxLayout.addSpacing(20)
+        self.interface_widget = QWidget(self.panel)
+        self.hboxLayout = QHBoxLayout(self.interface_widget)
+        self.hboxLayout.addWidget(self.slider_time)
+        self.hboxLayout.addSpacing(10)
+        self.hboxLayout.addWidget(self.cb_grid)
+        self.hboxLayout.addSpacing(10)
+        self.hboxLayout.addWidget(self.textbox_label)
+        self.hboxLayout.addSpacing(10)
+        self.hboxLayout.addWidget(self.textbox)
+        self.vboxLayout.addWidget(self.interface_widget)
+
+    # -------------------------------------------------------------- drawing
+
+    def _drawSlice(self, index):
+        """Read and draw one slice on every panel, refusing panel by panel.
+
+        A field the slice does not stand on leaves its panel with the
+        refusal's words and the other panels drawn; nothing here raises,
+        so the slider keeps answering even on a slice the grid changed.
+        """
+        self._slice = index
+        for field, label, units, component in FIELDS:
+            axes = self.panels[field]
+            colourbar = self._colourbars.pop(field, None)
+            if colourbar is not None:
+                colourbar.remove()
+            try:
+                result = self.read.fieldSlice(index, field,
+                                              component=component)
+            except Exception as e:
+                self._sayRefusal(axes, label, units, self.times[index], e)
+                logging.getLogger(self.dataSource.uri).error(str(e))
+                continue
+            colourbar = _paintAxes(self.fig, axes, result['points'],
+                                   result['drawings'], label, units, field,
+                                   result['time'])
+            if colourbar is not None:
+                self._colourbars[field] = colourbar
+        self.canvas.draw()
+
+    def _sayRefusal(self, axes, label, units, time, error):
+        """A panel that holds no drawing: the refusal, in the panel itself."""
+        axes.clear()
+        axes.set_xlabel('R [m]')
+        axes.set_ylabel('Z [m]')
+        axes.set_aspect('equal', adjustable='datalim')
+        unit = ' [%s]' % units if units else ''
+        axes.set_title('%s%s at t = %s s' % (label, unit, time))
+        axes.text(0.5, 0.5,
+                  '\n'.join(textwrap.wrap(str(error), width=48)),
+                  transform=axes.transAxes, ha='center', va='center',
+                  color='red', fontsize=8)
+
+    # --------------------------------------------------------------- controls
+
+    def _on_slider(self, _value=None):
+        index = int(self.slider_time.value())
+        if index == self._slice:
+            return
+        self._drawSlice(index)
+        # The text box follows the slice actually drawn.
+        self.textbox.setText('%s' % self.times[self._slice])
+
+    def _on_text_enter(self, _event=None):
+        try:
+            asked = float(self.textbox.text().strip())
+        except ValueError:
+            return
+        index, instant, clamped = self.read.resolve(asked)
+        self.slider_time.setValue(index)
+        if self._slice != index:
+            self._drawSlice(index)
+        if clamped:
+            logging.getLogger(self.dataSource.uri).warning(
+                'The asked time %s s is outside the case range [%s, %s]; '
+                'the nearest slice, %s s, is drawn.'
+                % (asked, self.times[0], self.times[-1], instant))
+
+    def _on_grid(self, _state=None):
+        for axes in self.panels.values():
+            axes.grid(self.cb_grid.isChecked())
+
+
 def _fieldAction(entry, field, label):
     """One line per field: the field is in the name, so the stamp names it."""
     return QVizPluginAction(
@@ -351,13 +561,30 @@ def _fieldAction(entry, field, label):
                      % label))
 
 
+def _allFieldsAction():
+    """One line for the page holding every field, one panel each."""
+    return QVizPluginAction(
+        ALL_FIELDS_ENTRY,
+        'Edge profiles: all fields on the GGD grid...',
+        run=lambda context: edgeprofiles._drawAll(
+            context, entry=ALL_FIELDS_ENTRY),
+        description=('Every field of an edge_profiles occurrence on the '
+                     'poloidal GGD grid of one slice, one panel per field '
+                     'and one time slider for the page. A field that holds '
+                     'no value on the slice drawn says why in its panel '
+                     'instead of costing the page. One slice is read at a '
+                     'time, lazily.'))
+
+
 class edgeprofiles(VizPlugin):
     """One field of `edge_profiles`, drawn on its GGD grid.
 
     Offered on the `edge_profiles` IDS root only. Each action names one field
     and draws it in its own window; a second click on the same line earns its
     own key, while a tool call for a window that already stands gets that
-    window back, as ``equilibriumcharts`` does.
+    window back, as ``equilibriumcharts`` does. The offer itself is probed
+    by :meth:`offered`: only the fields the first slice can draw are
+    offered, plus the all-fields page when at least one does.
     """
 
     IDS = 'edge_profiles'
@@ -365,30 +592,109 @@ class edgeprofiles(VizPlugin):
 
     def __init__(self):
         self.SCOPE = QVizPluginScope(IDS, ids=(self.IDS,))
+        # `offered` probes FIELDS and offers only the fields the first
+        # slice draws; this tuple is the unprobed list it probes from.
         self.ACTIONS = tuple(
             _fieldAction(index, field, label)
             for index, (field, label, _units, _component) in enumerate(FIELDS))
 
+    def offered(self, context):
+        """The fields the first slice of the occurrence can draw.
+
+        The grid of an `edge_profiles` instance is not the dictionary's: a
+        subset can mix dimensions, a field can stand on a subset the grid
+        does not describe, a vector field can hold no `poloidal` value at
+        an instant. So the offer is probed, not declared: every field of
+        ``FIELDS`` is read through ``fieldSlice`` on the first slice of
+        the occurrence the context names, and only the fields that answer
+        earn a line, plus the all-fields page when at least one does. A
+        field that refuses on the first slice is not offered, even if it
+        answers later: the probe is on the first slice only, and a window
+        that opens on a slice its field does not stand on would refuse in
+        its constructor.
+
+        One read serves every probe, so its subset cache is shared: the
+        13 fields walk the grid once, not 13 times. The probe runs on
+        every menu build -- no cache across builds -- so its cost is the
+        lazy handle plus one slice's geometry, the same read the window
+        makes on its first slider stop. When no field answers, this
+        raises and the framework drops every line of the plugin and logs
+        the refusal, rather than show lines that only refuse.
+        """
+        view = context.view
+        if view is None:
+            raise ValueError('edgeprofiles: no shot view in this context, '
+                             'so no occurrence can be probed.')
+        try:
+            dataSource = view.dataSource
+        except AttributeError:
+            raise ValueError('edgeprofiles: the shot view holds no data '
+                             'source, so no occurrence can be probed.')
+        read = QVizEdgeProfilesRead(dataSource, context.occurrence)
+        offered = []
+        firstRefusal = None
+        for index, (field, label, _units, component) in enumerate(FIELDS):
+            try:
+                read.fieldSlice(0, field, component=component)
+            except Exception as e:
+                if firstRefusal is None:
+                    firstRefusal = str(e)
+                continue
+            offered.append(_fieldAction(index, field, label))
+        if not offered:
+            raise ValueError(
+                'edge_profiles: occurrence %d: no field of the first '
+                'slice can be drawn on the GGD grid (first refusal: %s).'
+                % (context.occurrence, firstRefusal))
+        offered.append(_allFieldsAction())
+        return offered
+
+    @staticmethod
+    def _reuseStanding(context):
+        """Put back the window this entry already drew, when asked to reuse.
+
+        Answers `True` when a standing window was put back on the screen,
+        so the caller draws nothing.
+        """
+        if context.answers is None or not context.answers.reuse:
+            return False
+        standing = context.api.figureframes.get(context.answers.figureKey)
+        if standing is None:
+            return False
+        context.api.setWindowVisible(standing, True)
+        standing.raise_()
+        standing.activateWindow()
+        logging.getLogger(context.view.dataSource.uri).info(
+            'The Edge profiles window of this case is already open: %s is '
+            'put back on the screen instead of drawing a second window.'
+            % context.answers.figureKey)
+        return True
+
+    @staticmethod
+    def _register(context, entry, frame, figureKey):
+        """Hand a built window to the bookkeeping and show it.
+
+        Registered, the window is reachable from the *Windows* menu and
+        its *Delete* sub-menu like the Equilibrium chart, and the stamp
+        names the entry a session writes, so a replay draws the same
+        window. The key was taken before the window was built, so a run
+        that refused in the constructor cost no key.
+        """
+        view = context.view
+        uri = view.dataSource.uri
+        context.api.AddNodeToFigure(
+            figureKey, context.view.dataSource.dataKey2(figureKey),
+            (uri, None))
+        context.api.figureframes[figureKey] = frame
+        frame.pluginWindow = QVizPluginWindow(
+            uri=uri, plugin=edgeprofiles.PLUGIN_NAME, entry=entry,
+            ids=edgeprofiles.IDS, occurrence=frame.occurrence)
+        frame.show()
+
     @staticmethod
     def _draw(context, field, entry):
-        # The key is taken before the window is built and handed to the
-        # registry only once it exists: `FigureKeyFor` reads the registry,
-        # so a refused run (a slice the field does not stand on) costs no
-        # key and the next run is handed the same number. Registered, the
-        # window is reachable from the *Windows* menu and its *Delete*
-        # sub-menu like the Equilibrium chart.
-        if context.answers is not None and context.answers.reuse:
-            standing = context.api.figureframes.get(
-                context.answers.figureKey)
-            if standing is not None:
-                context.api.setWindowVisible(standing, True)
-                standing.raise_()
-                standing.activateWindow()
-                logging.getLogger(context.view.dataSource.uri).info(
-                    'The Edge profiles window of this case is already open: '
-                    '%s is put back on the screen instead of drawing a '
-                    'second window.' % context.answers.figureKey)
-                return
+        if edgeprofiles._reuseStanding(context):
+            return
         figureKey = context.api.FigureKeyFor(
             FigureTypes.EDGEPROFILESPLOTTYPE,
             None if context.answers is None else context.answers.figureKey)
@@ -398,12 +704,19 @@ class edgeprofiles(VizPlugin):
         frame = EdgeProfilesFrame(
             context.api, dataSource, occurrence, field,
             parent=view, title=figureKey)
-        uri = view.dataSource.uri
-        context.api.AddNodeToFigure(
-            figureKey, context.view.dataSource.dataKey2(figureKey),
-            (uri, None))
-        context.api.figureframes[figureKey] = frame
-        frame.pluginWindow = QVizPluginWindow(
-            uri=uri, plugin=edgeprofiles.PLUGIN_NAME, entry=entry,
-            ids=edgeprofiles.IDS, occurrence=occurrence)
-        frame.show()
+        edgeprofiles._register(context, entry, frame, figureKey)
+
+    @staticmethod
+    def _drawAll(context, entry):
+        if edgeprofiles._reuseStanding(context):
+            return
+        figureKey = context.api.FigureKeyFor(
+            FigureTypes.EDGEPROFILESPLOTTYPE,
+            None if context.answers is None else context.answers.figureKey)
+        occurrence = occurrenceToDraw(context, edgeprofiles.IDS)
+        view = context.view
+        dataSource = context.api.GetDataSource(view)
+        frame = EdgeProfilesGridFrame(
+            context.api, dataSource, occurrence,
+            parent=view, title=figureKey)
+        edgeprofiles._register(context, entry, frame, figureKey)

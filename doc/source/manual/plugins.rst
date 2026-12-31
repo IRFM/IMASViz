@@ -180,6 +180,16 @@ What IMASViz ships, and what each one is offered on:
    * - ``VizProfiles_plugin``
      - any IDS root
      - what that IDS holds that can be drawn
+   * - ``edgeprofiles``
+     - an IDS root (``edge_profiles``)
+     - one line per field of the occurrence's GGD grid, drawn on the
+       poloidal plane -- plus one line for the page holding all of them.
+       The lines are not declared: the plugin reads every field on the
+       first slice of the occurrence and offers only the fields that
+       answer, so a grid whose subsets do not fit the drawing earns no
+       line at all, and the refusal is named in the log of the case. On
+       the all-fields page a field that refuses on the slice drawn says
+       why in its panel instead of costing the page.
    * - ``VizSpectral``
      - a figure
      - *Spectre*: the peaks of the live curve's spectrum

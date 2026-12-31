@@ -52,10 +52,11 @@ from imasviz.VizDataSource.QVizDataSourceFactory import QVizDataSourceFactory
 from imasviz.VizGUI.VizGUICommands.VizMenusManagement.QVizMainMenuController \
     import QVizMainMenuController
 from imasviz.VizPlugins.QVizPluginCatalog import QVizPluginCatalog
-from imasviz.VizPlugins.VizPlugin import QVizPluginAnswers
+from imasviz.VizPlugins.VizPlugin import QVizPluginAnswers, QVizPluginContext
 from imasviz.VizPlugins.viz_edge_profiles.QVizEdgeProfilesRead import (
     QVizEdgeProfilesRead)
-from imasviz.VizPlugins.viz_edge_profiles.edgeprofiles import FIELDS
+from imasviz.VizPlugins.viz_edge_profiles.edgeprofiles import (
+    ALL_FIELDS_ENTRY, FIELDS, EdgeProfilesGridFrame, edgeprofiles)
 from imasviz.VizUtils import FigureTypes, QVizPreferences
 
 from conftest import caseOnDisk
@@ -255,6 +256,69 @@ def test_fields_table_is_scalar_or_named_component():
 
 
 # ---------------------------------------------------------------------------
+# The offer, probed on the first slice
+# ---------------------------------------------------------------------------
+
+def _offerContext(dataSource, occurrence=0):
+    """A context the way the catalog builds it for an IDS root."""
+    return QVizPluginContext(
+        api=None, view=types.SimpleNamespace(dataSource=dataSource),
+        occurrence=occurrence)
+
+
+def test_offered_offers_only_the_fields_the_first_slice_can_draw():
+    # The stub holds zeff and j_total only: the other fields have no array
+    # on the slice, so they earn no line -- and the all-fields page, which
+    # at least one field can fill, earns the line after them.
+    actions = edgeprofiles().offered(_offerContext(StubDataSource(_stub_ids())))
+    assert [action.key for action in actions] == [0, 8, ALL_FIELDS_ENTRY]
+    assert [action.label for action in actions] == [
+        'Edge profiles: Z_eff on the GGD grid...',
+        'Edge profiles: j_total (poloidal) on the GGD grid...',
+        'Edge profiles: all fields on the GGD grid...']
+
+
+def test_offered_refuses_when_no_field_draws():
+    ids = _stub_ids()
+    for element in ids.ggd[0].zeff:
+        element.values = np.array([])
+    for element in ids.ggd[0].j_total:
+        element.poloidal = np.array([])
+    with pytest.raises(ValueError, match='no field of the first slice'):
+        edgeprofiles().offered(_offerContext(StubDataSource(ids)))
+
+
+def test_offered_refuses_without_a_shot_view():
+    with pytest.raises(ValueError, match='no shot view'):
+        edgeprofiles().offered(QVizPluginContext(api=None, view=None,
+                                                 occurrence=0))
+
+
+def test_grid_frame_draws_one_panel_per_field_and_refuses_per_panel(qapp):
+    # The stub holds zeff and j_total only: their panels draw, the other
+    # eleven say why in the panel itself, and the window still opens.
+    class DummyApi:
+        pass
+
+    frame = EdgeProfilesGridFrame(DummyApi(), StubDataSource(_stub_ids()), 0)
+    ownership.keep(frame)
+    assert len(frame.panels) == len(FIELDS) == 13
+    assert frame.slider_time.maximum() == 1  # the stub's two times
+    assert len(frame._colourbars) == 2
+    assert frame.panels['zeff'].collections
+    refusal = frame.panels['electrons.density']
+    assert 'n_e' in refusal.get_title()
+    texts = '\n'.join(text.get_text() for text in refusal.texts)
+    assert 'ggd[0].electrons.density' in texts
+    # The stub holds one ggd slice: moving to the second time refuses
+    # every panel by name, and the slider still answers.
+    frame.slider_time.setValue(1)
+    qapp.processEvents()
+    assert all('t = 1.5' in axes.get_title()
+               for axes in frame.panels.values())
+
+
+# ---------------------------------------------------------------------------
 # The plugin on the real case
 # ---------------------------------------------------------------------------
 
@@ -356,8 +420,9 @@ def test_one_action_per_field_on_the_edge_profiles_root(session):
     entries = session.entriesForPlugin(PLUGIN)
     assert [entry.label for entry in entries] == [
         'Edge profiles: %s on the GGD grid...' % label
-        for _field, label, _units, _component in FIELDS]
-    assert [entry.number for entry in entries] == list(range(len(FIELDS)))
+        for _field, label, _units, _component in FIELDS] + [
+        'Edge profiles: all fields on the GGD grid...']
+    assert [entry.number for entry in entries] == list(range(len(FIELDS) + 1))
     # Offered nowhere else: the equilibrium root earns no edgeprofiles line.
     others = [entry for entry in session.catalog.entriesFor(
         session.view.IDSRoots['equilibrium']) if entry.pluginName == PLUGIN]
@@ -442,6 +507,49 @@ def test_a_vector_field_draws_through_its_poloidal_component(session):
     assert kinds == {'LineCollection'}, kinds
     assert 'j_total' in frame.axes.get_title()
     assert '15312 lines' in frame.axes.get_title()
+
+
+def test_the_all_fields_window_is_one_grid_with_a_shared_slider(session):
+    entry = next(entry for entry in session.entriesForPlugin(PLUGIN)
+                 if entry.number == ALL_FIELDS_ENTRY)
+    refused, new = session.run(entry)
+    assert refused is None and len(new) == 1
+    frame = session.frame
+    assert type(frame).__name__ == 'EdgeProfilesGridFrame'
+    assert len(frame.panels) == len(FIELDS)
+    assert frame.slider_time.maximum() == SLICES - 1
+    assert (frame.pluginWindow.plugin, frame.pluginWindow.entry,
+            frame.pluginWindow.ids, frame.pluginWindow.occurrence) == (
+                PLUGIN, ALL_FIELDS_ENTRY, 'edge_profiles', 0)
+    assert all('t = 0.001' in axes.get_title()
+               for axes in frame.panels.values())
+    # One slider moves every panel: the last slice draws everywhere, and
+    # no panel keeps the first instant's heading.
+    frame.slider_time.setValue(SLICES - 1)
+    session.qapp.processEvents()
+    assert all('t = 9.99' in axes.get_title()
+               for axes in frame.panels.values())
+    frame.slider_time.setValue(0)
+    session.qapp.processEvents()
+
+
+def test_a_tool_call_for_the_all_fields_window_gets_it_back(session):
+    # The grid window that stands is the one a tool call for it gets back,
+    # as the single-field windows answer: no second copy.
+    entry = next(entry for entry in session.entriesForPlugin(PLUGIN)
+                 if entry.number == ALL_FIELDS_ENTRY)
+    frame = session.api.figureframes[session.keys[-1]]
+    before = set(session.api.figureframes)
+    session.api.setWindowVisible(frame, False)
+    assert not frame.isVisible()
+    refused = session.catalog.run(
+        entry,
+        answers=QVizPluginAnswers(occurrence=0, figureKey=session.keys[-1],
+                                  reuse=True))
+    session.qapp.processEvents()
+    assert refused is None
+    assert frame.isVisible()
+    assert set(session.api.figureframes) == before
 
 
 def test_a_second_click_gets_its_own_key(session):
