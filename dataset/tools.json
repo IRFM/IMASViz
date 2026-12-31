@@ -1,0 +1,1810 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_case",
+   "description": "The cases this session works on, and `action` says which ask. \"open\": one IMAS case by URI, answering the IDSs and occurrences it holds; `dd_version` pins the data dictionary, left out the case is asked which one its own IDSs were written with. \"list\": the cases open, with their loaded occurrences. \"close\": one open case, its view, its windows and its bookkeeping, for good.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "open",
+       "list",
+       "close"
+      ]
+     },
+     "uri": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "dd_version": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"open\": the data dictionary to pin the case at"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_idss",
+   "description": "The IDSs of a case, and `action` says which ask. \"declared\": every IDS its dictionary declares, the roots that hold no data included. \"filled\": only the IDS the case holds -- the answer to \"what is in this case\", never a recalled one. \"load\": one occurrence of one IDS into the tree, keeping \"first\" slice or the whole dynamic array per `slices`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "declared",
+       "filled",
+       "load"
+      ]
+     },
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "ids_name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the IDS the ask is about, by its root name (equilibrium, magnetics)"
+     },
+     "occurrence": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "which occurrence of that IDS, counting from 0; 0 left out"
+     },
+     "slices": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "first",
+       "all"
+      ],
+      "description": "\"load\": how much of the dynamic array the load keeps; \"first\" when left out"
+     }
+    },
+    "required": [
+     "action",
+     "uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "inspect_tree",
+   "description": "What the tree of a case says, and `action` says which ask. \"search\": the leaves whose spelling carries `query`, each match answering the spellings a plot takes and `filled`, whether a value is there to draw; read that before plotting. \"node\": what one `path` holds: units, size, min/max, a preview. \"ids\": what the dictionary says of an `ids_name`. \"quantities\": the filled tensors of one `occurrence`, grouped by their array of structures.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "search",
+       "node",
+       "ids",
+       "quantities"
+      ]
+     },
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "query": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"search\": the substring a leaf spelling must carry, matched case-insensitively; empty answers every leaf"
+     },
+     "ids_name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the IDS the ask is about, by its root name (equilibrium, magnetics)"
+     },
+     "occurrence": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "which occurrence of that IDS, counting from 0; 0 left out"
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"search\": how many matches come back; 200 when left out"
+     },
+     "path": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"node\": the leaf, spelled as a search hit names it"
+     }
+    },
+    "required": [
+     "action",
+     "uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_selection",
+   "description": "What the case selection holds and what to do with it, and `action` says which ask. \"select\": the named `paths` go in -- one the tree does not hold is refused by name and nothing goes in. \"clear\": empty it, answering how many were dropped. \"list\": the selection in the order it was put in; empty answers count 0, not a refusal.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "select",
+       "clear",
+       "list"
+      ]
+     },
+     "uri": {
+      "type": "string"
+     },
+     "paths": {
+      "type": "array",
+      "items": {},
+      "description": "\"select\": the leaves, in any spelling a search hit answers"
+     },
+     "additive": {
+      "type": "boolean",
+      "default": true,
+      "description": "\"select\": false empties the selection before the paths go in"
+     }
+    },
+    "required": [
+     "action",
+     "uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "plot",
+   "description": "What shape to draw in, and `mode` picks it. \"single\": one `path` -- a one-axis leaf draws a curve (with `along` + `indices`), a two-axis leaf a picture window, or a curve over time with `along_time: true`. \"slice\": one `path` at one `time`. \"slices\": one `path` at several `times`, one trace per instant. \"selection\": what the selection holds. \"table\": one panel per `paths`. \"stacked\": `paths` in one window. \"scatter\": `x_path` against `y_path`, one point per element. \"table\" and \"stacked\" take `rows` and `into_figure_key`; the answer names the figure key and what each panel drew.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "mode": {
+      "type": "string",
+      "enum": [
+       "single",
+       "slice",
+       "slices",
+       "selection",
+       "table",
+       "stacked",
+       "scatter"
+      ]
+     },
+     "uri": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string",
+      "description": "\"single\", \"slice\" and \"slices\": the leaf to draw, by its full data path, e.g. core_profiles.profiles_1d[0].electrons.temperature"
+     },
+     "paths": {
+      "type": "array",
+      "items": {},
+      "description": "\"table\" and \"stacked\": one panel per path"
+     },
+     "times": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "\"slices\": instants, the case clock, one trace per instant on one figure"
+     },
+     "along_time": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "\"single\": true draws a two-axis leaf as a curve over time; a one-axis leaf is addressed with `along` + `indices` instead."
+     },
+     "along": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the axis to run along: \"time\", or one of the leaf's own axis names (\"psi\")"
+     },
+     "indices": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "axis name -> 0-based index, per axis not run along; omit one to draw all",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "into_figure_key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Key of an open window of the same kind as the mode to add this to, another case's included; left out, a new window."
+     },
+     "time": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "one instant, in seconds, on the clock of the case"
+     },
+     "time_interp": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "\"single\": true interpolates between the two slices that bracket `time`, and the answer names the value asked at; false takes the nearest slice."
+     },
+     "occurrence": {
+      "type": "integer",
+      "default": 0,
+      "description": "which occurrence of that IDS, counting from 0; 0 left out"
+     },
+     "interpolation": {
+      "type": "string",
+      "enum": [
+       "linear",
+       "closest",
+       "previous"
+      ],
+      "default": "linear",
+      "description": "\"slice\" and \"slices\": how the instant is read -- the case's nearest slice, or the one at or before it"
+     },
+     "columns": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"table\": the width of the row of panels"
+     },
+     "plot_axis": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"table\" and \"stacked\": the abscissa every quantity is read along, \"TIME\" the clock"
+     },
+     "rows": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "\"table\"/\"stacked\": the axis a panel's rows walk, at the 0-based indices kept, e.g. {\"energy_band\": [0, 1]}. Panels not walking it stay whole."
+     },
+     "x_path": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"scatter\": the abscissa leaf, under the array of structures whose elements are the points, e.g. magnetics.b_field_pol_probe[i].position.r"
+     },
+     "y_path": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"scatter\": the ordinate leaf, under the same array as `x_path`, e.g. magnetics.b_field_pol_probe[i].position.z"
+     },
+     "elements": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "integer"
+      },
+      "description": "\"scatter\": 0-based family indices to keep, e.g. [30, 31]; omitted draws every element"
+     },
+     "aspect_locked": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "\"scatter\": true keeps one unit on x equal to one on y -- the geometry reading"
+     }
+    },
+    "required": [
+     "mode",
+     "uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "plot_values",
+   "description": "Draws a curve of numbers no case holds: `y` against `x`, each a list of numbers or a cache reference {\"cache\": \"<key>\", \"field\": \"<name>\"} read from the analysis store. `x` left out, the abscissa is the point index.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "y": {
+      "type": [
+       "number",
+       "array",
+       "object"
+      ],
+      "description": "The y series: numbers, or {\"cache\": \"<key>\", \"field\": \"<name>\"} references; a list may mix both."
+     },
+     "x": {
+      "type": [
+       "number",
+       "array",
+       "object",
+       "null"
+      ],
+      "description": "The abscissa series, same spec as `y`; equal length. Left out, the index 0..N-1."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "line",
+       "scatter"
+      ],
+      "default": "line",
+      "description": "\"line\" (the default) or \"scatter\": the trace wears pens or symbols."
+     },
+     "label": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The legend entry of this curve; \"values\" when left out."
+     },
+     "x_label": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The label of the abscissa axis; left out, it keeps the window's own."
+     },
+     "y_label": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The label of the ordinate axis; left out, it keeps the window's own."
+     }
+    },
+    "required": [
+     "y"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "equilibrium",
+   "description": "The equilibrium as the Equilibrium plugin draws it, and `action` says which ask. \"surfaces\": one frame per instant of `times`, side by side in one window. \"at_time\": one `time` with its radial profiles under it and the slice global quantities in the answer. An instant outside the case answers its nearest slice, named back.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "surfaces",
+       "at_time"
+      ]
+     },
+     "uri": {
+      "type": "string"
+     },
+     "times": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "number"
+      },
+      "description": "\"surfaces\": the instants in the case clock, seconds, e.g. [40, 44, 48]"
+     },
+     "time": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "one instant, in seconds, on the clock of the case"
+     },
+     "occurrence": {
+      "type": "integer",
+      "default": 0
+     }
+    },
+    "required": [
+     "action",
+     "uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_signal",
+   "description": "The values the tree read gives for one leaf, as JSON, on the same `along` + `indices` schema `plot(mode=\"single\")` uses: the same element a figure of that leaf draws. `as_function_of_time` and `coordinate_index` are the legacy spelling of that pair.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "uri": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "as_function_of_time": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "legacy: one axis. Prefer `along` + `indices`."
+     },
+     "along": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the axis to run along: \"time\", or one of the leaf's own axis names (\"psi\")"
+     },
+     "indices": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "axis name -> 0-based index, per axis not run along; omit one to draw all",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "coordinate_index": {
+      "type": "integer",
+      "default": 0,
+      "description": "legacy: pin one axis of the leaf by position. Prefer `indices`."
+     },
+     "time_index": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "uri",
+     "path"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "axes",
+   "description": "What a quantity's axes are, so an ask for one of them can be spelled. `path` is a leaf; the answer names each axis, its kind, extent, unit, and the word it takes in `along` + `indices`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "path": {
+      "type": "string"
+     },
+     "occurrence": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "which occurrence of that IDS, counting from 0; 0 left out"
+     }
+    },
+    "required": [
+     "uri",
+     "path"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "transform_curve",
+   "description": "Do one thing to the curve(s) a figure already holds, and `operation` picks it. \"scale\" times `factor`, \"shift\" plus `offset`, \"normalize\" divided by a reference of their own (`reference`), \"reset\" back to the data they were drawn with, \"remove\" off the figure. scale, shift and normalize work in place, so read_figure answers the transformed value while the leaf in the tree is unchanged.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "figure_key": {
+      "type": "string"
+     },
+     "operation": {
+      "type": "string",
+      "enum": [
+       "scale",
+       "shift",
+       "normalize",
+       "reset",
+       "remove"
+      ]
+     },
+     "factor": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"scale\": the constant, a finite number"
+     },
+     "offset": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"shift\": the constant to add, a finite number"
+     },
+     "reference": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "max",
+       "first",
+       "mean"
+      ],
+      "default": "max",
+      "description": "\"normalize\": which reference of the curve it is divided by; a reference that is zero or not a number is refused by name"
+     },
+     "curve": {
+      "type": [
+       "string",
+       "integer",
+       "null"
+      ],
+      "description": "a name substring, a 0-based index, or null for every curve"
+     }
+    },
+    "required": [
+     "figure_key",
+     "operation"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "configure_axes",
+   "description": "Move one thing a window draws to, and `operation` picks it. \"range\" pins the span of its axes (`xmin`/`xmax` and/or `ymin`/`ymax`, a pair at a time; `auto=true` clears the pins). \"image_window\" moves (`start`) or resizes (`count`) the band of pictures a picture window sits on. \"slice_index\" poses one slider row (`axis`) at `index`. \"log\" makes an axis log or linear (`x`/`y`), refused where the values cross zero, and carries a pinned span across the scale. \"invert\" turns one around.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "figure_key": {
+      "type": "string"
+     },
+     "operation": {
+      "type": "string",
+      "enum": [
+       "range",
+       "image_window",
+       "slice_index",
+       "log",
+       "invert"
+      ]
+     },
+     "xmin": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"range\": the low bound of the abscissa, with `xmax`"
+     },
+     "xmax": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"range\": the high bound of the abscissa, with `xmin`"
+     },
+     "ymin": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"range\": the low bound of the ordinate, with `ymax`"
+     },
+     "ymax": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"range\": the high bound of the ordinate, with `ymin`"
+     },
+     "auto": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "default": false,
+      "description": "\"range\": true clears the pins and re-fits the window to what it holds"
+     },
+     "start": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"image_window\": where the window sits on the axis it reads across (0-based element)"
+     },
+     "count": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"image_window\": how many pictures the window holds (1 up to the extent of the axis)"
+     },
+     "axis": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"slice_index\": the row, in the words the band spells it -- an array of structures by its name (`time_slice`, `profiles_2d`) or the coordinate it carries"
+     },
+     "index": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"slice_index\": the element that row is posed at"
+     },
+     "x": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "\"log\"/\"invert\": the abscissa -- true to turn it, false to put it back"
+     },
+     "y": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "\"log\"/\"invert\": the ordinate -- true to turn it, false to put it back"
+     }
+    },
+    "required": [
+     "figure_key",
+     "operation"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "read_figure",
+   "description": "What the curve(s) a figure holds answer, and `action` says which ask. \"stats\": the sample count, the finite min/max/mean/std, the nan/inf counts, the peak with its abscissa. \"export\": the same values in a file under ~/.imasviz/exports. Both read the values as they stand: a transform a hand put on the figure is in the answer.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "stats",
+       "export"
+      ]
+     },
+     "figure_key": {
+      "type": "string"
+     },
+     "curve": {
+      "type": [
+       "string",
+       "integer",
+       "null"
+      ],
+      "description": "a name substring, a 0-based index, or null for every curve"
+     },
+     "format": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "csv",
+       "json"
+      ],
+      "description": "\"export\": csv (the default) or json"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"export\": the file name; refused when it names a place"
+     }
+    },
+    "required": [
+     "action",
+     "figure_key"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "analyze_signal",
+   "description": "What one leaf's signal says, and `action` says which ask. \"spectrum\": the dominant frequency, the leading peaks, a band's power. \"correlate\": how far `path_b` lags `path`, and at what the two ring. \"align\": the two on one clock, resampled over their overlap and correlated there. \"coupling\": the windowed coupling of `path` and `path_b`, `method` the read -- \"rolling\" (a co-moving ramp), \"coherence\" (a shared oscillation, a picture). \"derivative\": the slope of `path` and its extremes. \"spectrum_report\": the same as a page. `figure_key` is the window.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "spectrum",
+       "correlate",
+       "align",
+       "spectrum_report",
+       "coupling",
+       "derivative"
+      ]
+     },
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "path": {
+      "type": "string",
+      "description": "the leaf; for \"correlate\", \"align\" and \"coupling\", the first of the two series."
+     },
+     "path_b": {
+      "type": "string",
+      "description": "\"correlate\", \"align\" and \"coupling\": the second series, lagged against the first."
+     },
+     "method": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "rolling",
+       "lag",
+       "coherence"
+      ],
+      "description": "\"coupling\": which ask; \"rolling\" (the default), \"lag\" or \"coherence\"."
+     },
+     "window_ms": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"coupling\": the window, in ms; 80 left out."
+     },
+     "max_lag_ms": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"coupling\" and method \"lag\": the farthest shift to look for, in ms; the window left out."
+     },
+     "freq_low": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"coupling\" and method \"coherence\": the lowest frequency of the picture, in Hz; left out, the case's own span."
+     },
+     "freq_high": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"coupling\" and method \"coherence\": the highest frequency of the picture, in Hz; left out, the case's own span."
+     },
+     "n_peaks": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"spectrum\" and \"spectrum_report\": how many peaks; five left out"
+     },
+     "band_low": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"spectrum\" and \"spectrum_report\": lower band bound, in Hz"
+     },
+     "band_high": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"spectrum\" and \"spectrum_report\": upper band bound, in Hz"
+     },
+     "along": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the axis to run along: \"time\", or one of the leaf's own axis names (\"psi\")"
+     },
+     "indices": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "axis name -> 0-based index, per axis not run along; omit one to draw all"
+     },
+     "indices_b": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "\"correlate\" and \"align\": the element of the second series fixed by name."
+     },
+     "dt_ms": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"align\": the common step, in ms; left out, the slower series sets it."
+     },
+     "t_start": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"align\": the window start, in s; left out, the two overlap. \"correlate\": the window start, in s; left out, the whole series."
+     },
+     "t_end": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "\"align\": the window end, in s; left out, the two overlap. \"correlate\": the window end, in s; left out, the whole series."
+     },
+     "anti_alias": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "\"align\": low-pass the faster series before resampling; true left out."
+     },
+     "figure_key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the window of curves the ask is made on, by its key"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"spectrum_report\": the page name; a place, not a name, is refused."
+     },
+     "comment": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "your own words about these readings, printed on the page under its title"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "find_plasma_phases",
+   "description": "Cut a shot into its physical phases on the `signals` named: the time window they overlap on, the segments with their phase and duration, and the plateau of every signal. `figure_key` marks the plateaus on that figure.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "signals": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "the IMAS leaves the shot is cut on; a path the case does not hold, or holds too sparsely, is refused by name."
+     },
+     "disruption_time": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the disruption time in seconds, when the case number does not keep it; the segment holding it carries disruption. Defaults to none."
+     },
+     "power_on": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the level a heating signal must hold to count as on, in its units; above it aux_heating, below aux_off. Default: a tenth of the span."
+     },
+     "flat_top_fraction": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the fraction of the current amplitude a plateau must hold for the current to count as at its level, in [0, 1]; defaults to 0.8."
+     },
+     "disruption_floor": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the fraction of the current amplitude below which a falling current counts as a disruption rather than a current_down, in [0, 1]; defaults to 0.2."
+     },
+     "step_fraction": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the fraction of a signal span an interval must cover to count as a transition of that signal, in [0, 1]; default 0.25."
+     },
+     "error_plateau": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the relative width of a plateau, as a fraction of the signal span, in [0, 1]; defaults to 0.05."
+     },
+     "min_plateau": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the shortest plateau counted, in seconds; defaults to five percent of the time window span."
+     },
+     "dist_plateau": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "the largest time gap, in seconds, inside one plateau before it is split; defaults to one percent of the span of the time window."
+     },
+     "along": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the axis to run along: \"time\", or one of the leaf's own axis names (\"psi\")"
+     },
+     "indices": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "axis name -> 0-based index, per axis not run along; omit one to draw all"
+     },
+     "signal": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the one of `signals` whose plateaus to mark on `figure_key`; left out, every signal is marked, each in its own colour."
+     },
+     "figure_key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the window of curves the ask is made on, by its key"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the report name; a place, not a name, is refused."
+     },
+     "comment": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "your own words about these readings, printed on the page under its title"
+     }
+    },
+    "required": [
+     "uri",
+     "signals"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "derived_quantity",
+   "description": "A number a case is judged on; `quantity` says which. \"greenwald\": f_G = n_e / n_G, over three leaves the caller names (`n_e_path`, `ip_path`, `area_path`) -- formula and numbers from the case. \"beta_normal\" and \"total_pressure\": the case's own numbers, off the leaf it keeps them in, never computed here. A leaf the case lacks, or three at different lengths, is refused by name.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "quantity": {
+      "type": "string",
+      "enum": [
+       "greenwald",
+       "beta_normal",
+       "total_pressure"
+      ]
+     },
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "n_e_path": {
+      "type": "string",
+      "description": "\"greenwald\": the electron density, in m^-3, over time"
+     },
+     "ip_path": {
+      "type": "string",
+      "description": "\"greenwald\": the plasma current, in mega-Ampere -- the formula converts nothing"
+     },
+     "area_path": {
+      "type": "string",
+      "description": "\"greenwald\": the cross-section, in m^2, over time"
+     },
+     "path": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"beta_normal\" and \"total_pressure\": the leaf to read, or the one this case keeps it in"
+     },
+     "along": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the axis to run along: \"time\", or one of the leaf's own axis names (\"psi\")"
+     },
+     "indices": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "axis name -> 0-based index, per axis not run along; omit one to draw all"
+     },
+     "indices_ip": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "\"greenwald\": the element of the current series"
+     },
+     "indices_area": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "\"greenwald\": the element of the area series"
+     }
+    },
+    "required": [
+     "quantity",
+     "uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "describe_method",
+   "description": "How a number is made: the method card of one analysis read -- formula, units, conventions and reference -- read off the code that computes it. `name` left out: the list of methods, one line each.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "events",
+       "spectrum",
+       "correlate",
+       "align",
+       "coupling",
+       "derivative",
+       "greenwald",
+       "phases"
+      ],
+      "description": "the method to describe; left out, the list of the methods comes back"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_window",
+   "description": "What one window of the session is asked to do, and `action` says which. \"list\": every window -- kind, label, key, on screen or not. \"show\": put a hidden window back on the screen; \"hide\": take it off without deleting it. \"close\": delete it and forget its key. \"focus\": the user's \"show me this\" command -- raised to the front, resized only when `width` and `height` name the pixels. A draw is not an ask to show it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "show",
+       "hide",
+       "close",
+       "focus"
+      ]
+     },
+     "window": {
+      "type": "string",
+      "description": "\"app\" for the application, a figure key, or a case URI for its shot view"
+     },
+     "width": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"focus\": pixels, 1 and up; left out, the size the window holds"
+     },
+     "height": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"focus\": pixels, 1 and up; left out, the size the window holds"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "plugin",
+   "description": "The plugins a case offers, and `action` says which ask. \"list\": the entries an IDS root earns, beside the refusals of the plugins that case cannot offer. \"run\": one entry, with `occurrence` and `time` handed instead of asked; the same entry asked again draws into the window that stands, and `drawn` names what came back.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "run"
+      ]
+     },
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "ids_name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the IDS the ask is about, by its root name (equilibrium, magnetics)"
+     },
+     "plugin": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"run\": the plugin, as \"list\" named it"
+     },
+     "entry": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"run\": the entry number, as \"list\" numbered it"
+     },
+     "occurrence": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "which occurrence of that IDS, counting from 0; 0 left out"
+     },
+     "time": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "one instant, in seconds, on the clock of the case"
+     }
+    },
+    "required": [
+     "action",
+     "uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_session",
+   "description": "The run kept and read back, and `action` says which ask. \"save\": the whole screen as the application writes it. \"restore\": one of those sessions put back, naming the cases that came back. \"new\": a clean session WITHOUT saving -- every case view and figure closed, nothing written; the user asks for it out loud. \"list_sessions\": the .vsess files. \"list_configurations\": the .pcfg and .lsp files, `kind` narrowing to one. \"apply\": one saved configuration put on a case, its quantities selected and the IDSs it needs loaded first. \"save_selection\": the case selection as a .lsp. \"save_plot_configuration\": one Table Plot View as a .pcfg.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "save",
+       "restore",
+       "new",
+       "list_sessions",
+       "list_configurations",
+       "apply",
+       "save_selection",
+       "save_plot_configuration"
+      ]
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the session or configuration the ask is about, with no extension spelled"
+     },
+     "path": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"save\" and \"restore\": a full file name, instead of a name in the configuration folder"
+     },
+     "kind": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "plot",
+       "selection"
+      ],
+      "description": "\"list_configurations\": one kind only; left out, both are answered"
+     },
+     "uri": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "figure_key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the window of curves the ask is made on, by its key"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "generate_report",
+   "description": "A self-contained HTML page in ~/.imasviz/reports; `scope` says which. \"plot\": one window of curves -- its image and one row per trace, with its statistics and what the dictionary says it is. \"case_loaded\": one row per curve the loaded tree of a case holds. \"case_ids\": every IDS the case's dictionary holds, the occurrences each holds, and which the session loaded.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "scope": {
+      "type": "string",
+      "enum": [
+       "plot",
+       "case_loaded",
+       "case_ids"
+      ]
+     },
+     "figure_key": {
+      "type": "string",
+      "description": "the window of curves the ask is made on, by its key"
+     },
+     "uri": {
+      "type": "string",
+      "description": "the case, as manage_case(action=\"list\") named it: imas:hdf5?path=... or an UDA one"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "comment": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "your own words about these readings, printed on the page under its title"
+     }
+    },
+    "required": [
+     "scope"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "export_to_ids",
+   "description": "Copy the opened IDSs of one case into the target case. `target_uri` is the case the Access Layer writes to.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "uri": {
+      "type": "string"
+     },
+     "target_uri": {
+      "type": "string"
+     },
+     "dd_version": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "uri",
+     "target_uri"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_screenshot",
+   "description": "The explicit picture ask: a window as it stands, in PNG. The picture is the size the window holds, so size it first with manage_window(action=\"focus\") when the picture has to be readable.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "window": {
+      "type": "string",
+      "default": "app",
+      "description": "\"app\" for the application, a figure key, or a case URI for its shot view"
+     }
+    },
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_logs",
+   "description": "The log panel of one case, or of every case when `uri` is left out: the last `tail` lines the gestures wrote there, the named refusals among them.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "uri": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "tail": {
+      "type": "integer",
+      "default": 200
+     }
+    },
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_note",
+   "description": "The lab notebook of the two journals, and `action` says which ask. \"search\": the filters narrow to the notes that name them, `query` ranks them, and the answer names the `method` it ranked by. \"list\": the same filters without a query, newest first. \"read\": one `note_id` whole. \"add\": one new note, `text` required. \"edit\": one note changed in place; a field left out keeps what it held. \"delete\": one note, gone. \"stats\": what the two journals are on this node, and the endpoint a search ranks with. \"reindex\": the journals in step with their index. A `note_id` a journal lacks is refused by name.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "search",
+       "list",
+       "read",
+       "add",
+       "edit",
+       "delete",
+       "stats",
+       "reindex"
+      ]
+     },
+     "scope": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "personal",
+       "shared",
+       null
+      ],
+      "description": "which journal: \"personal\", or \"shared\" under the folder SharedJournalDir names; left out, both"
+     },
+     "note_id": {
+      "type": "string",
+      "description": "\"read\", \"edit\" and \"delete\": the id \"search\" and \"list\" answer by (a file name without .md)"
+     },
+     "query": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"search\": the text to rank by; left out, newest first"
+     },
+     "limit": {
+      "type": "integer",
+      "description": "\"search\": how many notes"
+     },
+     "text": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"add\": the body, required. \"edit\": the new body; left out, the one the note held"
+     },
+     "machine": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "a filter of \"search\" and \"list\", a field of \"add\" and \"edit\""
+     },
+     "campaign": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "a filter of \"search\" and \"list\", a field of \"add\" and \"edit\""
+     },
+     "shot": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "a filter of \"search\" and \"list\", a field of \"add\" and \"edit\""
+     },
+     "date": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"add\" and \"edit\": the shot date, ISO 8601 YYYY-MM-DD"
+     },
+     "date_from": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"search\" and \"list\": ISO 8601 YYYY-MM-DD, inclusive"
+     },
+     "date_to": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"search\" and \"list\": ISO 8601 YYYY-MM-DD, inclusive"
+     },
+     "author": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "a filter of \"search\" and \"list\"; the writer on \"add\", $USER left out"
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"add\" and \"edit\": the note's title"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_documents",
+   "description": "The corpus the agent reads for its own RAG, in the AgentDocsDir folder; `action` says which ask. \"list\": the corpus as named, with the `rel` a search answers by. \"search\": the ranked chunks, naming the `method` it ranked with. \"read\": one document whole, by its `rel`. \"reindex\": the corpus in step with its store. \"stats\": how many documents and chunks, under which endpoint. A store under another embedding endpoint answers `guarded` and ranks by keyword alone.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "search",
+       "read",
+       "reindex",
+       "stats"
+      ]
+     },
+     "query": {
+      "type": "string",
+      "description": "\"search\": what to look for; asked of no other action"
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"search\": how many chunks come back; 8 when left out"
+     },
+     "rel": {
+      "type": "string",
+      "description": "\"read\": the document under the corpus folder, spelled as a search hit names it"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_prompt",
+   "description": "The prompts the user filed to ask again; `action` picks which. \"list\": the prompts with their ids and the holes each opens; `category` and `query` narrow it. \"detail\": one prompt whole, with `values`: what each hole would take now. \"fill\": the filled prompt, and nothing run; a hole no source answers is refused naming it. \"save\": a new prompt, `text` with its holes spelled {name}. \"edit\": one prompt changed in place, keeping its id. \"delete\": one prompt out of the catalogue. `scope` is WHICH catalogue, not which ask.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "detail",
+       "fill",
+       "save",
+       "edit",
+       "delete"
+      ]
+     },
+     "name": {
+      "type": "string",
+      "description": "the prompt, by id or display name; asked by every action but \"list\""
+     },
+     "scope": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "personal",
+       "shared"
+      ],
+      "description": "which catalogue; left out, both"
+     },
+     "text": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"save\": the body, holes spelled {name}. \"edit\": its new body"
+     },
+     "category": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"list\": a filter. \"save\" and \"edit\": where to file it"
+     },
+     "description": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"save\" and \"edit\": one line for the reader of the list"
+     },
+     "variables": {
+      "type": [
+       "object",
+       "string",
+       "null"
+      ],
+      "description": "\"save\" and \"edit\": hole -> default; left out, read off the text"
+     },
+     "prompt_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"save\": the file name; left out, the slug of the name"
+     },
+     "values": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "\"fill\": hole -> value, for the holes the session does not answer"
+     },
+     "query": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"list\": a word of the name, the description, the category or the id"
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"list\": how many come back; 100 left out"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "inspect_cache",
+   "description": "The intermediate data the analysis reads keep between runs; `action` says which ask. \"list\": the keys held, most recently used first, `operation` or `shot` narrowing. \"info\": one key's metadata -- arrays, shape, dtype, parameters, dates -- without loading the data. \"stats\": the state of the store.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "info",
+       "stats"
+      ]
+     },
+     "operation": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"list\": narrow to one operation, e.g. correlation, spectrum, events_elm"
+     },
+     "shot": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"list\": narrow to the shot or case the entry was made on"
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "\"info\": the cache key, as \"list\" answered it"
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "\"list\": how many entries come back; 100 left out"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "job_status",
+   "description": "The state of one job, `job_id` as its start answered it: what the call moved so far, and on a completed one the answer its gesture wrote, figure key at the top. An unknown id is refused by name.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "description": "the job the start of the long call answered"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "additionalProperties": false
+   }
+  }
+ }
+]
